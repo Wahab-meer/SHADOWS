@@ -24,7 +24,8 @@
 ## Milestone 4 — Voice
 - [x] Local Windows speech-to-text and text-to-speech adapters
 - [x] Push-to-talk start/stop controls
-- [ ] Microphone device selection and clearer permission diagnostics
+- [x] Microphone device selection with explicit input device selection and refresh
+- [ ] Clearer OS-level microphone permission diagnostics
 - [ ] Wake-word support, only after idle-resource and false-activation testing
 
 ## Milestone 5 — Local tools, memory, and control
