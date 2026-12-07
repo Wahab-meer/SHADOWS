@@ -33,6 +33,14 @@ public partial class MainWindow : Window
         if (sender is not Button button || button.Tag is not string destination)
             return;
 
+        if (destination == "Voice")
+        {
+            var voice = new VoiceWindow { Owner = this };
+            voice.ShowDialog();
+            FooterStatus.Text = "Voice tools closed. Speech recognition runs locally on this PC.";
+            return;
+        }
+
         if (destination == "AI Chat")
         {
             var chat = new ChatWindow { Owner = this };
@@ -53,7 +61,6 @@ public partial class MainWindow : Window
         PageTitle.Text = destination.ToUpperInvariant();
         FooterStatus.Text = destination switch
         {
-            "Voice" => "Voice services are planned; microphone access is not enabled yet.",
             "Computer Control" => "Computer actions remain disabled until permission checks and an audit log are implemented.",
             "Files" => "File tools are planned; no files are accessed by this preview.",
             "Memory" => "Long-term assistant memory is planned; AI Chat conversations are saved locally.",
