@@ -1,38 +1,44 @@
 # Configure AI Chat
 
-The first AI Chat milestone supports APIs using the OpenAI Chat Completions-compatible request format.
+SHADOW supports AI providers that use the OpenAI Chat Completions-compatible request format.
 
-## 1. Set environment variables
+## Configure in the app (recommended)
 
-Open **Windows PowerShell** (not Command Prompt) and run the following commands, replacing the example values with the credentials and model supplied by your AI provider:
+1. Open SHADOW.
+2. Select **Settings** from the left navigation.
+3. Enter the provider's API base URL and model name.
+4. Paste the API key into the password field.
+5. Select **Save settings**.
+6. Open **AI Chat** and send a message.
 
-```powershell
-[Environment]::SetEnvironmentVariable("SHADOW_API_KEY", "YOUR_API_KEY", "User")
-[Environment]::SetEnvironmentVariable("SHADOW_MODEL", "YOUR_MODEL_NAME", "User")
-[Environment]::SetEnvironmentVariable("SHADOW_API_BASE_URL", "https://api.openai.com/v1", "User")
-```
+The API key is saved in the current Windows user's **Credential Manager** using a generic Windows credential. It is not written to the repository or the plain-text settings file. Select **Remove saved key** in Settings to delete it.
 
-For OpenAI, the default model is `gpt-4o-mini` and the default base URL is `https://api.openai.com/v1`; you only need to set the API key if using those defaults. For another compatible provider, use the base URL and model name documented by that provider.
+The non-secret provider settings are stored in `%LOCALAPPDATA%\\SHADOW\\settings.json`.
 
-Close and restart SHADOW after changing environment variables. Do not paste API keys into chat messages, source code, screenshots, or public issues. Anyone who can access your Windows user account may be able to use environment variables available to that account.
+Default values:
+- API base URL: `https://api.openai.com/v1`
+- Model: `gpt-4o-mini`
 
-## 2. Send a message
+Use the exact base URL and model identifier supplied by your provider. The app adds `/chat/completions` to the base URL.
 
-Open SHADOW, choose **AI Chat**, enter a message and press **Send**. Press Enter to send, or Shift+Enter for a new line.
+## Environment variable compatibility
+
+For existing setups, SHADOW still accepts:
+- `SHADOW_API_KEY`
+- `SHADOW_MODEL`
+- `SHADOW_API_BASE_URL`
+
+A key saved in Windows Credential Manager takes priority over `SHADOW_API_KEY`. Environment variables for model and base URL override the values saved in Settings.
+
+## Security notes
+
+- Use HTTPS for remote providers. HTTP is accepted only for localhost endpoints.
+- Never paste an API key into chat, source files, screenshots, or public issue reports.
+- Anyone with access to your Windows user account may be able to use credentials saved for that account.
+- Chat history is currently stored locally as unencrypted JSON. Do not put passwords or other secrets in chat.
 
 ## Current limitations
-- Chat history exists only in the open window and is lost when it closes.
-- Streaming, cancellation, attachments, conversation switching and usage tracking are not implemented.
+
+- Streaming responses, request cancellation, attachments, multiple conversation profiles, and usage tracking are not implemented.
 - Only providers compatible with the Chat Completions JSON format are supported.
-- Provider errors are shown in the chat window. Do not share error output publicly if it contains private information.
-- This feature requires internet access unless you configure a compatible local server on localhost.
-
-## Remove a saved key
-
-In PowerShell:
-
-```powershell
-[Environment]::SetEnvironmentVariable("SHADOW_API_KEY", $null, "User")
-```
-
-Restart SHADOW after changing or removing environment variables.
+- A provider must be reachable from the PC. A local compatible server may be configured using a localhost URL.
