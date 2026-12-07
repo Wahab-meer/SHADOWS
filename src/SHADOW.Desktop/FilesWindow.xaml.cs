@@ -11,7 +11,7 @@ public partial class FilesWindow : Window
     private static readonly HashSet<string> PreviewExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".txt", ".md", ".json", ".xml", ".csv", ".log", ".cs", ".py",
-        ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config"
+        ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config", ".pdf", ".docx"
     };
 
     private readonly FileSearchService _searchService = new();
@@ -118,10 +118,23 @@ public partial class FilesWindow : Window
 
         try
         {
-            PreviewTextBox.Text = await File.ReadAllTextAsync(selected.FullPath);
+            if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))
+            {
+                var extracted = await Task.Run(() => DocumentTextExtractor.Extract(selected.FullPath));
+                PreviewTextBox.Text = extracted.Text.Length == 0
+                    ? extracted.Note
+                    : extracted.Note + Environment.NewLine + Environment.NewLine + extracted.Text;
+            }
+            else
+            {
+                PreviewTextBox.Text = await File.ReadAllTextAsync(selected.FullPath);
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                                   InvalidDataException or FormatException or ArgumentException)
         {
+            AppLog.Error("files.preview.failed", ex);
             PreviewTextBox.Text = "This file cannot be previewed: " + ex.Message;
         }
     }
