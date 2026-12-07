@@ -23,6 +23,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (destination == "Settings")
+        {
+            var settings = new SettingsWindow { Owner = this };
+            settings.ShowDialog();
+            FooterStatus.Text = "Provider settings updated. Open AI Chat to use them.";
+            return;
+        }
+
         PageTitle.Text = destination.ToUpperInvariant();
         FooterStatus.Text = destination switch
         {
@@ -30,7 +38,6 @@ public partial class MainWindow : Window
             "Computer Control" => "Computer actions remain disabled until permission checks and an audit log are implemented.",
             "Files" => "File tools are planned; no files are accessed by this preview.",
             "Memory" => "Long-term assistant memory is planned; AI Chat conversations are saved locally.",
-            "Settings" => "Configure AI using Windows environment variables: SHADOW_API_KEY, SHADOW_MODEL, and SHADOW_API_BASE_URL.",
             _ => "SHADOW desktop foundation is running."
         };
     }
