@@ -10,6 +10,7 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
             <TextBlock Text="SHADOW / AI CHAT" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
@@ -30,7 +31,8 @@
                 <StackPanel x:Name="Messages"/>
             </ScrollViewer>
         </Border>
-        <Grid Grid.Row="2" Margin="0,14,0,8">
+        <CheckBox x:Name="UseMemoriesCheckBox" Grid.Row="2" Content="Include my saved memories in this chat (only when checked)" Foreground="#A9C5DD" Margin="2,10,0,0" ToolTip="When enabled, selected local memory entries are sent to your configured AI provider as chat context."/>
+        <Grid Grid.Row="3" Margin="0,10,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -44,6 +46,6 @@
             <Button x:Name="ExportButton" Grid.Column="3" Content="Export" Width="76" Margin="8,0,0,0" Click="Export_Click" Background="#203C4D" Foreground="#DDEBFA" BorderBrush="#47758E"/>
             <Button x:Name="ClearHistoryButton" Grid.Column="4" Content="Clear this chat" Width="105" Margin="8,0,0,0" Click="ClearHistory_Click" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A"/>
         </Grid>
-        <TextBlock Grid.Row="3" x:Name="StatusText" Text="Loading local conversation history…" Foreground="#91A0B8" FontSize="11"/>
+        <TextBlock Grid.Row="4" x:Name="StatusText" Text="Loading local conversation history…" Foreground="#91A0B8" FontSize="11"/>
     </Grid>
 </Window>
