@@ -59,13 +59,13 @@
                     </Border>
                     <UniformGrid Columns="3" Rows="1" Margin="0,0,0,18">
                         <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="0,0,10,0">
-                            <StackPanel><TextBlock Text="CPU" Foreground="#91A0B8"/><TextBlock Text="—" FontSize="26" Margin="0,5"/><TextBlock Text="Monitoring not connected" FontSize="10" Foreground="#91A0B8"/></StackPanel>
+                            <StackPanel><TextBlock Text="CPU" Foreground="#91A0B8"/><TextBlock x:Name="CpuValue" Text="…" FontSize="26" Margin="0,5"/><TextBlock Text="Live system usage" FontSize="10" Foreground="#91A0B8"/></StackPanel>
                         </Border>
                         <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="5,0">
-                            <StackPanel><TextBlock Text="MEMORY" Foreground="#91A0B8"/><TextBlock Text="—" FontSize="26" Margin="0,5"/><TextBlock Text="Monitoring not connected" FontSize="10" Foreground="#91A0B8"/></StackPanel>
+                            <StackPanel><TextBlock Text="MEMORY" Foreground="#91A0B8"/><TextBlock x:Name="MemoryValue" Text="…" FontSize="26" Margin="0,5"/><TextBlock Text="Used physical memory" FontSize="10" Foreground="#91A0B8"/></StackPanel>
                         </Border>
                         <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="10,0,0,0">
-                            <StackPanel><TextBlock Text="NETWORK" Foreground="#91A0B8"/><TextBlock Text="Offline" FontSize="26" Margin="0,5"/><TextBlock Text="No provider connection" FontSize="10" Foreground="#91A0B8"/></StackPanel>
+                            <StackPanel><TextBlock Text="NETWORK" Foreground="#91A0B8"/><TextBlock x:Name="NetworkValue" Text="Checking" FontSize="26" Margin="0,5"/><TextBlock Text="Network interface status" FontSize="10" Foreground="#91A0B8"/></StackPanel>
                         </Border>
                     </UniformGrid>
                     <TextBlock Text="QUICK ACCESS" Foreground="#91A0B8" FontSize="11" FontWeight="Bold" Margin="0,0,0,10"/>
