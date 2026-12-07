@@ -1,5 +1,5 @@
 #ifndef PUBLISH_DIR
-  #define PUBLISH_DIR "publish/win-x64"
+  #define PUBLISH_DIR "..\\publish\\win-x64"
 #endif
 
 #ifndef APP_VERSION
