@@ -8,6 +8,22 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RefreshProviderStatus();
+    }
+
+    private void RefreshProviderStatus()
+    {
+        try
+        {
+            var savedKey = WindowsCredentialStore.Read();
+            var environmentKey = Environment.GetEnvironmentVariable("SHADOW_API_KEY");
+            var configured = !string.IsNullOrWhiteSpace(savedKey) || !string.IsNullOrWhiteSpace(environmentKey);
+            ProviderStatus.Text = configured ? "AI provider: configured" : "AI provider: not configured";
+        }
+        catch
+        {
+            ProviderStatus.Text = "AI provider: status unavailable";
+        }
     }
 
     private void Navigate_Click(object sender, RoutedEventArgs e)
@@ -27,7 +43,8 @@ public partial class MainWindow : Window
         {
             var settings = new SettingsWindow { Owner = this };
             settings.ShowDialog();
-            FooterStatus.Text = "Provider settings updated. Open AI Chat to use them.";
+            RefreshProviderStatus();
+            FooterStatus.Text = "Provider settings checked. Open AI Chat to use them.";
             return;
         }
 
