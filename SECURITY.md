@@ -9,7 +9,7 @@ Do not publish API keys, passwords, access tokens, private documents, or persona
 - Chat history is stored locally in SQLite and is not encrypted. Avoid putting secrets or sensitive personal data in chat.
 - Diagnostic logs are local, size-rotated, and record event names/statuses and exception types only. Prompts, responses, and API keys are not written to logs.
 - Voice recognition uses the local Windows speech engine and the default microphone; microphone audio is not uploaded by this module.
-- File search is read-only; preview is limited to common text formats and files up to 1 MB. Opening executable/script files requires an explicit confirmation.
+- File search is read-only; content search and preview are limited to common text formats and files up to 1 MB. Opening executable/script files requires an explicit confirmation. File contents are processed locally and are not uploaded.
 - Computer-control actions are not implemented or enabled in this milestone.
 
 ## Required safeguards for future milestones
