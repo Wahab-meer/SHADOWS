@@ -1,0 +1,99 @@
+<Window x:Class="SHADOW.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SHADOW — Personal AI Assistant" Height="760" Width="1180"
+        MinHeight="620" MinWidth="940" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BackgroundBrush}" Foreground="#EDF5FF">
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="#0D1321" BorderBrush="#202B40" BorderThickness="0,0,1,0" Padding="18">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="0,8,0,28">
+                    <TextBlock Text="S H A D O W" FontSize="22" FontWeight="Bold" Foreground="#63D8FF"/>
+                    <TextBlock Text="YOUR PERSONAL AI" FontSize="10" Foreground="#91A0B8" Margin="2,5,0,0"/>
+                </StackPanel>
+                <StackPanel>
+                    <Button Content="  ◈   Dashboard" Tag="Dashboard" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ✧   AI Chat" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ◉   Voice" Tag="Voice" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ⌘   Computer Control" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ▤   Files" Tag="Files" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ◷   Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ⚙   Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,20,0,0">
+                    <TextBlock Text="SYSTEM STATUS" Foreground="#91A0B8" FontSize="10" Margin="0,0,0,8"/>
+                    <TextBlock Text="●  Desktop shell ready" Foreground="#6DE2B2" FontSize="12"/>
+                    <TextBlock Text="AI provider: not configured" Foreground="#91A0B8" FontSize="11" Margin="0,5,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Column="1" Margin="28">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="0,0,0,22">
+                <StackPanel>
+                    <TextBlock x:Name="PageTitle" Text="AI COMMAND CENTER" FontSize="24" FontWeight="SemiBold"/>
+                    <TextBlock Text="Your intelligence. Your control." Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                </StackPanel>
+                <Border DockPanel.Dock="Right" Background="#142235" CornerRadius="14" Padding="12,7" VerticalAlignment="Center">
+                    <TextBlock Text="●  LOCAL SHELL" Foreground="#6DE2B2" FontSize="11" FontWeight="SemiBold"/>
+                </Border>
+            </DockPanel>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Background="#101B2D" BorderBrush="#21405B" BorderThickness="1" CornerRadius="18" Padding="26" Margin="0,0,0,18">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="SHADOW AI CORE" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
+                                <TextBlock Text="Ready when you are." FontSize="30" FontWeight="SemiBold" Margin="0,10,0,8"/>
+                                <TextBlock Text="The desktop foundation is online. Connect an AI provider in Settings to enable intelligent chat." TextWrapping="Wrap" Foreground="#AAB8CC" MaxWidth="570"/>
+                            </StackPanel>
+                            <Grid Grid.Column="1" Width="150" Height="150" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Ellipse Stroke="#245C82" StrokeThickness="2" Opacity=".8"/>
+                                <Ellipse Margin="13" Stroke="#42C8FF" StrokeThickness="1.5" Opacity=".8"/>
+                                <Ellipse Margin="29" Fill="#173D5B" Stroke="#63D8FF" StrokeThickness="2"/>
+                                <TextBlock Text="S" FontSize="48" FontWeight="Light" Foreground="#D9F7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <UniformGrid Columns="3" Rows="1" Margin="0,0,0,18">
+                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="0,0,10,0">
+                            <StackPanel><TextBlock Text="CPU" Foreground="#91A0B8"/><TextBlock Text="—" FontSize="26" Margin="0,5"/><TextBlock Text="Monitoring not connected" FontSize="10" Foreground="#91A0B8"/></StackPanel>
+                        </Border>
+                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="5,0">
+                            <StackPanel><TextBlock Text="MEMORY" Foreground="#91A0B8"/><TextBlock Text="—" FontSize="26" Margin="0,5"/><TextBlock Text="Monitoring not connected" FontSize="10" Foreground="#91A0B8"/></StackPanel>
+                        </Border>
+                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="10,0,0,0">
+                            <StackPanel><TextBlock Text="NETWORK" Foreground="#91A0B8"/><TextBlock Text="Offline" FontSize="26" Margin="0,5"/><TextBlock Text="No provider connection" FontSize="10" Foreground="#91A0B8"/></StackPanel>
+                        </Border>
+                    </UniformGrid>
+                    <TextBlock Text="QUICK ACCESS" Foreground="#91A0B8" FontSize="11" FontWeight="Bold" Margin="0,0,0,10"/>
+                    <UniformGrid Columns="3" Rows="2">
+                        <Button Content="✧  Start a chat" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
+                        <Button Content="◉  Voice assistant" Tag="Voice" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
+                        <Button Content="⌘  Computer tools" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
+                        <Button Content="▤  Browse files" Tag="Files" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
+                        <Button Content="◷  Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
+                        <Button Content="⚙  Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
+                    </UniformGrid>
+                </StackPanel>
+            </ScrollViewer>
+            <TextBlock Grid.Row="2" x:Name="FooterStatus" Text="Foundation preview — AI and automation services are not connected yet." Foreground="#91A0B8" FontSize="11" Margin="0,18,0,0"/>
+        </Grid>
+    </Grid>
+    <Window.Resources>
+        <Style x:Key="NavButton" TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Foreground" Value="#C5D2E4"/>
+            <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,13"/><Setter Property="Margin" Value="0,2"/>
+            <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="TileButton" TargetType="Button">
+            <Setter Property="Background" Value="#121E30"/><Setter Property="Foreground" Value="#DDEBFA"/>
+            <Setter Property="BorderBrush" Value="#263B55"/><Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="18"/><Setter Property="Margin" Value="0,0,10,10"/>
+            <Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="64"/><Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+</Window>
