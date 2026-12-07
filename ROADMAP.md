@@ -9,10 +9,10 @@
 - [ ] User-side build and smoke test
 
 ## Milestone 2 — Core application
-- [ ] Settings UI for provider configuration
+- [x] Settings UI for provider configuration
 - [x] Local JSON chat history with clear-history action
 - [ ] Upgrade chat history to SQLite
-- [ ] Secure API-key storage using Windows Credential Manager / DPAPI
+- [x] Secure API-key storage using Windows Credential Manager
 - [ ] Structured logging and error handling
 
 ## Milestone 3 — AI chat
