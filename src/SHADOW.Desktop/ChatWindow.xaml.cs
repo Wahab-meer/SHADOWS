@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,9 +12,10 @@ namespace SHADOW.Desktop;
 
 public partial class ChatWindow : Window
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(90) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(120) };
     private readonly List<ChatMessage> _history = [];
     private readonly ChatHistoryStore _historyStore = new();
+    private CancellationTokenSource? _requestCts;
 
     public ChatWindow()
     {
@@ -24,6 +26,7 @@ public partial class ChatWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         SendButton.IsEnabled = false;
+        CancelButton.IsEnabled = false;
         ClearHistoryButton.IsEnabled = false;
         StatusText.Text = "Loading local conversation history…";
 
@@ -59,6 +62,8 @@ public partial class ChatWindow : Window
         }
     }
 
+    private void Cancel_Click(object sender, RoutedEventArgs e) => _requestCts?.Cancel();
+
     private async void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
         var choice = MessageBox.Show(
@@ -82,7 +87,7 @@ public partial class ChatWindow : Window
     private async Task SendMessageAsync()
     {
         var prompt = PromptInput.Text.Trim();
-        if (prompt.Length == 0 || SendButton.IsEnabled == false) return;
+        if (prompt.Length == 0 || !SendButton.IsEnabled) return;
 
         string? apiKey;
         try
@@ -114,7 +119,7 @@ public partial class ChatWindow : Window
         if (!Uri.TryCreate(baseUrl.TrimEnd('/') + "/chat/completions", UriKind.Absolute, out var endpoint) ||
             (endpoint.Scheme != Uri.UriSchemeHttps && !(endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback)))
         {
-            StatusText.Text = "Invalid API URL. Use HTTPS, or localhost for a local compatible server.";
+            StatusText.Text = "Invalid API URL. Use HTTPS, or HTTP on localhost only.";
             return;
         }
 
@@ -125,8 +130,15 @@ public partial class ChatWindow : Window
         await SaveHistorySafelyAsync();
 
         SendButton.IsEnabled = false;
+        CancelButton.IsEnabled = true;
         ClearHistoryButton.IsEnabled = false;
+        PromptInput.IsEnabled = false;
         StatusText.Text = "Connecting to AI provider…";
+
+        _requestCts = new CancellationTokenSource();
+        var token = _requestCts.Token;
+        var streamedText = new StringBuilder();
+        TextBlock? streamingBlock = null;
 
         try
         {
@@ -138,33 +150,91 @@ public partial class ChatWindow : Window
                 messages = _history.TakeLast(40)
                     .Select(x => new { role = x.Role, content = x.Content })
                     .ToArray(),
-                temperature = 0.7
+                temperature = 0.7,
+                stream = true
             });
 
-            using var response = await Http.SendAsync(request);
-            var body = await response.Content.ReadAsStringAsync();
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode)
             {
+                var errorBody = await response.Content.ReadAsStringAsync(token);
                 RemoveLastUserMessage();
                 await SaveHistorySafelyAsync();
-                AddMessage("SHADOW", $"Provider error ({(int)response.StatusCode}): {Limit(body, 700)}", false);
+                AddMessage("SHADOW", $"Provider error ({(int)response.StatusCode}): {Limit(errorBody, 700)}", false);
                 StatusText.Text = "The provider returned an error.";
                 return;
             }
 
-            using var json = JsonDocument.Parse(body);
-            var answer = json.RootElement.GetProperty("choices")[0]
-                .GetProperty("message").GetProperty("content").GetString();
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
+            if (mediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase))
+            {
+                streamingBlock = AddStreamingMessage();
+                using var stream = await response.Content.ReadAsStreamAsync(token);
+                using var reader = new StreamReader(stream);
 
-            if (string.IsNullOrWhiteSpace(answer))
+                while (await reader.ReadLineAsync(token) is { } line)
+                {
+                    if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var payload = line[5..].Trim();
+                    if (payload == "[DONE]")
+                        break;
+                    if (payload.Length == 0)
+                        continue;
+
+                    using var chunk = JsonDocument.Parse(payload);
+                    if (!chunk.RootElement.TryGetProperty("choices", out var choices) ||
+                        choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+                        continue;
+
+                    var delta = choices[0].GetProperty("delta");
+                    if (delta.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
+                    {
+                        var piece = content.GetString();
+                        if (!string.IsNullOrEmpty(piece))
+                        {
+                            streamedText.Append(piece);
+                            streamingBlock.Text = streamedText.ToString();
+                            MessagesScroll.ScrollToEnd();
+                        }
+                    }
+                }
+            }
+            else
+            {
+                var body = await response.Content.ReadAsStringAsync(token);
+                using var json = JsonDocument.Parse(body);
+                var answer = json.RootElement.GetProperty("choices")[0]
+                    .GetProperty("message").GetProperty("content").GetString();
+                if (!string.IsNullOrWhiteSpace(answer))
+                {
+                    streamedText.Append(answer);
+                    AddMessage("SHADOW", answer, false);
+                }
+            }
+
+            if (streamedText.Length == 0)
                 throw new InvalidOperationException("The provider returned an empty response.");
 
-            _history.Add(new ChatMessage("assistant", answer));
+            _history.Add(new ChatMessage("assistant", streamedText.ToString()));
             TrimHistory();
-            AddMessage("SHADOW", answer, false);
-
             if (await SaveHistorySafelyAsync())
-                StatusText.Text = $"Connected • {_history.Count / 2} message pair(s) • History saved on this PC.";
+                StatusText.Text = "Connected • Response received • Conversation saved on this PC.";
+        }
+        catch (OperationCanceledException) when (_requestCts?.IsCancellationRequested == true)
+        {
+            if (streamedText.Length > 0)
+            {
+                _history.Add(new ChatMessage("assistant", streamedText.ToString()));
+                TrimHistory();
+                await SaveHistorySafelyAsync();
+                StatusText.Text = "Response stopped • Partial answer saved.";
+            }
+            else
+            {
+                StatusText.Text = "Request cancelled.";
+            }
         }
         catch (TaskCanceledException)
         {
@@ -175,17 +245,58 @@ public partial class ChatWindow : Window
         }
         catch (Exception ex)
         {
-            RemoveLastUserMessage();
-            await SaveHistorySafelyAsync();
-            AddMessage("SHADOW", $"Could not complete the request: {Limit(ex.Message, 500)}", false);
+            if (streamedText.Length > 0)
+            {
+                _history.Add(new ChatMessage("assistant", streamedText.ToString()));
+                TrimHistory();
+                await SaveHistorySafelyAsync();
+            }
+            else
+            {
+                RemoveLastUserMessage();
+                await SaveHistorySafelyAsync();
+                AddMessage("SHADOW", $"Could not complete the request: {Limit(ex.Message, 500)}", false);
+            }
             StatusText.Text = "Connection failed.";
         }
         finally
         {
+            _requestCts?.Dispose();
+            _requestCts = null;
             SendButton.IsEnabled = true;
+            CancelButton.IsEnabled = false;
             ClearHistoryButton.IsEnabled = true;
+            PromptInput.IsEnabled = true;
             PromptInput.Focus();
         }
+    }
+
+    private TextBlock AddStreamingMessage()
+    {
+        var bubble = new Border
+        {
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#142235")),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(12),
+            Margin = new Thickness(0, 0, 0, 10),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            MaxWidth = 700
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = "SHADOW",
+            Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6DE2B2")),
+            FontSize = 10,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 0, 0, 5)
+        });
+        var content = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White };
+        stack.Children.Add(content);
+        bubble.Child = stack;
+        Messages.Children.Add(bubble);
+        MessagesScroll.ScrollToEnd();
+        return content;
     }
 
     private void TrimHistory()
