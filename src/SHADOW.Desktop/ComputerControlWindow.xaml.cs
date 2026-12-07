@@ -6,14 +6,6 @@ namespace SHADOW.Desktop;
 
 public partial class ComputerControlWindow : Window
 {
-    private static readonly IReadOnlyDictionary<string, string> AllowedApps =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["calc.exe"] = "Calculator",
-            ["notepad.exe"] = "Notepad",
-            ["explorer.exe"] = "File Explorer"
-        };
-
     private static string AuditPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SHADOW", "computer-control-audit.log");
@@ -24,7 +16,7 @@ public partial class ComputerControlWindow : Window
     {
         if (sender is not System.Windows.Controls.Button button ||
             button.Tag is not string executable ||
-            !AllowedApps.TryGetValue(executable, out var displayName))
+            !ComputerControlPolicy.TryResolveExecutable(executable, out var displayName, out var executablePath))
             return;
 
         var answer = MessageBox.Show(this, $"Allow SHADOW to open {displayName} now?",
@@ -46,7 +38,7 @@ public partial class ComputerControlWindow : Window
 
         try
         {
-            Process.Start(new ProcessStartInfo(executable) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(executablePath) { UseShellExecute = true });
             WriteAudit("launched", displayName);
             StatusText.Text = $"{displayName} launch requested.";
             AppLog.Info("computer_control.app_launched", displayName);
