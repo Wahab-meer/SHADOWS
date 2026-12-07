@@ -1,51 +1,57 @@
 # SHADOW Roadmap
 
 ## Milestone 1 — Desktop foundation
-- [x] Establish repository structure and project documentation
+- [x] Repository structure and project documentation
 - [x] WPF dashboard shell and navigation
 - [x] Separate AI Chat window
 - [x] OpenAI-compatible chat request path
-- [x] Confirm successful Windows CI build
+- [x] Windows CI build and automated smoke tests
 - [ ] User-side build and smoke test
-- [x] Dashboard CPU, physical RAM, and network availability metrics (Windows local readings)
+- [x] Dashboard CPU, physical RAM, and network availability metrics
 
 ## Milestone 2 — Core application
-- [x] Settings UI for provider configuration
-- [x] Local SQLite chat history with per-conversation clear and legacy JSON migration
+- [x] Provider settings and Windows Credential Manager API-key storage
+- [x] SQLite chat history, per-conversation clear, and legacy JSON migration
 - [x] Multiple conversations: create, select, rename, delete, and auto-title
-- [x] Secure API-key storage using Windows Credential Manager
-- [x] Rotating diagnostic logging with secret-safe event details
+- [x] Rotating diagnostic logs with secret-safe event details
 
 ## Milestone 3 — AI chat
-- [x] Basic provider-compatible chat request
+- [x] Provider-compatible chat requests
 - [x] Streaming responses and cancellation
-- [x] Export the current local conversation to Markdown or text
-- [x] Bounded retry for HTTP 429 and 5xx provider responses (3 attempts; honors Retry-After up to 10 seconds)
+- [x] Export current conversation to Markdown or text
+- [x] Bounded retry for HTTP 429 and 5xx responses
 
 ## Milestone 4 — Voice
-- [x] Local Windows speech-to-text adapter (default microphone)
-- [x] Local Windows text-to-speech adapter
+- [x] Local Windows speech-to-text and text-to-speech adapters
 - [x] Push-to-talk start/stop controls
 - [ ] Microphone device selection and clearer permission diagnostics
-- [ ] Wake-word support only after resource testing
+- [ ] Wake-word support, only after idle-resource and false-activation testing
 
 ## Milestone 5 — Local tools, memory, and control
-- [x] Read-only local file-name and text-content search with a 1 MB text-file limit
-- [x] Bounded local text extraction and search for PDF (first 40 pages) and DOCX (up to 10 MB files)
-- [x] Local SQLite memory manager: explicit add, list, and confirmed delete
-- [x] Protected computer-control panel with a strict allow-list (Calculator, Notepad, File Explorer)
-- [x] Per-action confirmation and local UTC audit log for approved/denied app launches
-- [x] Resolve allow-listed app executables only from the Windows system directory
-- [x] Automated Windows CI smoke tests for memory CRUD, validation, and computer-control allow-list/path checks
+- [x] Read-only local file-name and text-content search
+- [x] Bounded PDF and DOCX text extraction
+- [x] Local SQLite memory manager with add/list/confirmed delete
+- [x] Optional, user-controlled memory inclusion in AI chat (off by default)
+- [x] Strict allow-list computer control for Calculator, Notepad, and File Explorer
+- [x] Per-action confirmation and local UTC audit log
+- [x] System-directory executable resolution
+- [x] Automated smoke tests for memory CRUD, validation, and computer-control path checks
+- [ ] Safe file operations with explicit confirmation, backups, and undo
+- [ ] Broader computer automation with scoped permissions, audit review, and rollback
 - [ ] User-side practical verification on target PCs
-- [x] Connect selected memories to AI chat context with user-controlled inclusion (off by default; bounded to 20 entries)
-- [ ] Safe file operations with explicit confirmation and undo
-- [ ] Broader computer automation only after permission scopes, audit review, and rollback are implemented
 
-## Milestone 6 — Release
-- [ ] Installer and clean uninstall
-- [ ] Windows compatibility matrix
+## Milestone 6 — Packaging and release
+- [x] Add Inno Setup installer definition
+- [x] Add CI workflow for self-contained x64 and x86 packages/installers
+- [ ] Verify x64 and x86 package workflow succeeds
+- [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
+- [ ] Code signing
 - [ ] Low-memory performance testing
-- [ ] Signed release and user documentation
+- [ ] Final user documentation and release notes
 
-A checkbox records implementation, not release readiness. New memory/control code must pass Windows CI and user-side testing before it is considered verified. A checked item does not imply that the user's PC has been tested.
+## Platform support
+- [x] Document current .NET 8 platform boundary
+- [ ] Verify Windows 10 x64/x86 and Windows 11 x64 on real devices
+- [ ] Evaluate a separate legacy branch only if XP/Vista/7/8 support remains a requirement
+
+A checked item means code or workflow configuration exists; it does not mean a downloadable installer or real-device test is verified. GitHub CI is not a substitute for testing on the user's own computers.
