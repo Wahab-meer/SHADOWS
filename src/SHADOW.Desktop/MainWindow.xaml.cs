@@ -19,7 +19,7 @@ public partial class MainWindow : Window
         {
             var chat = new ChatWindow { Owner = this };
             chat.ShowDialog();
-            FooterStatus.Text = "AI Chat window closed. Conversation is not persisted yet.";
+            FooterStatus.Text = "AI Chat closed. Conversation history is saved locally on this PC.";
             return;
         }
 
@@ -29,7 +29,7 @@ public partial class MainWindow : Window
             "Voice" => "Voice services are planned; microphone access is not enabled yet.",
             "Computer Control" => "Computer actions remain disabled until permission checks and an audit log are implemented.",
             "Files" => "File tools are planned; no files are accessed by this preview.",
-            "Memory" => "Persistent memory is planned; this chat session is not saved.",
+            "Memory" => "Long-term assistant memory is planned; AI Chat conversations are saved locally.",
             "Settings" => "Configure AI using Windows environment variables: SHADOW_API_KEY, SHADOW_MODEL, and SHADOW_API_BASE_URL.",
             _ => "SHADOW desktop foundation is running."
         };
