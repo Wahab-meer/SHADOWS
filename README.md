@@ -9,6 +9,7 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - OpenAI-compatible chat endpoint integration
 - In-app AI provider settings for API base URL and model
 - API key saved in the current Windows user's Credential Manager (environment-variable fallback supported)
+- Streaming AI responses with a Stop button
 - Provider error handling and request timeout
 - Chat history saved locally under `%LOCALAPPDATA%\SHADOW\chat-history.json`
 - Clear-history action in the chat window
