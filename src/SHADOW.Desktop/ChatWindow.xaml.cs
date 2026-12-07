@@ -112,7 +112,7 @@ public partial class ChatWindow : Window
         if (string.IsNullOrWhiteSpace(model)) model = settings.Model;
 
         if (!Uri.TryCreate(baseUrl.TrimEnd('/') + "/chat/completions", UriKind.Absolute, out var endpoint) ||
-            (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Host != "localhost" && endpoint.Host != "127.0.0.1"))
+            (endpoint.Scheme != Uri.UriSchemeHttps && !(endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback)))
         {
             StatusText.Text = "Invalid API URL. Use HTTPS, or localhost for a local compatible server.";
             return;
