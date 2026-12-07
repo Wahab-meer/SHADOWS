@@ -1,15 +1,24 @@
+using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace SHADOW.Desktop;
 
 public partial class MainWindow : Window
 {
+    private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private CpuTimes? _previousCpu;
+
     public MainWindow()
     {
         InitializeComponent();
         AppLog.Info("app.started");
         RefreshProviderStatus();
+        _monitorTimer.Tick += (_, _) => RefreshSystemMetrics();
+        Loaded += (_, _) => { RefreshSystemMetrics(); _monitorTimer.Start(); };
+        Closed += (_, _) => _monitorTimer.Stop();
     }
 
     private void RefreshProviderStatus()
@@ -27,6 +36,75 @@ public partial class MainWindow : Window
             ProviderStatus.Text = "AI provider: status unavailable";
         }
     }
+
+    private void RefreshSystemMetrics()
+    {
+        try
+        {
+            if (GetSystemTimes(out var idle, out var kernel, out var user))
+            {
+                var current = new CpuTimes(ToUInt64(idle), ToUInt64(kernel), ToUInt64(user));
+                if (_previousCpu is { } previous)
+                {
+                    var idleDelta = current.Idle - previous.Idle;
+                    var totalDelta = (current.Kernel - previous.Kernel) + (current.User - previous.User);
+                    if (totalDelta > 0)
+                    {
+                        var usage = Math.Clamp(100.0 * (totalDelta - idleDelta) / totalDelta, 0, 100);
+                        CpuValue.Text = $"{usage:0}%";
+                    }
+                }
+                _previousCpu = current;
+            }
+
+            var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+            if (GlobalMemoryStatusEx(ref memory))
+            {
+                var used = memory.TotalPhysical - memory.AvailablePhysical;
+                MemoryValue.Text = $"{used / 1024d / 1024d / 1024d:0.0} / {memory.TotalPhysical / 1024d / 1024d / 1024d:0.0} GB";
+            }
+
+            var online = NetworkInterface.GetIsNetworkAvailable();
+            NetworkValue.Text = online ? "Online" : "Offline";
+            NetworkValue.Foreground = online
+                ? new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#6DE2B2"))
+                : new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E7A1A1"));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning("dashboard.system_metrics.failed", ex);
+        }
+    }
+
+    private static ulong ToUInt64(System.Runtime.InteropServices.ComTypes.FILETIME time) =>
+        ((ulong)(uint)time.dwHighDateTime << 32) | (uint)time.dwLowDateTime;
+
+    private sealed record CpuTimes(ulong Idle, ulong Kernel, ulong User);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length;
+        public uint MemoryLoad;
+        public ulong TotalPhysical;
+        public ulong AvailablePhysical;
+        public ulong TotalPageFile;
+        public ulong AvailablePageFile;
+        public ulong TotalVirtual;
+        public ulong AvailableVirtual;
+        public ulong AvailableExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemTimes(
+        out System.Runtime.InteropServices.ComTypes.FILETIME idle,
+        out System.Runtime.InteropServices.ComTypes.FILETIME kernel,
+        out System.Runtime.InteropServices.ComTypes.FILETIME user);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus buffer);
 
     private void Navigate_Click(object sender, RoutedEventArgs e)
     {
