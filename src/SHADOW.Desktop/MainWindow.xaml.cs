@@ -8,6 +8,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppLog.Info("app.started");
         RefreshProviderStatus();
     }
 
@@ -20,8 +21,9 @@ public partial class MainWindow : Window
             var configured = !string.IsNullOrWhiteSpace(savedKey) || !string.IsNullOrWhiteSpace(environmentKey);
             ProviderStatus.Text = configured ? "AI provider: configured" : "AI provider: not configured";
         }
-        catch
+        catch (Exception ex)
         {
+            AppLog.Error("dashboard.provider_status.failed", ex);
             ProviderStatus.Text = "AI provider: status unavailable";
         }
     }
