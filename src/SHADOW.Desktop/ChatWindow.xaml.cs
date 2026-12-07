@@ -230,8 +230,8 @@ public partial class ChatWindow : Window
     {
         var choice = MessageBox.Show(
             this,
-            "Permanently clear SHADOW's locally saved chat history on this PC?",
-            "Clear chat history",
+            "Clear the messages in this conversation? Other conversations will remain saved.",
+            "Clear this conversation",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
 
@@ -243,7 +243,7 @@ public partial class ChatWindow : Window
         AddWelcomeMessage();
 
         if (await SaveHistorySafelyAsync())
-            StatusText.Text = "Local chat history cleared.";
+            StatusText.Text = "This conversation was cleared. Other chats are unchanged.";
     }
 
     private async Task SendMessageAsync()
@@ -523,6 +523,7 @@ public partial class ChatWindow : Window
         try
         {
             await _historyStore.SaveAsync(_currentConversationId, _history.TakeLast(200).ToList());
+            await RefreshConversationListAsync(_currentConversationId);
             return true;
         }
         catch (Exception ex)
