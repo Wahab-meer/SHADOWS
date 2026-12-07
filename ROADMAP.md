@@ -7,10 +7,12 @@
 - [x] OpenAI-compatible chat request path
 - [x] Confirm successful Windows CI build
 - [ ] User-side build and smoke test
+- [x] Dashboard CPU, physical RAM, and network availability metrics (Windows local readings)
 
 ## Milestone 2 — Core application
 - [x] Settings UI for provider configuration
-- [x] Local SQLite chat history with clear-history action and legacy JSON migration
+- [x] Local SQLite chat history with per-conversation clear and legacy JSON migration
+- [x] Multiple conversations: create, select, rename, delete, and auto-title
 - [x] Secure API-key storage using Windows Credential Manager
 - [x] Rotating diagnostic logging with secret-safe event details
 
