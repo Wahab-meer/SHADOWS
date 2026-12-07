@@ -8,12 +8,22 @@ namespace SHADOW.Desktop;
 public partial class VoiceWindow : Window
 {
     private SpeechRecognitionEngine? _recognizer;
-    private readonly SpeechSynthesizer _synthesizer = new();
+    private SpeechSynthesizer? _synthesizer;
     private bool _isListening;
 
     public VoiceWindow()
     {
         InitializeComponent();
+        try
+        {
+            _synthesizer = new SpeechSynthesizer();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voice.synthesizer.initialize_failed", ex);
+            StatusText.Text = "Text-to-speech is unavailable: " + ex.Message;
+        }
+
         try
         {
             _recognizer = new SpeechRecognitionEngine();
@@ -110,6 +120,12 @@ public partial class VoiceWindow : Window
             return;
         }
 
+        if (_synthesizer is null)
+        {
+            StatusText.Text = "Text-to-speech is unavailable on this Windows installation.";
+            return;
+        }
+
         try
         {
             _synthesizer.SpeakAsyncCancelAll();
@@ -146,8 +162,8 @@ public partial class VoiceWindow : Window
             if (_isListening)
                 _recognizer?.RecognizeAsyncCancel();
             _recognizer?.Dispose();
-            _synthesizer.SpeakAsyncCancelAll();
-            _synthesizer.Dispose();
+            _synthesizer?.SpeakAsyncCancelAll();
+            _synthesizer?.Dispose();
         }
         catch (Exception ex)
         {
