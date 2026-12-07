@@ -51,10 +51,12 @@ public partial class SettingsWindow : Window
                 ApiKeyInput.Clear();
                 KeyStatusText.Text = "API key securely saved in Windows Credential Manager.";
             }
+            AppLog.Info("settings.saved", "provider configuration updated");
             StatusText.Text = "Settings saved. Close and reopen AI Chat to use the new configuration.";
         }
         catch (Exception ex)
         {
+            AppLog.Error("settings.save.failed", ex);
             StatusText.Text = "Could not save settings: " + ex.Message;
         }
     }
@@ -74,12 +76,14 @@ public partial class SettingsWindow : Window
         try
         {
             WindowsCredentialStore.Delete();
+            AppLog.Info("settings.api_key.removed");
             ApiKeyInput.Clear();
             KeyStatusText.Text = "No API key is saved in Windows Credential Manager.";
             StatusText.Text = "Saved API key removed.";
         }
         catch (Exception ex)
         {
+            AppLog.Error("settings.api_key.remove.failed", ex);
             StatusText.Text = "Could not remove API key: " + ex.Message;
         }
     }
