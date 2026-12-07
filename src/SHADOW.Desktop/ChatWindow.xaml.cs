@@ -200,7 +200,7 @@ public partial class ChatWindow : Window
 
         try
         {
-            var payload = new
+            var requestPayload = new
             {
                 model,
                 messages = _history.TakeLast(40)
@@ -210,7 +210,7 @@ public partial class ChatWindow : Window
                 stream = true
             };
 
-            using var response = await SendWithRetryAsync(endpoint, apiKey, payload, token);
+            using var response = await SendWithRetryAsync(endpoint, apiKey, requestPayload, token);
             if (!response.IsSuccessStatusCode)
             {
                 AppLog.Warning("chat.provider.rejected", new HttpRequestException($"HTTP {(int)response.StatusCode}"));
