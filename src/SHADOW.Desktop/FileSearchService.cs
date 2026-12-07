@@ -6,6 +6,17 @@ internal sealed record FileSearchResult(string Name, string FullPath, string Fol
 
 internal sealed class FileSearchService
 {
+    private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".txt", ".md", ".json", ".xml", ".csv", ".log", ".cs", ".py",
+        ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config"
+    };
+
+    private static readonly HashSet<string> DocumentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".pdf", ".docx"
+    };
+
     public Task<IReadOnlyList<FileSearchResult>> SearchAsync(
         string rootFolder,
         string nameFilter,
@@ -17,11 +28,6 @@ internal sealed class FileSearchService
         {
             var results = new List<FileSearchResult>();
             var folders = new Stack<string>();
-            var textExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ".txt", ".md", ".json", ".xml", ".csv", ".log", ".cs", ".py",
-                ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config"
-            };
             folders.Push(rootFolder);
 
             while (folders.Count > 0 && results.Count < maximumResults)
@@ -43,12 +49,25 @@ internal sealed class FileSearchService
                             var info = new FileInfo(filePath);
                             if (!string.IsNullOrWhiteSpace(contentFilter))
                             {
-                                if (info.Length > 1_000_000 || !textExtensions.Contains(info.Extension))
-                                    continue;
+                                if (TextExtensions.Contains(info.Extension))
+                                {
+                                    if (info.Length > 1_000_000)
+                                        continue;
 
-                                var fileText = File.ReadAllText(filePath);
-                                if (!fileText.Contains(contentFilter, StringComparison.OrdinalIgnoreCase))
+                                    var fileText = File.ReadAllText(filePath);
+                                    if (!fileText.Contains(contentFilter, StringComparison.OrdinalIgnoreCase))
+                                        continue;
+                                }
+                                else if (DocumentExtensions.Contains(info.Extension))
+                                {
+                                    var extracted = DocumentTextExtractor.Extract(filePath, cancellationToken);
+                                    if (!extracted.Text.Contains(contentFilter, StringComparison.OrdinalIgnoreCase))
+                                        continue;
+                                }
+                                else
+                                {
                                     continue;
+                                }
                             }
 
                             results.Add(new FileSearchResult(
@@ -61,9 +80,11 @@ internal sealed class FileSearchService
                             if (results.Count >= maximumResults)
                                 break;
                         }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                                                   System.Security.SecurityException or InvalidDataException or
+                                                   FormatException or ArgumentException)
                         {
-                            // Skip files that disappear or become inaccessible during the search.
+                            // Skip unreadable, malformed, or unsupported files and continue searching.
                         }
                     }
 
