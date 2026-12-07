@@ -5,12 +5,12 @@
 - [x] WPF dashboard shell and navigation
 - [x] Separate AI Chat window
 - [x] OpenAI-compatible chat request path
-- [ ] Confirm successful Windows CI build
+- [x] Confirm successful Windows CI build
 - [ ] User-side build and smoke test
 
 ## Milestone 2 — Core application
 - [ ] Settings UI for provider configuration
-- [ ] SQLite persistence and conversation history
+- [x] Local JSON chat history with clear-history action\n- [ ] Upgrade chat history to SQLite
 - [ ] Secure API-key storage using Windows Credential Manager / DPAPI
 - [ ] Structured logging and error handling
 
