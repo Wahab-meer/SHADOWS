@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.Data.Sqlite;
 using SHADOW.Desktop;
 
 static void Check(bool condition, string message)
@@ -50,6 +51,9 @@ try
 }
 finally
 {
+    // Microsoft.Data.Sqlite pools connections by default; clear idle pooled handles
+    // before removing the temporary database directory on Windows.
+    SqliteConnection.ClearAllPools();
     if (Directory.Exists(tempDirectory))
         Directory.Delete(tempDirectory, recursive: true);
 }
