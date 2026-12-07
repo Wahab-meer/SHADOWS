@@ -15,16 +15,23 @@ public partial class MainWindow : Window
         if (sender is not Button button || button.Tag is not string destination)
             return;
 
+        if (destination == "AI Chat")
+        {
+            var chat = new ChatWindow { Owner = this };
+            chat.ShowDialog();
+            FooterStatus.Text = "AI Chat window closed. Conversation is not persisted yet.";
+            return;
+        }
+
         PageTitle.Text = destination.ToUpperInvariant();
         FooterStatus.Text = destination switch
         {
-            "AI Chat" => "Chat interface milestone is planned; no AI provider is connected yet.",
-            "Voice" => "Voice services are not installed or configured yet.",
-            "Computer Control" => "Computer actions are disabled until the permission and audit system is implemented.",
-            "Files" => "File tools are not connected yet.",
-            "Memory" => "Persistent memory will be added with the local database milestone.",
-            "Settings" => "Provider and privacy settings will be added in a later milestone.",
-            _ => "Foundation preview — dashboard shell is running."
+            "Voice" => "Voice services are planned; microphone access is not enabled yet.",
+            "Computer Control" => "Computer actions remain disabled until permission checks and an audit log are implemented.",
+            "Files" => "File tools are planned; no files are accessed by this preview.",
+            "Memory" => "Persistent memory is planned; this chat session is not saved.",
+            "Settings" => "Configure AI using Windows environment variables: SHADOW_API_KEY, SHADOW_MODEL, and SHADOW_API_BASE_URL.",
+            _ => "SHADOW desktop foundation is running."
         };
     }
 }
