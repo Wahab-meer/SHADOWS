@@ -12,7 +12,7 @@
 - [x] Settings UI for provider configuration
 - [x] Local SQLite chat history with clear-history action and legacy JSON migration
 - [x] Secure API-key storage using Windows Credential Manager
-- [ ] Structured logging and error handling
+- [x] Rotating diagnostic logging with secret-safe event details
 
 ## Milestone 3 — AI chat
 - [x] Basic provider-compatible chat request
