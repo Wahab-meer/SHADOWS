@@ -16,7 +16,7 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - Clear-history action in the chat window
 - Chat history is limited to the most recent 200 messages and the request context to 40 messages
 
-Chat history currently uses a local SQLite database and is **not encrypted**. Do not store passwords, API keys, or other secrets in chat. API keys entered through Settings are stored separately in Windows Credential Manager.
+Chat history currently uses a local SQLite database and is **not encrypted**. Diagnostic logs are stored under `%LOCALAPPDATA%\SHADOW\Logs` and rotate to keep disk usage bounded. Do not store passwords, API keys, or other secrets in chat. API keys entered through Settings are stored separately in Windows Credential Manager.
 
 ## Not implemented yet
 Voice recognition/speech, long-term memory beyond chat history, file intelligence, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
