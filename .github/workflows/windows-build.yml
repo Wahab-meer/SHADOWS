@@ -17,3 +17,5 @@ jobs:
           dotnet-version: 8.0.x
       - name: Build solution
         run: dotnet build SHADOW.sln --configuration Release
+      - name: Run memory and computer-control smoke tests
+        run: dotnet run --project tests/SHADOW.SmokeTests/SHADOW.SmokeTests.csproj --configuration Release
