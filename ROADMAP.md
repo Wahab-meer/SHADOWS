@@ -18,7 +18,7 @@
 - [x] Basic provider-compatible chat request
 - [x] Streaming responses and cancellation
 - [x] Export the current local conversation to Markdown or text
-- [ ] Retry and rate-limit handling
+- [x] Bounded retry for HTTP 429 and 5xx provider responses (3 attempts; honors Retry-After up to 10 seconds)
 
 ## Milestone 4 — Voice
 - [x] Local Windows speech-to-text adapter (default microphone)
