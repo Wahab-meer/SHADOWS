@@ -94,7 +94,7 @@ public partial class VoiceWindow : Window
 
     private void Recognizer_RecognizeCompleted(object? sender, RecognizeCompletedEventArgs e)
     {
-        Dispatcher.BeginInvoke(() =>
+        Dispatcher.BeginInvoke(new Action(() =>
         {
             _isListening = false;
             StartButton.IsEnabled = _recognizer is not null;
