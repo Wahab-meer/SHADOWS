@@ -1,29 +1,47 @@
 # SHADOW
 **Your Personal AI Assistant for Windows**
 
-SHADOW is a Windows desktop assistant project with a JARVIS-inspired command-center interface. The design goal is a lightweight, modular application that can run on modest Windows hardware while using cloud AI for demanding language tasks.
+SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command-center interface. It is being developed for modest hardware, with cloud AI used for demanding language tasks and local features designed to work without a large local model.
 
-## Current status
-Repository setup is in progress. The first milestone is a clean, buildable WPF desktop foundation. AI services, voice, persistent memory, file intelligence and computer automation are separate milestones and must not be considered implemented until their code and tests are present.
+## Current implementation
+- WPF desktop dashboard and navigation
+- Separate AI Chat window
+- OpenAI-compatible chat endpoint integration
+- API credentials read from Windows environment variables (not committed to the repository)
+- Provider error handling and request timeout
+- No persistent chat history yet
 
-## Planned modules
-- Desktop dashboard and navigation
-- AI chat (provider/API integration, streaming, conversation history)
-- Voice input and speech output
-- Permission-gated computer actions
-- Local file search and document tools
-- SQLite conversation and preference storage
-- Settings, privacy controls and secure API-key handling
-- Installer and release packaging
+## Not implemented yet
+Voice recognition/speech, SQLite memory, file intelligence, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
 
-## Hardware-aware design
-The initial target is Windows 11 on a low-resource PC (4 GB RAM, older Intel CPU). The desktop shell should remain lightweight. Cloud AI is the primary intelligence path; offline mode will initially focus on local commands and file operations rather than promising a large offline language model.
+## Requirements
+- Windows 11 (initial development target)
+- Visual Studio 2022 with the **.NET 8 SDK** and **.NET desktop development** workload
 
-## Build
-Open `src/SHADOW.Desktop/SHADOW.Desktop.csproj` in Visual Studio 2022 with the .NET 8 SDK installed, then build and run.
+## Build and run
+Open `SHADOW.sln` in Visual Studio 2022, choose **Release** or **Debug**, then build and run. You can also run:
+
+```powershell
+dotnet build SHADOW.sln --configuration Release
+dotnet run --project src/SHADOW.Desktop/SHADOW.Desktop.csproj
+```
+
+## Configure AI Chat
+See [AI Chat setup](docs/AI-CHAT-SETUP.md). The app reads:
+- `SHADOW_API_KEY` — required provider key
+- `SHADOW_MODEL` — model name (defaults to `gpt-4o-mini`)
+- `SHADOW_API_BASE_URL` — API base URL (defaults to OpenAI's `https://api.openai.com/v1`)
+
+Set secrets in your Windows user environment, never in source files or GitHub commits.
+
+## Project documentation
+- [Roadmap](ROADMAP.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [AI Chat setup](docs/AI-CHAT-SETUP.md)
+- [Security policy](SECURITY.md)
+
+## Hardware approach
+The target baseline is a Windows 11 PC with 4 GB RAM and an older Intel CPU. SHADOW avoids bundling a large local LLM. Offline support will initially focus on lightweight local commands and file operations.
 
 ## Safety
-Computer-control actions must be permission-gated. Destructive file operations, installations, administrative commands and system-setting changes require explicit confirmation. Never commit API keys, passwords, tokens or personal files.
-
-## Roadmap
-See [ROADMAP.md](ROADMAP.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Computer-control actions will be permission-gated. File deletion, overwrite, installations, administrative commands and system-setting changes must require explicit confirmation. Model output is untrusted and must never be executed directly.
