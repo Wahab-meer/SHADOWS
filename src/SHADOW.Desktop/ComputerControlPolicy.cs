@@ -17,8 +17,11 @@ internal static class ComputerControlPolicy
         displayName = string.Empty;
         fullPath = string.Empty;
 
-        if (string.IsNullOrWhiteSpace(token) || !AllowedApps.TryGetValue(token.Trim(), out displayName))
+        if (string.IsNullOrWhiteSpace(token) ||
+            !AllowedApps.TryGetValue(token.Trim(), out var resolvedName))
             return false;
+
+        displayName = resolvedName;
 
         // Resolve only from the Windows system directory; never search the current
         // directory or PATH for an executable with an allowed-looking filename.
