@@ -1,0 +1,161 @@
+using Microsoft.Win32;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace SHADOW.Desktop;
+
+public partial class FilesWindow : Window
+{
+    private static readonly HashSet<string> PreviewExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".txt", ".md", ".json", ".xml", ".csv", ".log", ".cs", ".py",
+        ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config"
+    };
+
+    private readonly FileSearchService _searchService = new();
+    private CancellationTokenSource? _searchCts;
+    private FileSearchResult? _selectedFile;
+
+    public FilesWindow()
+    {
+        InitializeComponent();
+        RootFolderInput.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    }
+
+    private void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Choose a folder for local file search",
+            InitialDirectory = Directory.Exists(RootFolderInput.Text)
+                ? RootFolderInput.Text
+                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+
+        if (dialog.ShowDialog(this) == true)
+            RootFolderInput.Text = dialog.FolderName;
+    }
+
+    private async void Search_Click(object sender, RoutedEventArgs e)
+    {
+        var root = RootFolderInput.Text.Trim();
+        if (!Directory.Exists(root))
+        {
+            StatusText.Text = "Choose an existing folder first.";
+            return;
+        }
+
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = new CancellationTokenSource();
+        var token = _searchCts.Token;
+
+        SearchButton.IsEnabled = false;
+        CancelButton.IsEnabled = true;
+        ResultsGrid.ItemsSource = null;
+        PreviewTextBox.Clear();
+        SelectedPathText.Text = "Searching…";
+        _selectedFile = null;
+        StatusText.Text = "Searching file names locally (maximum 500 results)…";
+        AppLog.Info("files.search.started");
+
+        try
+        {
+            var results = await _searchService.SearchAsync(root, NameFilterInput.Text.Trim(), token);
+            ResultsGrid.ItemsSource = results;
+            StatusText.Text = results.Count == 500
+                ? "Showing the first 500 matches. Narrow the file name filter for more specific results."
+                : $"Search complete • {results.Count} file(s) found.";
+            AppLog.Info("files.search.completed", $"results={results.Count}");
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Search cancelled.";
+            AppLog.Info("files.search.cancelled");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("files.search.failed", ex);
+            StatusText.Text = "Search failed: " + ex.Message;
+        }
+        finally
+        {
+            SearchButton.IsEnabled = true;
+            CancelButton.IsEnabled = false;
+        }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => _searchCts?.Cancel();
+
+    private async void ResultsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ResultsGrid.SelectedItem is not FileSearchResult selected)
+        {
+            _selectedFile = null;
+            return;
+        }
+
+        _selectedFile = selected;
+        SelectedPathText.Text = selected.FullPath;
+        PreviewTextBox.Clear();
+
+        var extension = Path.GetExtension(selected.FullPath);
+        if (!PreviewExtensions.Contains(extension))
+        {
+            PreviewTextBox.Text = "Preview is available for common text files only. Use Open file to view this file in its normal Windows application.";
+            return;
+        }
+
+        if (selected.SizeBytes > 1_000_000)
+        {
+            PreviewTextBox.Text = "This file is larger than 1 MB. Open it in its normal application instead of previewing it here.";
+            return;
+        }
+
+        try
+        {
+            PreviewTextBox.Text = await File.ReadAllTextAsync(selected.FullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            PreviewTextBox.Text = "This file cannot be previewed: " + ex.Message;
+        }
+    }
+
+    private void OpenFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedFile is null) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(_selectedFile.FullPath) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("files.open_file.failed", ex);
+            StatusText.Text = "Could not open file: " + ex.Message;
+        }
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedFile is null) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(_selectedFile.Folder) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("files.open_folder.failed", ex);
+            StatusText.Text = "Could not open folder: " + ex.Message;
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        base.OnClosed(e);
+    }
+}
