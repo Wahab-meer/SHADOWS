@@ -10,6 +10,8 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - In-app AI provider settings for API base URL and model
 - API key saved in the current Windows user's Credential Manager (environment-variable fallback supported)
 - Streaming AI responses with a Stop button
+- Local push-to-talk speech recognition and text-to-speech using Windows speech services
+- Voice transcripts can be opened directly in AI Chat
 - Provider error handling and request timeout
 - Chat history saved locally in SQLite at `%LOCALAPPDATA%\SHADOW\shadow.db`
 - Legacy JSON history is migrated automatically and retained as a `.migrated` backup
@@ -19,7 +21,12 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 Chat history currently uses a local SQLite database and is **not encrypted**. Diagnostic logs are stored under `%LOCALAPPDATA%\SHADOW\Logs` and rotate to keep disk usage bounded. Do not store passwords, API keys, or other secrets in chat. API keys entered through Settings are stored separately in Windows Credential Manager.
 
 ## Not implemented yet
-Voice recognition/speech, long-term memory beyond chat history, file intelligence, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
+Wake-word activation, microphone device selection, long-term memory beyond chat history, file intelligence, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
+
+## Voice requirements
+- A Windows speech recognition language must be installed and available to the current Windows user.
+- Windows microphone privacy settings must allow desktop applications to access the microphone.
+- Voice recognition and speech synthesis use local Windows speech services; the voice module does not upload microphone audio.
 
 ## Requirements
 - Windows 11 (initial development target)
