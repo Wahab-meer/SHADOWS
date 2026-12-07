@@ -21,7 +21,7 @@ public partial class FilesWindow : Window
     public FilesWindow()
     {
         InitializeComponent();
-        RootFolderInput.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        RootFolderInput.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -129,6 +129,21 @@ public partial class FilesWindow : Window
         if (_selectedFile is null) return;
         try
         {
+            var extension = Path.GetExtension(_selectedFile.FullPath);
+            var executableExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ".exe", ".msi", ".bat", ".cmd", ".ps1", ".com", ".scr"
+            };
+
+            if (executableExtensions.Contains(extension) &&
+                MessageBox.Show(
+                    this,
+                    "This file can run a program or script. Do you trust this file and want to open it?",
+                    "Confirm executable file",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
             Process.Start(new ProcessStartInfo(_selectedFile.FullPath) { UseShellExecute = true });
         }
         catch (Exception ex)
