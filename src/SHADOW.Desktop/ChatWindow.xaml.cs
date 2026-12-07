@@ -71,6 +71,54 @@ public partial class ChatWindow : Window
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => _requestCts?.Cancel();
 
+    private async void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (_history.Count == 0)
+        {
+            StatusText.Text = "There is no conversation to export yet.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export SHADOW conversation",
+            FileName = $"SHADOW-Chat-{DateTime.Now:yyyyMMdd-HHmm}.md",
+            DefaultExt = ".md",
+            Filter = "Markdown conversation (*.md)|*.md|Text file (*.txt)|*.txt",
+            AddExtension = true
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var output = new StringBuilder();
+            output.AppendLine("# SHADOW conversation export");
+            output.AppendLine();
+            output.AppendLine($"Exported: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            output.AppendLine();
+            foreach (var message in _history)
+            {
+                output.AppendLine(message.Role == "user" ? "## You" : "## SHADOW");
+                output.AppendLine();
+                output.AppendLine(message.Content);
+                output.AppendLine();
+                output.AppendLine("---");
+                output.AppendLine();
+            }
+
+            await File.WriteAllTextAsync(dialog.FileName, output.ToString(), new UTF8Encoding(false));
+            StatusText.Text = "Conversation exported to the selected file.";
+            AppLog.Info("chat.history.exported", $"messages={_history.Count}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            AppLog.Error("chat.history.export.failed", ex);
+            StatusText.Text = "Export failed: " + Limit(ex.Message, 180);
+        }
+    }
+
     private async void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
         var choice = MessageBox.Show(
