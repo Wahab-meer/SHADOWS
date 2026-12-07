@@ -21,7 +21,6 @@
 - [ ] Retry and rate-limit handling
 
 ## Milestone 4 — Voice
-- [ ] Microphone permission and device selection
 - [x] Local Windows speech-to-text adapter (default microphone)
 - [x] Local Windows text-to-speech adapter
 - [x] Push-to-talk start/stop controls
@@ -29,8 +28,9 @@
 - [ ] Wake-word support only after resource testing
 
 ## Milestone 5 — Local tools
-- [ ] File search and safe file operations
-- [ ] Document extraction for supported formats
+- [x] Read-only local file-name search and text preview (1 MB preview limit)
+- [ ] Safe file operations with explicit confirmation
+- [ ] File-content search and document extraction for supported formats
 - [ ] Explicit approval workflow for sensitive actions
 - [ ] Audit trail for computer-control actions
 
