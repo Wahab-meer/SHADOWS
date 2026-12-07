@@ -35,6 +35,10 @@ internal sealed class FileSearchService
                 cancellationToken.ThrowIfCancellationRequested();
                 var currentFolder = folders.Pop();
 
+                if (string.Equals(Path.GetFileName(currentFolder),
+                    SafeFileOperationService.QuarantineFolderName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 try
                 {
                     foreach (var filePath in Directory.EnumerateFiles(currentFolder))
@@ -94,6 +98,10 @@ internal sealed class FileSearchService
                     foreach (var childFolder in Directory.EnumerateDirectories(currentFolder))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        if (string.Equals(Path.GetFileName(childFolder),
+                            SafeFileOperationService.QuarantineFolderName, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
                         try
                         {
                             var attributes = File.GetAttributes(childFolder);
