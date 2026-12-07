@@ -47,7 +47,9 @@ jobs:
         shell: pwsh
         run: |
           $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.1.0-ci" }
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DPUBLISH_DIR=publish\\${{ matrix.rid }}" "/DAPP_VERSION=$version" "/DOUTPUT_NAME=${{ matrix.installer }}" "/DAPP_ARCH=${{ matrix.arch }}" installer/SHADOW.iss
+          $args = @("/DPUBLISH_DIR=publish/${{ matrix.rid }}", "/DAPP_VERSION=$version", "/DOUTPUT_NAME=${{ matrix.installer }}")
+          if ("${{ matrix.arch }}" -eq "x64") { $args += "/DIS_X64" }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" @args installer/SHADOW.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload publish folder
