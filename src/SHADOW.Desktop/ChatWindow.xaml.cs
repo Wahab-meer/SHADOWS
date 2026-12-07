@@ -18,6 +18,8 @@ public partial class ChatWindow : Window
     private readonly ChatHistoryStore _historyStore = new();
     private CancellationTokenSource? _requestCts;
 
+    public string? InitialPrompt { get; set; }
+
     public ChatWindow()
     {
         InitializeComponent();
@@ -51,6 +53,8 @@ public partial class ChatWindow : Window
 
         SendButton.IsEnabled = true;
         ClearHistoryButton.IsEnabled = true;
+        if (!string.IsNullOrWhiteSpace(InitialPrompt))
+            PromptInput.Text = InitialPrompt;
         PromptInput.Focus();
     }
 
