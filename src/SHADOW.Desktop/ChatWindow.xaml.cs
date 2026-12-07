@@ -106,6 +106,7 @@ public partial class ChatWindow : Window
         PromptInput.Clear();
         AddMessage("YOU", prompt, true);
         _history.Add(new ChatMessage("user", prompt));
+        TrimHistory();
         await SaveHistorySafelyAsync();
 
         SendButton.IsEnabled = false;
@@ -144,6 +145,7 @@ public partial class ChatWindow : Window
                 throw new InvalidOperationException("The provider returned an empty response.");
 
             _history.Add(new ChatMessage("assistant", answer));
+            TrimHistory();
             AddMessage("SHADOW", answer, false);
 
             if (await SaveHistorySafelyAsync())
@@ -169,6 +171,12 @@ public partial class ChatWindow : Window
             ClearHistoryButton.IsEnabled = true;
             PromptInput.Focus();
         }
+    }
+
+    private void TrimHistory()
+    {
+        if (_history.Count > 200)
+            _history.RemoveRange(0, _history.Count - 200);
     }
 
     private void RemoveLastUserMessage()
