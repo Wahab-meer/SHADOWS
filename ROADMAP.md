@@ -2,21 +2,23 @@
 
 ## Milestone 1 — Desktop foundation
 - [x] Establish repository structure and project documentation
-- [ ] Buildable WPF dashboard shell
-- [ ] Navigation between feature views
-- [ ] Automated build validation
+- [x] WPF dashboard shell and navigation
+- [x] Separate AI Chat window
+- [x] OpenAI-compatible chat request path
+- [ ] Confirm successful Windows CI build
+- [ ] User-side build and smoke test
 
 ## Milestone 2 — Core application
-- [ ] Settings and configuration
+- [ ] Settings UI for provider configuration
 - [ ] SQLite persistence and conversation history
-- [ ] Secure API-key storage using Windows-protected storage
+- [ ] Secure API-key storage using Windows Credential Manager / DPAPI
 - [ ] Structured logging and error handling
 
 ## Milestone 3 — AI chat
-- [ ] Provider abstraction
-- [ ] User-configured cloud API
+- [x] Basic provider-compatible chat request
 - [ ] Streaming responses and cancellation
 - [ ] Conversation management and export
+- [ ] Retry and rate-limit handling
 
 ## Milestone 4 — Voice
 - [ ] Microphone permission and device selection
@@ -36,4 +38,4 @@
 - [ ] Low-memory performance testing
 - [ ] Signed release and user documentation
 
-A checkbox is only marked complete after implementation and verification.
+A checkbox is only marked complete after implementation and verification. A checked implementation item does not imply that the user's PC has been tested.
