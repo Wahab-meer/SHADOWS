@@ -110,9 +110,14 @@ public partial class FilesWindow : Window
             return;
         }
 
-        if (selected.SizeBytes > 1_000_000)
+        var isDocument = extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ||
+                         extension.Equals(".docx", StringComparison.OrdinalIgnoreCase);
+        var previewLimit = isDocument ? 10_000_000L : 1_000_000L;
+        if (selected.SizeBytes > previewLimit)
         {
-            PreviewTextBox.Text = "This file is larger than 1 MB. Open it in its normal application instead of previewing it here.";
+            PreviewTextBox.Text = isDocument
+                ? "This document is larger than 10 MB. Open it in its normal application instead of previewing it here."
+                : "This file is larger than 1 MB. Open it in its normal application instead of previewing it here.";
             return;
         }
 
