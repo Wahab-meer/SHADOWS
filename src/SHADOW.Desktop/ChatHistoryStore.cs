@@ -5,15 +5,14 @@ using Microsoft.Data.Sqlite;
 namespace SHADOW.Desktop;
 
 internal sealed record ChatMessage(string Role, string Content);
+internal sealed record ChatConversation(string Id, string Title, DateTime UpdatedUtc);
 
 internal sealed class ChatHistoryStore
 {
     private readonly string _directory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "SHADOW");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SHADOW");
     private string DatabasePath => Path.Combine(_directory, "shadow.db");
     private string LegacyJsonPath => Path.Combine(_directory, "chat-history.json");
-
     private string ConnectionString => new SqliteConnectionStringBuilder
     {
         DataSource = DatabasePath,
@@ -21,55 +20,113 @@ internal sealed class ChatHistoryStore
         Cache = SqliteCacheMode.Shared
     }.ToString();
 
-    public async Task<IReadOnlyList<ChatMessage>> LoadAsync()
+    public async Task<IReadOnlyList<ChatConversation>> ListConversationsAsync()
     {
-        try
-        {
-            await using var connection = await OpenConnectionAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT Role, Content FROM ChatMessages ORDER BY Id DESC LIMIT 200;";
-
-            var messages = new List<ChatMessage>();
-            await using var reader = await command.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
-                messages.Add(new ChatMessage(reader.GetString(0), reader.GetString(1)));
-
-            messages.Reverse();
-            return messages;
-        }
-        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
-        {
-            AppLog.Error("chat.database.load.failed", ex);
-            return Array.Empty<ChatMessage>();
-        }
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Id, Title, UpdatedUtc FROM Conversations ORDER BY UpdatedUtc DESC;";
+        var result = new List<ChatConversation>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            result.Add(new ChatConversation(reader.GetString(0), reader.GetString(1),
+                DateTime.TryParse(reader.GetString(2), out var date) ? date : DateTime.UtcNow));
+        return result;
     }
 
-    public async Task SaveAsync(IReadOnlyCollection<ChatMessage> messages)
+    public async Task<ChatConversation> CreateConversationAsync(string? title = null)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var name = string.IsNullOrWhiteSpace(title) ? "New conversation" : title.Trim();
+        if (name.Length > 80) name = name[..80];
+        var now = DateTime.UtcNow.ToString("O");
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO Conversations (Id, Title, CreatedUtc, UpdatedUtc) VALUES ($id, $title, $now, $now);";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$title", name);
+        command.Parameters.AddWithValue("$now", now);
+        await command.ExecuteNonQueryAsync();
+        return new ChatConversation(id, name, DateTime.UtcNow);
+    }
+
+    public async Task RenameConversationAsync(string id, string title)
+    {
+        var name = title.Trim();
+        if (name.Length == 0) throw new ArgumentException("Conversation name cannot be empty.", nameof(title));
+        if (name.Length > 80) name = name[..80];
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Conversations SET Title=$title, UpdatedUtc=$now WHERE Id=$id;";
+        command.Parameters.AddWithValue("$title", name);
+        command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", id);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public async Task DeleteConversationAsync(string id)
     {
         await using var connection = await OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
+        await using (var messages = connection.CreateCommand())
+        {
+            messages.Transaction = (SqliteTransaction)transaction;
+            messages.CommandText = "DELETE FROM ConversationMessages WHERE ConversationId=$id;";
+            messages.Parameters.AddWithValue("$id", id);
+            await messages.ExecuteNonQueryAsync();
+        }
+        await using (var conversation = connection.CreateCommand())
+        {
+            conversation.Transaction = (SqliteTransaction)transaction;
+            conversation.CommandText = "DELETE FROM Conversations WHERE Id=$id;";
+            conversation.Parameters.AddWithValue("$id", id);
+            await conversation.ExecuteNonQueryAsync();
+        }
+        await transaction.CommitAsync();
+    }
 
+    public async Task<IReadOnlyList<ChatMessage>> LoadAsync(string conversationId)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Role, Content FROM ConversationMessages WHERE ConversationId=$id ORDER BY Id DESC LIMIT 200;";
+        command.Parameters.AddWithValue("$id", conversationId);
+        var messages = new List<ChatMessage>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) messages.Add(new ChatMessage(reader.GetString(0), reader.GetString(1)));
+        messages.Reverse();
+        return messages;
+    }
+
+    public async Task SaveAsync(string conversationId, IReadOnlyCollection<ChatMessage> messages)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
         await using (var delete = connection.CreateCommand())
         {
             delete.Transaction = (SqliteTransaction)transaction;
-            delete.CommandText = "DELETE FROM ChatMessages;";
+            delete.CommandText = "DELETE FROM ConversationMessages WHERE ConversationId=$id;";
+            delete.Parameters.AddWithValue("$id", conversationId);
             await delete.ExecuteNonQueryAsync();
         }
-
         foreach (var message in messages.TakeLast(200))
         {
             await using var insert = connection.CreateCommand();
             insert.Transaction = (SqliteTransaction)transaction;
-            insert.CommandText = """
-                INSERT INTO ChatMessages (Role, Content, CreatedUtc)
-                VALUES ($role, $content, $createdUtc);
-                """;
+            insert.CommandText = "INSERT INTO ConversationMessages (ConversationId, Role, Content, CreatedUtc) VALUES ($id, $role, $content, $now);";
+            insert.Parameters.AddWithValue("$id", conversationId);
             insert.Parameters.AddWithValue("$role", message.Role);
             insert.Parameters.AddWithValue("$content", message.Content);
-            insert.Parameters.AddWithValue("$createdUtc", DateTime.UtcNow.ToString("O"));
+            insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
             await insert.ExecuteNonQueryAsync();
         }
-
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = "UPDATE Conversations SET UpdatedUtc=$now WHERE Id=$id;";
+            update.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+            update.Parameters.AddWithValue("$id", conversationId);
+            await update.ExecuteNonQueryAsync();
+        }
         await transaction.CommitAsync();
     }
 
@@ -80,76 +137,106 @@ internal sealed class ChatHistoryStore
         try
         {
             await connection.OpenAsync();
-
             await using (var schema = connection.CreateCommand())
             {
                 schema.CommandText = """
-                    CREATE TABLE IF NOT EXISTS ChatMessages (
-                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        Role TEXT NOT NULL,
-                        Content TEXT NOT NULL,
-                        CreatedUtc TEXT NOT NULL
+                    CREATE TABLE IF NOT EXISTS Conversations (
+                        Id TEXT PRIMARY KEY, Title TEXT NOT NULL, CreatedUtc TEXT NOT NULL, UpdatedUtc TEXT NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS ConversationMessages (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT, ConversationId TEXT NOT NULL,
+                        Role TEXT NOT NULL, Content TEXT NOT NULL, CreatedUtc TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS IX_ConversationMessages_ConversationId
+                        ON ConversationMessages(ConversationId, Id);
+                    CREATE TABLE IF NOT EXISTS MigrationFlags (Name TEXT PRIMARY KEY);
                     """;
                 await schema.ExecuteNonQueryAsync();
             }
-
+            await EnsureDefaultConversationAsync(connection);
             await MigrateLegacyJsonAsync(connection);
+            await MigrateOldSqliteHistoryAsync(connection);
             return connection;
         }
-        catch
-        {
-            await connection.DisposeAsync();
-            throw;
-        }
+        catch { await connection.DisposeAsync(); throw; }
+    }
+
+    private static async Task EnsureDefaultConversationAsync(SqliteConnection connection)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT OR IGNORE INTO Conversations (Id, Title, CreatedUtc, UpdatedUtc)
+            VALUES ('default', 'My conversation', $now, $now);
+            """;
+        command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync();
     }
 
     private async Task MigrateLegacyJsonAsync(SqliteConnection connection)
     {
-        if (!File.Exists(LegacyJsonPath))
-            return;
+        if (!File.Exists(LegacyJsonPath)) return;
+        await using var flag = connection.CreateCommand();
+        flag.CommandText = "SELECT COUNT(*) FROM MigrationFlags WHERE Name='legacy-json';";
+        if (Convert.ToInt64(await flag.ExecuteScalarAsync()) > 0) return;
 
-        await using var countCommand = connection.CreateCommand();
-        countCommand.CommandText = "SELECT COUNT(*) FROM ChatMessages;";
-        var count = Convert.ToInt64(await countCommand.ExecuteScalarAsync());
-        if (count > 0)
-            return;
-
-        List<ChatMessage>? oldMessages;
-        try
-        {
-            var json = await File.ReadAllTextAsync(LegacyJsonPath);
-            oldMessages = JsonSerializer.Deserialize<List<ChatMessage>>(json);
-        }
+        List<ChatMessage>? messages;
+        try { messages = JsonSerializer.Deserialize<List<ChatMessage>>(await File.ReadAllTextAsync(LegacyJsonPath)); }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        { AppLog.Warning("chat.history.legacy_migration.skipped", ex); return; }
+        if (messages is { Count: > 0 })
+            await InsertMigratedMessagesAsync(connection, messages.TakeLast(200));
+        await MarkMigrationAsync(connection, "legacy-json");
+        var backup = LegacyJsonPath + ".migrated";
+        if (File.Exists(backup)) backup += "." + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+        File.Move(LegacyJsonPath, backup);
+        AppLog.Info("chat.history.legacy_migration.completed", $"messages={messages?.Count ?? 0}");
+    }
+
+    private static async Task MigrateOldSqliteHistoryAsync(SqliteConnection connection)
+    {
+        await using var check = connection.CreateCommand();
+        check.CommandText = "SELECT COUNT(*) FROM MigrationFlags WHERE Name='old-chat-table';";
+        if (Convert.ToInt64(await check.ExecuteScalarAsync()) > 0) return;
+        await using var exists = connection.CreateCommand();
+        exists.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='ChatMessages';";
+        if (Convert.ToInt64(await exists.ExecuteScalarAsync()) == 0)
+        { await MarkMigrationAsync(connection, "old-chat-table"); return; }
+        await using var count = connection.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM ChatMessages;";
+        if (Convert.ToInt64(await count.ExecuteScalarAsync()) > 0)
         {
-            AppLog.Warning("chat.history.legacy_migration.skipped", ex);
-            return;
+            await using var read = connection.CreateCommand();
+            read.CommandText = "SELECT Role, Content FROM ChatMessages ORDER BY Id DESC LIMIT 200;";
+            var old = new List<ChatMessage>();
+            await using var reader = await read.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) old.Add(new ChatMessage(reader.GetString(0), reader.GetString(1)));
+            old.Reverse();
+            await InsertMigratedMessagesAsync(connection, old);
         }
+        await MarkMigrationAsync(connection, "old-chat-table");
+    }
 
-        if (oldMessages is null || oldMessages.Count == 0)
-            return;
-
+    private static async Task InsertMigratedMessagesAsync(SqliteConnection connection, IEnumerable<ChatMessage> messages)
+    {
         await using var transaction = await connection.BeginTransactionAsync();
-        foreach (var message in oldMessages.TakeLast(200))
+        foreach (var message in messages)
         {
             await using var insert = connection.CreateCommand();
             insert.Transaction = (SqliteTransaction)transaction;
-            insert.CommandText = """
-                INSERT INTO ChatMessages (Role, Content, CreatedUtc)
-                VALUES ($role, $content, $createdUtc);
-                """;
+            insert.CommandText = "INSERT INTO ConversationMessages (ConversationId, Role, Content, CreatedUtc) VALUES ('default', $role, $content, $now);";
             insert.Parameters.AddWithValue("$role", message.Role);
             insert.Parameters.AddWithValue("$content", message.Content);
-            insert.Parameters.AddWithValue("$createdUtc", DateTime.UtcNow.ToString("O"));
+            insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
             await insert.ExecuteNonQueryAsync();
         }
         await transaction.CommitAsync();
-        AppLog.Info("chat.history.legacy_migration.completed", $"messages={oldMessages.Count}");
+    }
 
-        var backupPath = LegacyJsonPath + ".migrated";
-        if (File.Exists(backupPath))
-            backupPath += "." + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
-        File.Move(LegacyJsonPath, backupPath);
+    private static async Task MarkMigrationAsync(SqliteConnection connection, string name)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "INSERT OR IGNORE INTO MigrationFlags (Name) VALUES ($name);";
+        command.Parameters.AddWithValue("$name", name);
+        await command.ExecuteNonQueryAsync();
     }
 }
