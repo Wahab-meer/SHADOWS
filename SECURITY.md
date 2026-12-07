@@ -8,6 +8,7 @@ Do not publish API keys, passwords, access tokens, private documents, or persona
 - API requests use HTTPS; HTTP is accepted only for loopback localhost development.
 - Chat history is stored locally in SQLite and is not encrypted. Avoid putting secrets or sensitive personal data in chat.
 - Diagnostic logs are local, size-rotated, and record event names/statuses and exception types only. Prompts, responses, and API keys are not written to logs.
+- Voice recognition uses the local Windows speech engine and the default microphone; microphone audio is not uploaded by this module.
 - Computer-control actions are not implemented or enabled in this milestone.
 
 ## Required safeguards for future milestones
