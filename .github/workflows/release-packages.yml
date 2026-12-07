@@ -1,0 +1,67 @@
+name: Windows release packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            arch: x64
+            installer: SHADOW-Setup-x64
+          - rid: win-x86
+            arch: x86
+            installer: SHADOW-Setup-x86
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build solution
+        run: dotnet build SHADOW.sln --configuration Release
+
+      - name: Run smoke tests
+        run: dotnet run --project tests/SHADOW.SmokeTests/SHADOW.SmokeTests.csproj --configuration Release
+
+      - name: Publish self-contained app
+        shell: pwsh
+        run: dotnet publish src/SHADOW.Desktop/SHADOW.Desktop.csproj --configuration Release --runtime ${{ matrix.rid }} --self-contained true -p:PublishReadyToRun=false -p:PublishSingleFile=false --output publish/${{ matrix.rid }}
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.1.0-ci" }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DPUBLISH_DIR=publish\\${{ matrix.rid }}" "/DAPP_VERSION=$version" "/DOUTPUT_NAME=${{ matrix.installer }}" "/DAPP_ARCH=${{ matrix.arch }}" installer/SHADOW.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload publish folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHADOW-${{ matrix.rid }}-portable
+          path: publish/${{ matrix.rid }}/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.installer }}
+          path: installer/output/${{ matrix.installer }}.exe
+          if-no-files-found: error
+          retention-days: 14
