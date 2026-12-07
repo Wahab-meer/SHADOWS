@@ -14,7 +14,7 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
             <TextBlock Text="SHADOW / AI CHAT" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
             <TextBlock Text="Talk to your configured AI provider" FontSize="23" FontWeight="SemiBold" Margin="0,5,0,0"/>
-            <TextBlock Text="Your API key is read from the SHADOW_API_KEY environment variable and is not stored by this app." Foreground="#91A0B8" TextWrapping="Wrap" Margin="0,5,0,0"/>
+            <TextBlock Text="API keys are kept in Windows Credential Manager. Responses stream as they arrive." Foreground="#91A0B8" TextWrapping="Wrap" Margin="0,5,0,0"/>
         </StackPanel>
         <Border Grid.Row="1" Background="#101827" BorderBrush="#263B55" BorderThickness="1" CornerRadius="12" Padding="14">
             <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto">
@@ -26,10 +26,12 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBox x:Name="PromptInput" Grid.Column="0" MinHeight="48" MaxHeight="120" Padding="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#2A4563" FontSize="14" KeyDown="PromptInput_KeyDown"/>
-            <Button x:Name="SendButton" Grid.Column="1" Content="Send  ➤" Width="100" Margin="10,0,0,0" Click="Send_Click" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" FontWeight="SemiBold"/>
-            <Button x:Name="ClearHistoryButton" Grid.Column="2" Content="Clear history" Width="105" Margin="8,0,0,0" Click="ClearHistory_Click" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A"/>
+            <Button x:Name="SendButton" Grid.Column="1" Content="Send  ➤" Width="92" Margin="10,0,0,0" Click="Send_Click" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" FontWeight="SemiBold"/>
+            <Button x:Name="CancelButton" Grid.Column="2" Content="Stop" Width="70" Margin="8,0,0,0" Click="Cancel_Click" IsEnabled="False" Background="#512A35" Foreground="White" BorderBrush="#A85B6D"/>
+            <Button x:Name="ClearHistoryButton" Grid.Column="3" Content="Clear history" Width="105" Margin="8,0,0,0" Click="ClearHistory_Click" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A"/>
         </Grid>
         <TextBlock Grid.Row="3" x:Name="StatusText" Text="Loading local conversation history…" Foreground="#91A0B8" FontSize="11"/>
     </Grid>
