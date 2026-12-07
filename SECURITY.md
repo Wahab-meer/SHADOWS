@@ -14,7 +14,7 @@ Do not publish API keys, passwords, access tokens, private documents, or persona
 - Installer uninstall intentionally preserves user data under LocalAppData.
 
 ## Not yet implemented
-- Microphone device selection and wake-word activation
+- Wake-word activation; microphone selection is implemented but needs real-device testing
 - Persistent file-operation history and undo after app restart; permanent file deletion and editing
 - Broad computer automation, administrative actions, and system-setting changes
 - Encryption of chat history and saved memories
