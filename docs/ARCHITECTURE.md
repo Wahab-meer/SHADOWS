@@ -9,7 +9,7 @@
 6. Make online/offline capability visible and honest.
 
 ## Proposed layers
-- **SHADOW.Desktop** — WPF views, navigation, view models and user interaction.
+- **SHADOW.Desktop** — WPF views, navigation, view models, user interaction, local SQLite chat history and Windows Credential Manager integration.
 - **SHADOW.Core** — contracts, domain models, permissions and orchestration.
 - **SHADOW.Infrastructure** — HTTP clients, SQLite, logging and secure settings.
 - **SHADOW.Tests** — unit and integration tests.
