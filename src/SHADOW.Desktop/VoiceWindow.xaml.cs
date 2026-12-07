@@ -1,7 +1,9 @@
 using System;
+using System.Speech.AudioFormat;
 using System.Speech.Recognition;
 using System.Speech.Synthesis;
 using System.Windows;
+using NAudio.Wave;
 
 namespace SHADOW.Desktop;
 
@@ -9,11 +11,16 @@ public partial class VoiceWindow : Window
 {
     private SpeechRecognitionEngine? _recognizer;
     private SpeechSynthesizer? _synthesizer;
+    private MicrophoneAudioStream? _microphoneStream;
     private bool _isListening;
+
+    private sealed record MicrophoneDevice(int DeviceNumber, string Name);
 
     public VoiceWindow()
     {
         InitializeComponent();
+        RefreshMicrophones();
+
         try
         {
             _synthesizer = new SpeechSynthesizer();
@@ -23,60 +30,92 @@ public partial class VoiceWindow : Window
             AppLog.Error("voice.synthesizer.initialize_failed", ex);
             StatusText.Text = "Text-to-speech is unavailable: " + ex.Message;
         }
+    }
+
+    private void RefreshMicrophones()
+    {
+        if (_isListening) return;
+
+        try
+        {
+            var previous = MicrophoneChoice.SelectedValue as int?;
+            var devices = Enumerable.Range(0, WaveInEvent.DeviceCount)
+                .Select(index => new MicrophoneDevice(index, $"{WaveInEvent.GetCapabilities(index).ProductName} (Device {index + 1})"))
+                .ToList();
+
+            MicrophoneChoice.ItemsSource = devices;
+            var selected = devices.FirstOrDefault(device => device.DeviceNumber == previous);
+            MicrophoneChoice.SelectedItem = selected ?? devices.FirstOrDefault();
+            StartButton.IsEnabled = devices.Count > 0;
+
+            StatusText.Text = devices.Count == 0
+                ? "No microphone input device was found. Connect a microphone and press Refresh."
+                : $"Found {devices.Count} microphone device(s). Choose one, then press Start listening.";
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voice.microphones.enumeration_failed", ex);
+            MicrophoneChoice.ItemsSource = null;
+            StartButton.IsEnabled = false;
+            StatusText.Text = "Could not list microphone devices: " + ex.Message;
+        }
+    }
+
+    private void RefreshMicrophones_Click(object sender, RoutedEventArgs e) => RefreshMicrophones();
+
+    private void Start_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isListening) return;
+        if (MicrophoneChoice.SelectedItem is not MicrophoneDevice device)
+        {
+            StatusText.Text = "Select an available microphone first.";
+            return;
+        }
 
         try
         {
             _recognizer = new SpeechRecognitionEngine();
             _recognizer.LoadGrammar(new DictationGrammar());
-            _recognizer.SetInputToDefaultAudioDevice();
+            _microphoneStream = new MicrophoneAudioStream(device.DeviceNumber);
+            _recognizer.SetInputToAudioStream(
+                _microphoneStream,
+                new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
             _recognizer.SpeechRecognized += Recognizer_SpeechRecognized;
             _recognizer.RecognizeCompleted += Recognizer_RecognizeCompleted;
-            StatusText.Text = "Ready • Default Windows microphone selected.";
-            StartButton.IsEnabled = true;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("voice.initialize.failed", ex);
-            StatusText.Text = "Voice recognition is unavailable: " + ex.Message;
-            StartButton.IsEnabled = false;
-        }
-    }
 
-    private void Start_Click(object sender, RoutedEventArgs e)
-    {
-        if (_recognizer is null || _isListening)
-            return;
-
-        try
-        {
+            _microphoneStream.Start();
             _recognizer.RecognizeAsync(RecognizeMode.Multiple);
             _isListening = true;
+            MicrophoneChoice.IsEnabled = false;
             StartButton.IsEnabled = false;
             StopButton.IsEnabled = true;
-            StatusText.Text = "Listening… Speak clearly, then press Stop.";
-            AppLog.Info("voice.listening.started");
+            StatusText.Text = $"Listening through {device.Name}… Press Stop when finished.";
+            AppLog.Info("voice.listening.started", $"device={device.DeviceNumber}");
         }
         catch (Exception ex)
         {
             AppLog.Error("voice.listening.start_failed", ex);
-            StatusText.Text = "Could not start microphone: " + ex.Message;
+            StatusText.Text = "Could not start microphone or speech recognition: " + ex.Message;
+            CleanupRecognitionInput();
+            StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
         }
     }
 
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
-        if (_recognizer is null || !_isListening)
-            return;
+        if (!_isListening) return;
 
         try
         {
-            _recognizer.RecognizeAsyncCancel();
+            _microphoneStream?.Complete();
+            _recognizer?.RecognizeAsyncCancel();
             StatusText.Text = "Stopping microphone…";
         }
         catch (Exception ex)
         {
             AppLog.Error("voice.listening.stop_failed", ex);
-            StatusText.Text = "Could not stop microphone: " + ex.Message;
+            StatusText.Text = "Could not stop microphone cleanly: " + ex.Message;
+            CleanupRecognitionInput();
         }
     }
 
@@ -97,8 +136,11 @@ public partial class VoiceWindow : Window
         Dispatcher.BeginInvoke(new Action(() =>
         {
             _isListening = false;
-            StartButton.IsEnabled = _recognizer is not null;
+            CleanupRecognitionInput();
+            MicrophoneChoice.IsEnabled = true;
+            StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
             StopButton.IsEnabled = false;
+
             if (e.Error is not null)
             {
                 AppLog.Error("voice.recognition.failed", e.Error);
@@ -109,6 +151,15 @@ public partial class VoiceWindow : Window
                 StatusText.Text = "Stopped • Transcript is ready.";
             }
         }));
+    }
+
+    private void CleanupRecognitionInput()
+    {
+        try { _microphoneStream?.Complete(); } catch { }
+        try { _microphoneStream?.Dispose(); } catch (Exception ex) { AppLog.Warning("voice.microphone.cleanup.failed", ex); }
+        _microphoneStream = null;
+        try { _recognizer?.Dispose(); } catch (Exception ex) { AppLog.Warning("voice.recognizer.cleanup.failed", ex); }
+        _recognizer = null;
     }
 
     private void Speak_Click(object sender, RoutedEventArgs e)
@@ -159,9 +210,9 @@ public partial class VoiceWindow : Window
     {
         try
         {
-            if (_isListening)
-                _recognizer?.RecognizeAsyncCancel();
-            _recognizer?.Dispose();
+            _microphoneStream?.Complete();
+            _recognizer?.RecognizeAsyncCancel();
+            CleanupRecognitionInput();
             _synthesizer?.SpeakAsyncCancelAll();
             _synthesizer?.Dispose();
         }
