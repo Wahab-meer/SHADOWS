@@ -84,18 +84,32 @@ public partial class ChatWindow : Window
         var prompt = PromptInput.Text.Trim();
         if (prompt.Length == 0 || SendButton.IsEnabled == false) return;
 
-        var apiKey = Environment.GetEnvironmentVariable("SHADOW_API_KEY");
-        if (string.IsNullOrWhiteSpace(apiKey))
+        string? apiKey;
+        try
         {
-            StatusText.Text = "Setup required: add SHADOW_API_KEY to your Windows user environment variables, then restart SHADOW.";
-            AddMessage("SHADOW", "No API key found. For safety, SHADOW does not ask you to paste secrets into chat or save them in source files.", false);
+            apiKey = WindowsCredentialStore.Read();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Windows Credential Manager error: {Limit(ex.Message, 180)}";
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(apiKey))
+            apiKey = Environment.GetEnvironmentVariable("SHADOW_API_KEY");
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            StatusText.Text = "Setup required: open Settings and save your AI provider API key.";
+            AddMessage("SHADOW", "No API key is saved. Open Settings to securely add your provider key.", false);
+            return;
+        }
+
+        var settings = AppSettingsStore.Load();
         var baseUrl = Environment.GetEnvironmentVariable("SHADOW_API_BASE_URL");
-        if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = "https://api.openai.com/v1";
+        if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = settings.ApiBaseUrl;
         var model = Environment.GetEnvironmentVariable("SHADOW_MODEL");
-        if (string.IsNullOrWhiteSpace(model)) model = "gpt-4o-mini";
+        if (string.IsNullOrWhiteSpace(model)) model = settings.Model;
 
         if (!Uri.TryCreate(baseUrl.TrimEnd('/') + "/chat/completions", UriKind.Absolute, out var endpoint) ||
             (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Host != "localhost" && endpoint.Host != "127.0.0.1"))
@@ -204,7 +218,7 @@ public partial class ChatWindow : Window
     {
         AddMessage(
             "SHADOW",
-            "Chat is ready. Configure SHADOW_API_KEY and SHADOW_MODEL in Windows environment variables, then send a message.",
+            "Chat is ready. Open Settings to configure your AI provider and securely save its API key.",
             false);
     }
 
