@@ -10,8 +10,7 @@
 
 ## Milestone 2 — Core application
 - [x] Settings UI for provider configuration
-- [x] Local JSON chat history with clear-history action
-- [ ] Upgrade chat history to SQLite
+- [x] Local SQLite chat history with clear-history action and legacy JSON migration
 - [x] Secure API-key storage using Windows Credential Manager
 - [ ] Structured logging and error handling
 
