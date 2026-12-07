@@ -34,11 +34,11 @@ dotnet run --project src/SHADOW.Desktop/SHADOW.Desktop.csproj
 
 ## Configure AI Chat
 See [AI Chat setup](docs/AI-CHAT-SETUP.md). Configure the provider in the app's Settings page. Existing environment variables are also supported:
-- `SHADOW_API_KEY` — required provider key
+- `SHADOW_API_KEY` — optional fallback if no key is saved in Credential Manager
 - `SHADOW_MODEL` — model name (defaults to `gpt-4o-mini`)
 - `SHADOW_API_BASE_URL` — API base URL (defaults to OpenAI's `https://api.openai.com/v1`)
 
-Set secrets in your Windows user environment, never in source files or GitHub commits.
+Never put secrets in source files or GitHub commits. The in-app Settings page is the recommended way to save the API key.
 
 ## Project documentation
 - [Roadmap](ROADMAP.md)
