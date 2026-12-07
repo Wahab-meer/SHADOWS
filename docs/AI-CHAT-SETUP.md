@@ -39,6 +39,6 @@ A key saved in Windows Credential Manager takes priority over `SHADOW_API_KEY`. 
 
 ## Current limitations
 
-- Streaming responses, request cancellation, attachments, multiple conversation profiles, and usage tracking are not implemented.
+- Responses stream as they arrive and the Stop button cancels an active request. Attachments, multiple conversation profiles, and usage tracking are not implemented.
 - Only providers compatible with the Chat Completions JSON format are supported.
 - A provider must be reachable from the PC. A local compatible server may be configured using a localhost URL.
