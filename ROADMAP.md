@@ -29,12 +29,15 @@
 - [ ] Microphone device selection and clearer permission diagnostics
 - [ ] Wake-word support only after resource testing
 
-## Milestone 5 — Local tools
+## Milestone 5 — Local tools, memory, and control
 - [x] Read-only local file-name and text-content search with a 1 MB text-file limit
-- [ ] Safe file operations with explicit confirmation
 - [x] Bounded local text extraction and search for PDF (first 40 pages) and DOCX (up to 10 MB files)
-- [ ] Explicit approval workflow for sensitive actions
-- [ ] Audit trail for computer-control actions
+- [x] Local SQLite memory manager: explicit add, list, and confirmed delete
+- [x] Protected computer-control panel with a strict allow-list (Calculator, Notepad, File Explorer)
+- [x] Per-action confirmation and local UTC audit log for approved/denied app launches
+- [ ] Connect selected memories to AI chat context with user-controlled inclusion
+- [ ] Safe file operations with explicit confirmation and undo
+- [ ] Broader computer automation only after permission scopes, audit review, and rollback are implemented
 
 ## Milestone 6 — Release
 - [ ] Installer and clean uninstall
@@ -42,4 +45,4 @@
 - [ ] Low-memory performance testing
 - [ ] Signed release and user documentation
 
-A checkbox is only marked complete after implementation and verification. A checked implementation item does not imply that the user's PC has been tested.
+A checkbox records implementation, not release readiness. New memory/control code must pass Windows CI and user-side testing before it is considered verified. A checked item does not imply that the user's PC has been tested.
