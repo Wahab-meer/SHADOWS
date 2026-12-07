@@ -9,7 +9,7 @@
 6. Make online/offline capability visible and honest.
 
 ## Proposed layers
-- **SHADOW.Desktop** — WPF views, navigation, user interaction, local SQLite chat history, Windows Credential Manager, rotating logs, and local Windows speech recognition/text-to-speech.
+- **SHADOW.Desktop** — WPF views, navigation, user interaction, local SQLite chat history, Windows Credential Manager, rotating logs, and local Windows speech recognition/text-to-speech, and read-only local file search.
 - **SHADOW.Core** — contracts, domain models, permissions and orchestration.
 - **SHADOW.Infrastructure** — HTTP clients, SQLite, logging and secure settings.
 - **SHADOW.Tests** — unit and integration tests.
