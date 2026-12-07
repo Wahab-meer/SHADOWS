@@ -24,7 +24,7 @@
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,20,0,0">
                     <TextBlock Text="SYSTEM STATUS" Foreground="#91A0B8" FontSize="10" Margin="0,0,0,8"/>
                     <TextBlock Text="●  Desktop shell ready" Foreground="#6DE2B2" FontSize="12"/>
-                    <TextBlock Text="AI provider: not configured" Foreground="#91A0B8" FontSize="11" Margin="0,5,0,0"/>
+                    <TextBlock x:Name="ProviderStatus" Text="AI provider: checking…" Foreground="#91A0B8" FontSize="11" Margin="0,5,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
