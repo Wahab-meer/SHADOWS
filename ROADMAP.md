@@ -17,7 +17,7 @@
 ## Milestone 3 — AI chat
 - [x] Basic provider-compatible chat request
 - [x] Streaming responses and cancellation
-- [ ] Conversation management and export
+- [x] Export the current local conversation to Markdown or text
 - [ ] Retry and rate-limit handling
 
 ## Milestone 4 — Voice
