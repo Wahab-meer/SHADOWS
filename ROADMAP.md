@@ -35,7 +35,10 @@
 - [x] Local SQLite memory manager: explicit add, list, and confirmed delete
 - [x] Protected computer-control panel with a strict allow-list (Calculator, Notepad, File Explorer)
 - [x] Per-action confirmation and local UTC audit log for approved/denied app launches
-- [ ] Connect selected memories to AI chat context with user-controlled inclusion
+- [x] Resolve allow-listed app executables only from the Windows system directory
+- [x] Automated Windows CI smoke tests for memory CRUD, validation, and computer-control allow-list/path checks
+- [ ] User-side practical verification on target PCs
+- [x] Connect selected memories to AI chat context with user-controlled inclusion (off by default; bounded to 20 entries)
 - [ ] Safe file operations with explicit confirmation and undo
 - [ ] Broader computer automation only after permission scopes, audit review, and rollback are implemented
 
