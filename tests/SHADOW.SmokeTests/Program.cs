@@ -38,9 +38,32 @@ try
         () => store.AddAsync("General", new string('x', 2001)),
         "oversized memory content is rejected");
 
+    var sampleFolder = Path.Combine(tempDirectory, "files");
+    Directory.CreateDirectory(sampleFolder);
+    var sampleFile = Path.Combine(sampleFolder, "recover-me.txt");
+    await File.WriteAllTextAsync(sampleFile, "safe file operation test");
+    var quarantined = SafeFileOperationService.MoveToQuarantine(sampleFile);
+    Check(!File.Exists(sampleFile) && File.Exists(quarantined.QuarantinedPath),
+        "safe file move places the file in the SHADOW quarantine folder");
+    SafeFileOperationService.Restore(quarantined);
+    Check(File.Exists(sampleFile) && !File.Exists(quarantined.QuarantinedPath),
+        "safe file undo restores the original file");
+    var conflict = SafeFileOperationService.MoveToQuarantine(sampleFile);
+    await File.WriteAllTextAsync(sampleFile, "do not overwrite");
+    try
+    {
+        SafeFileOperationService.Restore(conflict);
+        throw new InvalidOperationException("FAIL: restore must not overwrite an existing file");
+    }
+    catch (IOException)
+    {
+        Check(await File.ReadAllTextAsync(sampleFile) == "do not overwrite",
+            "safe file restore refuses to overwrite an existing file");
+    }
+
     Check(!ComputerControlPolicy.TryResolveExecutable("powershell.exe", out _, out _),
         "unapproved executable is rejected");
-    Check(!ComputerControlPolicy.TryResolveExecutable(@"..\notepad.exe", out _, out _),
+    Check(!ComputerControlPolicy.TryResolveExecutable(@"..\\notepad.exe", out _, out _),
         "path traversal is rejected");
     Check(ComputerControlPolicy.TryResolveExecutable("notepad.exe", out var name, out var path),
         "allow-listed Notepad resolves from Windows system directory");
@@ -51,11 +74,9 @@ try
 }
 finally
 {
-    // Microsoft.Data.Sqlite pools connections by default; clear idle pooled handles
-    // before removing the temporary database directory on Windows.
     SqliteConnection.ClearAllPools();
     if (Directory.Exists(tempDirectory))
         Directory.Delete(tempDirectory, recursive: true);
 }
 
-Console.WriteLine("SHADOW memory/computer-control smoke tests passed.");
+Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
