@@ -10,7 +10,7 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - SQLite chat history, multiple conversations, rename/delete, and legacy JSON migration
 - Explicit local memory manager; saved memories are only sent to AI when the user opts in
 - Local push-to-talk speech recognition and text-to-speech using Windows speech services
-- Read-only local file search and bounded PDF/DOCX text extraction
+- Local file search and bounded PDF/DOCX text extraction; selected files can be moved into a reversible adjacent SHADOW Bin and restored with Undo while the Files window remains open
 - Protected computer-control panel limited to Calculator, Notepad, and File Explorer; confirmation and audit logging required
 - Dashboard CPU, RAM, and network-availability monitoring
 - Windows release workflow configured to create self-contained x64 and x86 packages and Inno Setup installers
@@ -20,7 +20,8 @@ Chat history and saved memories are stored locally in SQLite and are **not encry
 ## Not implemented / not release-verified
 - Wake-word activation
 - Microphone device selection
-- Safe file modification/deletion with undo
+- Persistent file-operation history and undo after restarting the app
+- Broad computer automation
 - Broad computer automation
 - Offline language-model chat
 - Code signing
