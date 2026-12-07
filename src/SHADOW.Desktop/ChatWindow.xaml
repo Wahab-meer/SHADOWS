@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SHADOW — AI Chat" Height="720" Width="900"
         MinHeight="540" MinWidth="640" WindowStartupLocation="CenterOwner"
-        Background="#080B14" Foreground="#EDF5FF">
+        Background="#080B14" Foreground="#EDF5FF" Loaded="Window_Loaded">
     <Grid Margin="22">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -18,18 +18,19 @@
         </StackPanel>
         <Border Grid.Row="1" Background="#101827" BorderBrush="#263B55" BorderThickness="1" CornerRadius="12" Padding="14">
             <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="Messages">
-                    <Border Background="#142235" CornerRadius="9" Padding="12" Margin="0,0,50,10" HorizontalAlignment="Left">
-                        <TextBlock Text="SHADOW: Chat is ready. Configure SHADOW_API_KEY and SHADOW_MODEL in Windows environment variables, then send a message." TextWrapping="Wrap" MaxWidth="680"/>
-                    </Border>
-                </StackPanel>
+                <StackPanel x:Name="Messages"/>
             </ScrollViewer>
         </Border>
         <Grid Grid.Row="2" Margin="0,14,0,8">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
             <TextBox x:Name="PromptInput" Grid.Column="0" MinHeight="48" MaxHeight="120" Padding="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#2A4563" FontSize="14" KeyDown="PromptInput_KeyDown"/>
-            <Button x:Name="SendButton" Grid.Column="1" Content="Send  ➤" Width="105" Margin="10,0,0,0" Click="Send_Click" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" FontWeight="SemiBold"/>
+            <Button x:Name="SendButton" Grid.Column="1" Content="Send  ➤" Width="100" Margin="10,0,0,0" Click="Send_Click" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" FontWeight="SemiBold"/>
+            <Button x:Name="ClearHistoryButton" Grid.Column="2" Content="Clear history" Width="105" Margin="8,0,0,0" Click="ClearHistory_Click" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A"/>
         </Grid>
-        <TextBlock Grid.Row="3" x:Name="StatusText" Text="Not connected until an API key is configured." Foreground="#91A0B8" FontSize="11"/>
+        <TextBlock Grid.Row="3" x:Name="StatusText" Text="Loading local conversation history…" Foreground="#91A0B8" FontSize="11"/>
     </Grid>
 </Window>
