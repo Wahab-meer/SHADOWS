@@ -17,11 +17,18 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - Legacy JSON history is migrated automatically and retained as a `.migrated` backup
 - Clear-history action in the chat window
 - Chat history is limited to the most recent 200 messages and the request context to 40 messages
+- Multiple local conversations with create, select, rename, delete, and automatic titles
+- Explicit local memory manager with add, list, and confirmed delete (SQLite)
+- Optional per-message inclusion of up to 20 saved memories in AI chat; disabled unless the user checks the memory option
+- Protected computer-control panel limited to Calculator, Notepad, and File Explorer; each launch requires confirmation and a local audit entry
+- Computer-control executable resolution is restricted to the Windows system directory (no PATH/current-directory lookup)
+- Read-only file-name and content search, including bounded PDF and DOCX text extraction
+- Dashboard CPU, RAM, and network-availability monitoring
 
-Chat history currently uses a local SQLite database and is **not encrypted**. Diagnostic logs are stored under `%LOCALAPPDATA%\SHADOW\Logs` and rotate to keep disk usage bounded. Do not store passwords, API keys, or other secrets in chat. API keys entered through Settings are stored separately in Windows Credential Manager.
+Chat history and saved memories currently use a local SQLite database and are **not encrypted**. Diagnostic logs are stored under `%LOCALAPPDATA%\SHADOW\Logs` and rotate to keep disk usage bounded. Do not store passwords, API keys, or other secrets in chat. API keys entered through Settings are stored separately in Windows Credential Manager.
 
 ## Not implemented yet
-Wake-word activation, microphone device selection, document extraction, file modification/deletion tools, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
+Wake-word activation, microphone device selection, safe file modification/deletion tools, broad computer automation, installer/uninstaller, Windows compatibility testing beyond the current Windows 11 CI target, and offline language-model chat. These must not be considered available until implemented and tested.
 
 ## Voice requirements
 - A Windows speech recognition language must be installed and available to the current Windows user.
