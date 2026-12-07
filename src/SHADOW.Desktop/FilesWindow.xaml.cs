@@ -17,6 +17,7 @@ public partial class FilesWindow : Window
     private readonly FileSearchService _searchService = new();
     private CancellationTokenSource? _searchCts;
     private FileSearchResult? _selectedFile;
+    private QuarantinedFile? _lastQuarantinedFile;
 
     public FilesWindow()
     {
@@ -58,9 +59,10 @@ public partial class FilesWindow : Window
         PreviewTextBox.Clear();
         SelectedPathText.Text = "Searching…";
         _selectedFile = null;
+        QuarantineButton.IsEnabled = false;
         StatusText.Text = string.IsNullOrWhiteSpace(ContentFilterInput.Text)
             ? "Searching file names locally (maximum 500 results)…"
-            : "Searching names and supported text contents locally (files up to 1 MB)…";
+            : "Searching names and supported text contents locally (bounded file sizes)…";
         AppLog.Info("files.search.started");
 
         try
@@ -96,12 +98,14 @@ public partial class FilesWindow : Window
         if (ResultsGrid.SelectedItem is not FileSearchResult selected)
         {
             _selectedFile = null;
+            QuarantineButton.IsEnabled = false;
             return;
         }
 
         _selectedFile = selected;
         SelectedPathText.Text = selected.FullPath;
         PreviewTextBox.Clear();
+        QuarantineButton.IsEnabled = true;
 
         var extension = Path.GetExtension(selected.FullPath);
         if (!PreviewExtensions.Contains(extension))
@@ -123,8 +127,7 @@ public partial class FilesWindow : Window
 
         try
         {
-            if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))
+            if (isDocument)
             {
                 var extracted = await Task.Run(() => DocumentTextExtractor.Extract(selected.FullPath));
                 PreviewTextBox.Text = extracted.Text.Length == 0
@@ -144,6 +147,54 @@ public partial class FilesWindow : Window
         }
     }
 
+    private void Quarantine_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedFile is null) return;
+
+        var answer = MessageBox.Show(
+            this,
+            $"Move this file into a recoverable SHADOW folder?\n\n{_selectedFile.FullPath}\n\nThe file will not be permanently deleted. You can use Undo while this window remains open.",
+            "Confirm safe file move",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            _lastQuarantinedFile = SafeFileOperationService.MoveToQuarantine(_selectedFile.FullPath);
+            UndoButton.IsEnabled = true;
+            QuarantineButton.IsEnabled = false;
+            StatusText.Text = "File moved to the adjacent .shadow-recycle-bin folder. Undo is available in this window.";
+            AppLog.Info("files.quarantine.completed");
+            Search_Click(sender, e);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            AppLog.Error("files.quarantine.failed", ex);
+            StatusText.Text = "File was not moved: " + ex.Message;
+        }
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastQuarantinedFile is null) return;
+        try
+        {
+            SafeFileOperationService.Restore(_lastQuarantinedFile);
+            _lastQuarantinedFile = null;
+            UndoButton.IsEnabled = false;
+            StatusText.Text = "File restored to its original location.";
+            AppLog.Info("files.quarantine.undo_completed");
+            Search_Click(sender, e);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            AppLog.Error("files.quarantine.undo_failed", ex);
+            StatusText.Text = "Undo could not be completed: " + ex.Message;
+        }
+    }
+
     private void OpenFile_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedFile is null) return;
@@ -156,12 +207,9 @@ public partial class FilesWindow : Window
             };
 
             if (executableExtensions.Contains(extension) &&
-                MessageBox.Show(
-                    this,
+                MessageBox.Show(this,
                     "This file can run a program or script. Do you trust this file and want to open it?",
-                    "Confirm executable file",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    "Confirm executable file", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
 
             Process.Start(new ProcessStartInfo(_selectedFile.FullPath) { UseShellExecute = true });
