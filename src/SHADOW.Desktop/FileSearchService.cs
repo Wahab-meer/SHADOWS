@@ -9,6 +9,7 @@ internal sealed class FileSearchService
     public Task<IReadOnlyList<FileSearchResult>> SearchAsync(
         string rootFolder,
         string nameFilter,
+        string contentFilter,
         CancellationToken cancellationToken,
         int maximumResults = 500)
     {
@@ -16,6 +17,11 @@ internal sealed class FileSearchService
         {
             var results = new List<FileSearchResult>();
             var folders = new Stack<string>();
+            var textExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ".txt", ".md", ".json", ".xml", ".csv", ".log", ".cs", ".py",
+                ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config"
+            };
             folders.Push(rootFolder);
 
             while (folders.Count > 0 && results.Count < maximumResults)
@@ -35,6 +41,16 @@ internal sealed class FileSearchService
                         try
                         {
                             var info = new FileInfo(filePath);
+                            if (!string.IsNullOrWhiteSpace(contentFilter))
+                            {
+                                if (info.Length > 1_000_000 || !textExtensions.Contains(info.Extension))
+                                    continue;
+
+                                var fileText = File.ReadAllText(filePath);
+                                if (!fileText.Contains(contentFilter, StringComparison.OrdinalIgnoreCase))
+                                    continue;
+                            }
+
                             results.Add(new FileSearchResult(
                                 info.Name,
                                 info.FullName,
