@@ -58,12 +58,14 @@ public partial class FilesWindow : Window
         PreviewTextBox.Clear();
         SelectedPathText.Text = "Searching…";
         _selectedFile = null;
-        StatusText.Text = "Searching file names locally (maximum 500 results)…";
+        StatusText.Text = string.IsNullOrWhiteSpace(ContentFilterInput.Text)
+            ? "Searching file names locally (maximum 500 results)…"
+            : "Searching names and supported text contents locally (files up to 1 MB)…";
         AppLog.Info("files.search.started");
 
         try
         {
-            var results = await _searchService.SearchAsync(root, NameFilterInput.Text.Trim(), token);
+            var results = await _searchService.SearchAsync(root, NameFilterInput.Text.Trim(), ContentFilterInput.Text.Trim(), token);
             ResultsGrid.ItemsSource = results;
             StatusText.Text = results.Count == 500
                 ? "Showing the first 500 matches. Narrow the file name filter for more specific results."
