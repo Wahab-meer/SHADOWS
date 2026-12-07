@@ -18,6 +18,9 @@ public partial class ChatWindow : Window
     private readonly List<ChatMessage> _history = [];
     private readonly ChatHistoryStore _historyStore = new();
     private CancellationTokenSource? _requestCts;
+    private IReadOnlyList<ChatConversation> _conversations = Array.Empty<ChatConversation>();
+    private string _currentConversationId = "default";
+    private bool _loadingConversations;
 
     public string? InitialPrompt { get; set; }
 
@@ -35,28 +38,131 @@ public partial class ChatWindow : Window
         ClearHistoryButton.IsEnabled = false;
         StatusText.Text = "Loading local conversation history…";
 
-        var savedMessages = await _historyStore.LoadAsync();
-        AppLog.Info("chat.history.loaded", $"count={savedMessages.Count}");
-        _history.AddRange(savedMessages.TakeLast(200));
-
-        foreach (var message in _history)
+        _loadingConversations = true;
+        _conversations = await _historyStore.ListConversationsAsync();
+        if (_conversations.Count == 0)
         {
-            var isUser = message.Role == "user";
-            AddMessage(isUser ? "YOU" : "SHADOW", message.Content, isUser);
+            var created = await _historyStore.CreateConversationAsync();
+            _conversations = await _historyStore.ListConversationsAsync();
+            _currentConversationId = created.Id;
         }
-
-        if (_history.Count == 0)
-            AddWelcomeMessage();
-
-        StatusText.Text = _history.Count == 0
-            ? "Ready • Local conversation history is enabled."
-            : $"Loaded {_history.Count} saved message(s) • Stored on this PC.";
+        ConversationSelector.ItemsSource = _conversations;
+        var selected = _conversations.FirstOrDefault(x => x.Id == _currentConversationId)
+                       ?? _conversations[0];
+        _currentConversationId = selected.Id;
+        ConversationSelector.SelectedItem = selected;
+        _loadingConversations = false;
+        await LoadConversationAsync(selected.Id);
 
         SendButton.IsEnabled = true;
         ClearHistoryButton.IsEnabled = true;
         if (!string.IsNullOrWhiteSpace(InitialPrompt))
             PromptInput.Text = InitialPrompt;
         PromptInput.Focus();
+    }
+
+    private async Task LoadConversationAsync(string id)
+    {
+        _currentConversationId = id;
+        _history.Clear();
+        Messages.Children.Clear();
+        var saved = await _historyStore.LoadAsync(id);
+        _history.AddRange(saved.TakeLast(200));
+        foreach (var message in _history)
+        {
+            var isUser = message.Role == "user";
+            AddMessage(isUser ? "YOU" : "SHADOW", message.Content, isUser);
+        }
+        if (_history.Count == 0) AddWelcomeMessage();
+        StatusText.Text = _history.Count == 0
+            ? "Ready • This conversation is saved locally."
+            : $"Loaded {_history.Count} message(s) • Saved on this PC.";
+    }
+
+    private async void ConversationSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingConversations || ConversationSelector.SelectedItem is not ChatConversation selected ||
+            selected.Id == _currentConversationId) return;
+        if (_requestCts is not null)
+        {
+            StatusText.Text = "Stop the current response before switching conversations.";
+            ConversationSelector.SelectedItem = _conversations.FirstOrDefault(x => x.Id == _currentConversationId);
+            return;
+        }
+        await LoadConversationAsync(selected.Id);
+    }
+
+    private async void NewConversation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_requestCts is not null) { StatusText.Text = "Stop the current response before creating a conversation."; return; }
+        var created = await _historyStore.CreateConversationAsync();
+        await RefreshConversationListAsync(created.Id);
+        await LoadConversationAsync(created.Id);
+        PromptInput.Focus();
+    }
+
+    private async void RenameConversation_Click(object sender, RoutedEventArgs e)
+    {
+        var current = _conversations.FirstOrDefault(x => x.Id == _currentConversationId);
+        if (current is null) return;
+        var title = PromptForText("Rename conversation", "Conversation name:", current.Title);
+        if (title is null) return;
+        try
+        {
+            await _historyStore.RenameConversationAsync(current.Id, title);
+            await RefreshConversationListAsync(current.Id);
+            StatusText.Text = "Conversation renamed.";
+        }
+        catch (ArgumentException ex) { StatusText.Text = ex.Message; }
+    }
+
+    private async void DeleteConversation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_requestCts is not null) { StatusText.Text = "Stop the current response before deleting a conversation."; return; }
+        var current = _conversations.FirstOrDefault(x => x.Id == _currentConversationId);
+        if (current is null) return;
+        var answer = MessageBox.Show(this, $"Delete '{current.Title}' and its saved messages permanently?",
+            "Delete conversation", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+        await _historyStore.DeleteConversationAsync(current.Id);
+        var remaining = await _historyStore.ListConversationsAsync();
+        var nextId = remaining.Count == 0
+            ? (await _historyStore.CreateConversationAsync()).Id
+            : remaining[0].Id;
+        await RefreshConversationListAsync(nextId);
+        await LoadConversationAsync(nextId);
+    }
+
+    private async Task RefreshConversationListAsync(string selectedId)
+    {
+        _loadingConversations = true;
+        _conversations = await _historyStore.ListConversationsAsync();
+        ConversationSelector.ItemsSource = _conversations;
+        ConversationSelector.SelectedItem = _conversations.FirstOrDefault(x => x.Id == selectedId);
+        _loadingConversations = false;
+        _currentConversationId = selectedId;
+    }
+
+    private static string? PromptForText(string title, string label, string initial)
+    {
+        var dialog = new Window
+        {
+            Title = title, Width = 390, Height = 160, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize, Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#101827")),
+            Foreground = Brushes.White
+        };
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 8) });
+        var input = new TextBox { Text = initial, Padding = new Thickness(8), Background = Brushes.White, Foreground = Brushes.Black };
+        panel.Children.Add(input);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var ok = new Button { Content = "Save", Width = 78, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Cancel", Width = 78, IsCancel = true };
+        ok.Click += (_, _) => { dialog.DialogResult = true; dialog.Close(); };
+        buttons.Children.Add(ok); buttons.Children.Add(cancel); panel.Children.Add(buttons);
+        dialog.Content = panel;
+        dialog.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
+        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
     }
 
     private async void Send_Click(object sender, RoutedEventArgs e) => await SendMessageAsync();
@@ -416,7 +522,7 @@ public partial class ChatWindow : Window
     {
         try
         {
-            await _historyStore.SaveAsync(_history.TakeLast(200).ToList());
+            await _historyStore.SaveAsync(_currentConversationId, _history.TakeLast(200).ToList());
             return true;
         }
         catch (Exception ex)
