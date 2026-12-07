@@ -33,6 +33,14 @@ public partial class MainWindow : Window
         if (sender is not Button button || button.Tag is not string destination)
             return;
 
+        if (destination == "Files")
+        {
+            var files = new FilesWindow { Owner = this };
+            files.ShowDialog();
+            FooterStatus.Text = "Files window closed. File search and previews are local and read-only.";
+            return;
+        }
+
         if (destination == "Voice")
         {
             var voice = new VoiceWindow { Owner = this };
