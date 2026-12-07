@@ -67,7 +67,7 @@ public partial class ComputerControlWindow : Window
             var directory = Path.GetDirectoryName(AuditPath)!;
             Directory.CreateDirectory(directory);
             File.AppendAllText(AuditPath,
-                $"{DateTime.UtcNow:O}\\t{result}\\t{action}{Environment.NewLine}");
+                $"{DateTime.UtcNow:O}\t{result}\t{action}{Environment.NewLine}");
             return true;
         }
         catch (Exception ex)
