@@ -200,9 +200,7 @@ public partial class ChatWindow : Window
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            request.Content = JsonContent.Create(new
+            var payload = new
             {
                 model,
                 messages = _history.TakeLast(40)
@@ -210,9 +208,9 @@ public partial class ChatWindow : Window
                     .ToArray(),
                 temperature = 0.7,
                 stream = true
-            });
+            };
 
-            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            using var response = await SendWithRetryAsync(endpoint, apiKey, payload, token);
             if (!response.IsSuccessStatusCode)
             {
                 AppLog.Warning("chat.provider.rejected", new HttpRequestException($"HTTP {(int)response.StatusCode}"));
@@ -331,6 +329,46 @@ public partial class ChatWindow : Window
             ClearHistoryButton.IsEnabled = true;
             PromptInput.IsEnabled = true;
             PromptInput.Focus();
+        }
+    }
+
+    private static async Task<HttpResponseMessage> SendWithRetryAsync(
+        Uri endpoint,
+        string apiKey,
+        object payload,
+        CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 3;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            request.Content = JsonContent.Create(payload);
+
+            var response = await Http.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+
+            var retryable = (int)response.StatusCode == 429 ||
+                            (int)response.StatusCode >= 500;
+            if (!retryable || attempt >= maxAttempts)
+                return response;
+
+            var delay = response.Headers.RetryAfter?.Delta;
+            if (response.Headers.RetryAfter?.Date is { } retryDate)
+                delay = retryDate - DateTimeOffset.UtcNow;
+
+            response.Dispose();
+
+            if (delay is null || delay.Value < TimeSpan.Zero)
+                delay = TimeSpan.FromSeconds(attempt);
+
+            if (delay > TimeSpan.FromSeconds(10))
+                delay = TimeSpan.FromSeconds(10);
+
+            await Task.Delay(delay.Value, cancellationToken);
         }
     }
 
