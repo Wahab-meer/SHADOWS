@@ -30,7 +30,7 @@
 ## Milestone 5 — Local tools
 - [x] Read-only local file-name and text-content search with a 1 MB text-file limit
 - [ ] Safe file operations with explicit confirmation
-- [ ] Document extraction for supported formats
+- [x] Bounded local text extraction and search for PDF (first 40 pages) and DOCX (up to 10 MB files)
 - [ ] Explicit approval workflow for sensitive actions
 - [ ] Audit trail for computer-control actions
 
