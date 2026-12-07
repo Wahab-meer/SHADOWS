@@ -36,10 +36,18 @@ public partial class ComputerControlWindow : Window
             return;
         }
 
+        if (!WriteAudit("approved", displayName))
+        {
+            StatusText.Text = "Action blocked because the audit log could not be written.";
+            MessageBox.Show(this, "SHADOW could not record this action, so it was not launched.",
+                "Audit log unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         try
         {
             Process.Start(new ProcessStartInfo(executable) { UseShellExecute = true });
-            WriteAudit("approved-and-launched", displayName);
+            WriteAudit("launched", displayName);
             StatusText.Text = $"{displayName} launch requested.";
             AppLog.Info("computer_control.app_launched", displayName);
         }
@@ -52,16 +60,21 @@ public partial class ComputerControlWindow : Window
         }
     }
 
-    private static void WriteAudit(string result, string action)
+    private static bool WriteAudit(string result, string action)
     {
         try
         {
             var directory = Path.GetDirectoryName(AuditPath)!;
             Directory.CreateDirectory(directory);
             File.AppendAllText(AuditPath,
-                $"{DateTime.UtcNow:O}\t{result}\t{action}{Environment.NewLine}");
+                $"{DateTime.UtcNow:O}\\t{result}\\t{action}{Environment.NewLine}");
+            return true;
         }
-        catch (Exception ex) { AppLog.Warning("computer_control.audit_write.failed", ex); }
+        catch (Exception ex)
+        {
+            AppLog.Warning("computer_control.audit_write.failed", ex);
+            return false;
+        }
     }
 
     private void Audit_Click(object sender, RoutedEventArgs e)
