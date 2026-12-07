@@ -119,11 +119,21 @@ internal sealed class ChatHistoryStore
             insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
             await insert.ExecuteNonQueryAsync();
         }
+        var firstUserText = messages.FirstOrDefault(x => x.Role == "user")?.Content?.Trim();
+        var suggestedTitle = string.IsNullOrWhiteSpace(firstUserText)
+            ? "New conversation"
+            : firstUserText.Length > 48 ? firstUserText[..48].TrimEnd() + "…" : firstUserText;
         await using (var update = connection.CreateCommand())
         {
             update.Transaction = (SqliteTransaction)transaction;
-            update.CommandText = "UPDATE Conversations SET UpdatedUtc=$now WHERE Id=$id;";
+            update.CommandText = """
+                UPDATE Conversations
+                SET UpdatedUtc=$now,
+                    Title=CASE WHEN Title='New conversation' THEN $suggestedTitle ELSE Title END
+                WHERE Id=$id;
+                """;
             update.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+            update.Parameters.AddWithValue("$suggestedTitle", suggestedTitle);
             update.Parameters.AddWithValue("$id", conversationId);
             await update.ExecuteNonQueryAsync();
         }
