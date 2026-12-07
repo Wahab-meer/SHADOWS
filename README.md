@@ -7,13 +7,14 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - WPF desktop dashboard and navigation
 - Separate AI Chat window
 - OpenAI-compatible chat endpoint integration
-- API credentials read from Windows environment variables (not committed to the repository)
+- In-app AI provider settings for API base URL and model
+- API key saved in the current Windows user's Credential Manager (environment-variable fallback supported)
 - Provider error handling and request timeout
 - Chat history saved locally under `%LOCALAPPDATA%\SHADOW\chat-history.json`
 - Clear-history action in the chat window
 - Chat history is limited to the most recent 200 messages and the request context to 40 messages
 
-Chat history currently uses a local JSON file and is **not encrypted**. Do not store passwords, API keys, or other secrets in chat. A protected-storage upgrade is planned.
+Chat history currently uses a local JSON file and is **not encrypted**. Do not store passwords, API keys, or other secrets in chat. API keys entered through Settings are stored separately in Windows Credential Manager.
 
 ## Not implemented yet
 Voice recognition/speech, SQLite memory, file intelligence, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
@@ -31,7 +32,7 @@ dotnet run --project src/SHADOW.Desktop/SHADOW.Desktop.csproj
 ```
 
 ## Configure AI Chat
-See [AI Chat setup](docs/AI-CHAT-SETUP.md). The app reads:
+See [AI Chat setup](docs/AI-CHAT-SETUP.md). Configure the provider in the app's Settings page. Existing environment variables are also supported:
 - `SHADOW_API_KEY` — required provider key
 - `SHADOW_MODEL` — model name (defaults to `gpt-4o-mini`)
 - `SHADOW_API_BASE_URL` — API base URL (defaults to OpenAI's `https://api.openai.com/v1`)
