@@ -22,9 +22,11 @@
 
 ## Milestone 4 — Voice
 - [ ] Microphone permission and device selection
-- [ ] Speech-to-text adapter
-- [ ] Text-to-speech adapter
-- [ ] Push-to-talk first; wake-word support only after resource testing
+- [x] Local Windows speech-to-text adapter (default microphone)
+- [x] Local Windows text-to-speech adapter
+- [x] Push-to-talk start/stop controls
+- [ ] Microphone device selection and clearer permission diagnostics
+- [ ] Wake-word support only after resource testing
 
 ## Milestone 5 — Local tools
 - [ ] File search and safe file operations
