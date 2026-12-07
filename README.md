@@ -9,9 +9,9 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - OpenAI-compatible chat endpoint integration
 - API credentials read from Windows environment variables (not committed to the repository)
 - Provider error handling and request timeout
-- No persistent chat history yet
+- Chat history saved locally under `%LOCALAPPDATA%\\SHADOW\\chat-history.json`\n- Clear-history action in the chat window\n- Chat history is limited to the most recent 200 messages and the request context to 40 messages
 
-## Not implemented yet
+Chat history currently uses a local JSON file and is **not encrypted**. Do not store passwords, API keys, or other secrets in chat. A protected-storage upgrade is planned.\n\n## Not implemented yet
 Voice recognition/speech, SQLite memory, file intelligence, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
 
 ## Requirements
