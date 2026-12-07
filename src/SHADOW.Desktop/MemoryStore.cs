@@ -7,8 +7,19 @@ internal sealed record MemoryEntry(long Id, string Category, string Content, Dat
 
 internal sealed class MemoryStore
 {
-    private readonly string _directory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SHADOW");
+    private readonly string _directory;
+
+    public MemoryStore()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SHADOW"))
+    {
+    }
+
+    internal MemoryStore(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException("A storage directory is required.", nameof(directory));
+        _directory = Path.GetFullPath(directory);
+    }
     private string DatabasePath => Path.Combine(_directory, "shadow.db");
     private string ConnectionString => new SqliteConnectionStringBuilder
     {
