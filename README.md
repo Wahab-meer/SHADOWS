@@ -21,7 +21,7 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 Chat history currently uses a local SQLite database and is **not encrypted**. Diagnostic logs are stored under `%LOCALAPPDATA%\SHADOW\Logs` and rotate to keep disk usage bounded. Do not store passwords, API keys, or other secrets in chat. API keys entered through Settings are stored separately in Windows Credential Manager.
 
 ## Not implemented yet
-Wake-word activation, microphone device selection, file-content search, document extraction, file modification/deletion tools, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
+Wake-word activation, microphone device selection, document extraction, file modification/deletion tools, computer automation, live system monitoring, installer, and offline language-model chat. These must not be considered available until implemented and tested.
 
 ## Voice requirements
 - A Windows speech recognition language must be installed and available to the current Windows user.
