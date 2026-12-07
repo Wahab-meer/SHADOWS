@@ -21,6 +21,7 @@ public partial class ChatWindow : Window
     public ChatWindow()
     {
         InitializeComponent();
+        AppLog.Info("chat.window.opened");
         PromptInput.Focus();
     }
 
@@ -32,6 +33,7 @@ public partial class ChatWindow : Window
         StatusText.Text = "Loading local conversation history…";
 
         var savedMessages = await _historyStore.LoadAsync();
+        AppLog.Info("chat.history.loaded", $"count={savedMessages.Count}");
         _history.AddRange(savedMessages.TakeLast(200));
 
         foreach (var message in _history)
@@ -97,6 +99,7 @@ public partial class ChatWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("credentials.read.failed", ex);
             StatusText.Text = $"Windows Credential Manager error: {Limit(ex.Message, 180)}";
             return;
         }
@@ -135,6 +138,7 @@ public partial class ChatWindow : Window
         ClearHistoryButton.IsEnabled = false;
         PromptInput.IsEnabled = false;
         StatusText.Text = "Connecting to AI provider…";
+        AppLog.Info("chat.request.started", $"model={model}");
 
         _requestCts = new CancellationTokenSource();
         var token = _requestCts.Token;
@@ -158,6 +162,7 @@ public partial class ChatWindow : Window
             using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode)
             {
+                AppLog.Warning("chat.provider.rejected", new HttpRequestException($"HTTP {(int)response.StatusCode}"));
                 var errorBody = await response.Content.ReadAsStringAsync(token);
                 RemoveLastUserMessage();
                 await SaveHistorySafelyAsync();
@@ -222,9 +227,11 @@ public partial class ChatWindow : Window
             TrimHistory();
             if (await SaveHistorySafelyAsync())
                 StatusText.Text = "Connected • Response received • Conversation saved on this PC.";
+            AppLog.Info("chat.request.completed", $"status={(int)response.StatusCode} chars={streamedText.Length}");
         }
         catch (OperationCanceledException) when (_requestCts?.IsCancellationRequested == true)
         {
+            AppLog.Info("chat.request.cancelled", $"partialChars={streamedText.Length}");
             if (streamedText.Length > 0)
             {
                 _history.Add(new ChatMessage("assistant", streamedText.ToString()));
@@ -237,8 +244,9 @@ public partial class ChatWindow : Window
                 StatusText.Text = "Request cancelled.";
             }
         }
-        catch (TaskCanceledException)
+        catch (TaskCanceledException ex)
         {
+            AppLog.Error("chat.request.timed_out", ex);
             RemoveLastUserMessage();
             await SaveHistorySafelyAsync();
             AddMessage("SHADOW", "The request timed out. Check your connection and try again.", false);
@@ -246,6 +254,7 @@ public partial class ChatWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("chat.request.failed", ex);
             if (streamedText.Length > 0)
             {
                 _history.Add(new ChatMessage("assistant", streamedText.ToString()));
@@ -321,6 +330,7 @@ public partial class ChatWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("chat.history.save.failed", ex);
             StatusText.Text = $"Chat works, but local history could not be saved: {Limit(ex.Message, 180)}";
             return false;
         }
