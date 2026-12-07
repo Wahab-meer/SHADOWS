@@ -1,7 +1,5 @@
-using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,11 +11,39 @@ namespace SHADOW.Desktop;
 public partial class ChatWindow : Window
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(90) };
-    private readonly List<(string Role, string Content)> _history = [];
+    private readonly List<ChatMessage> _history = [];
+    private readonly ChatHistoryStore _historyStore = new();
 
     public ChatWindow()
     {
         InitializeComponent();
+        PromptInput.Focus();
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        SendButton.IsEnabled = false;
+        ClearHistoryButton.IsEnabled = false;
+        StatusText.Text = "Loading local conversation history…";
+
+        var savedMessages = await _historyStore.LoadAsync();
+        _history.AddRange(savedMessages.TakeLast(200));
+
+        foreach (var message in _history)
+        {
+            var isUser = message.Role == "user";
+            AddMessage(isUser ? "YOU" : "SHADOW", message.Content, isUser);
+        }
+
+        if (_history.Count == 0)
+            AddWelcomeMessage();
+
+        StatusText.Text = _history.Count == 0
+            ? "Ready • Local conversation history is enabled."
+            : $"Loaded {_history.Count} saved message(s) • Stored on this PC.";
+
+        SendButton.IsEnabled = true;
+        ClearHistoryButton.IsEnabled = true;
         PromptInput.Focus();
     }
 
@@ -30,6 +56,26 @@ public partial class ChatWindow : Window
             e.Handled = true;
             await SendMessageAsync();
         }
+    }
+
+    private async void ClearHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var choice = MessageBox.Show(
+            this,
+            "Permanently clear SHADOW's locally saved chat history on this PC?",
+            "Clear chat history",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (choice != MessageBoxResult.Yes)
+            return;
+
+        _history.Clear();
+        Messages.Children.Clear();
+        AddWelcomeMessage();
+
+        if (await SaveHistorySafelyAsync())
+            StatusText.Text = "Local chat history cleared.";
     }
 
     private async Task SendMessageAsync()
@@ -59,8 +105,11 @@ public partial class ChatWindow : Window
 
         PromptInput.Clear();
         AddMessage("YOU", prompt, true);
-        _history.Add(("user", prompt));
+        _history.Add(new ChatMessage("user", prompt));
+        await SaveHistorySafelyAsync();
+
         SendButton.IsEnabled = false;
+        ClearHistoryButton.IsEnabled = false;
         StatusText.Text = "Connecting to AI provider…";
 
         try
@@ -70,7 +119,9 @@ public partial class ChatWindow : Window
             request.Content = JsonContent.Create(new
             {
                 model,
-                messages = _history.Select(x => new { role = x.Role, content = x.Content }).ToArray(),
+                messages = _history.TakeLast(40)
+                    .Select(x => new { role = x.Role, content = x.Content })
+                    .ToArray(),
                 temperature = 0.7
             });
 
@@ -78,7 +129,8 @@ public partial class ChatWindow : Window
             var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
-                _history.RemoveAt(_history.Count - 1);
+                RemoveLastUserMessage();
+                await SaveHistorySafelyAsync();
                 AddMessage("SHADOW", $"Provider error ({(int)response.StatusCode}): {Limit(body, 700)}", false);
                 StatusText.Text = "The provider returned an error.";
                 return;
@@ -91,27 +143,60 @@ public partial class ChatWindow : Window
             if (string.IsNullOrWhiteSpace(answer))
                 throw new InvalidOperationException("The provider returned an empty response.");
 
-            _history.Add(("assistant", answer));
+            _history.Add(new ChatMessage("assistant", answer));
             AddMessage("SHADOW", answer, false);
-            StatusText.Text = $"Connected • {_history.Count / 2} message(s) in this session • History is not saved yet.";
+
+            if (await SaveHistorySafelyAsync())
+                StatusText.Text = $"Connected • {_history.Count / 2} message pair(s) • History saved on this PC.";
         }
         catch (TaskCanceledException)
         {
-            _history.RemoveAt(_history.Count - 1);
+            RemoveLastUserMessage();
+            await SaveHistorySafelyAsync();
             AddMessage("SHADOW", "The request timed out. Check your connection and try again.", false);
             StatusText.Text = "Request timed out.";
         }
         catch (Exception ex)
         {
-            _history.RemoveAt(_history.Count - 1);
+            RemoveLastUserMessage();
+            await SaveHistorySafelyAsync();
             AddMessage("SHADOW", $"Could not complete the request: {Limit(ex.Message, 500)}", false);
             StatusText.Text = "Connection failed.";
         }
         finally
         {
             SendButton.IsEnabled = true;
+            ClearHistoryButton.IsEnabled = true;
             PromptInput.Focus();
         }
+    }
+
+    private void RemoveLastUserMessage()
+    {
+        if (_history.Count > 0 && _history[^1].Role == "user")
+            _history.RemoveAt(_history.Count - 1);
+    }
+
+    private async Task<bool> SaveHistorySafelyAsync()
+    {
+        try
+        {
+            await _historyStore.SaveAsync(_history.TakeLast(200).ToList());
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Chat works, but local history could not be saved: {Limit(ex.Message, 180)}";
+            return false;
+        }
+    }
+
+    private void AddWelcomeMessage()
+    {
+        AddMessage(
+            "SHADOW",
+            "Chat is ready. Configure SHADOW_API_KEY and SHADOW_MODEL in Windows environment variables, then send a message.",
+            false);
     }
 
     private void AddMessage(string speaker, string text, bool isUser)
