@@ -17,7 +17,7 @@
 
 ## Milestone 3 — AI chat
 - [x] Basic provider-compatible chat request
-- [ ] Streaming responses and cancellation
+- [x] Streaming responses and cancellation
 - [ ] Conversation management and export
 - [ ] Retry and rate-limit handling
 
