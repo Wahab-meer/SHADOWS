@@ -28,9 +28,9 @@
 - [ ] Wake-word support only after resource testing
 
 ## Milestone 5 — Local tools
-- [x] Read-only local file-name search and text preview (1 MB preview limit)
+- [x] Read-only local file-name and text-content search with a 1 MB text-file limit
 - [ ] Safe file operations with explicit confirmation
-- [ ] File-content search and document extraction for supported formats
+- [ ] Document extraction for supported formats
 - [ ] Explicit approval workflow for sensitive actions
 - [ ] Audit trail for computer-control actions
 
