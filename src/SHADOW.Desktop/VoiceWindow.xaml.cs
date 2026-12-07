@@ -85,11 +85,11 @@ public partial class VoiceWindow : Window
         if (e.Result.Confidence < 0.45 || string.IsNullOrWhiteSpace(e.Result.Text))
             return;
 
-        Dispatcher.BeginInvoke(() =>
+        Dispatcher.BeginInvoke(new Action(() =>
         {
             TranscriptBox.AppendText(e.Result.Text + Environment.NewLine);
             TranscriptBox.ScrollToEnd();
-        });
+        }));
     }
 
     private void Recognizer_RecognizeCompleted(object? sender, RecognizeCompletedEventArgs e)
@@ -108,7 +108,7 @@ public partial class VoiceWindow : Window
             {
                 StatusText.Text = "Stopped • Transcript is ready.";
             }
-        });
+        }));
     }
 
     private void Speak_Click(object sender, RoutedEventArgs e)
