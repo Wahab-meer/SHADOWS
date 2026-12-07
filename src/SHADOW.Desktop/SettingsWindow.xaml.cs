@@ -30,7 +30,7 @@ public partial class SettingsWindow : Window
         var model = ModelInput.Text.Trim();
 
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttps && uri.Host != "localhost" && uri.Host != "127.0.0.1"))
+            (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
         {
             StatusText.Text = "Enter a valid HTTPS API base URL, or a localhost URL for a local provider.";
             return;
