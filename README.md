@@ -11,7 +11,8 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - API key saved in the current Windows user's Credential Manager (environment-variable fallback supported)
 - Streaming AI responses with a Stop button
 - Provider error handling and request timeout
-- Chat history saved locally under `%LOCALAPPDATA%\SHADOW\chat-history.json`
+- Chat history saved locally in SQLite at `%LOCALAPPDATA%\SHADOW\shadow.db`
+- Legacy JSON history is migrated automatically and retained as a `.migrated` backup
 - Clear-history action in the chat window
 - Chat history is limited to the most recent 200 messages and the request context to 40 messages
 
