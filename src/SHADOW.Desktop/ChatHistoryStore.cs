@@ -39,6 +39,7 @@ internal sealed class ChatHistoryStore
         }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
+            AppLog.Error("chat.database.load.failed", ex);
             return Array.Empty<ChatMessage>();
         }
     }
@@ -122,6 +123,7 @@ internal sealed class ChatHistoryStore
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
+            AppLog.Warning("chat.history.legacy_migration.skipped", ex);
             return;
         }
 
@@ -143,6 +145,7 @@ internal sealed class ChatHistoryStore
             await insert.ExecuteNonQueryAsync();
         }
         await transaction.CommitAsync();
+        AppLog.Info("chat.history.legacy_migration.completed", $"messages={oldMessages.Count}");
 
         var backupPath = LegacyJsonPath + ".migrated";
         if (File.Exists(backupPath))
