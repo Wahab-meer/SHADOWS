@@ -35,7 +35,7 @@ A key saved in Windows Credential Manager takes priority over `SHADOW_API_KEY`. 
 - Use HTTPS for remote providers. HTTP is accepted only for localhost endpoints.
 - Never paste an API key into chat, source files, screenshots, or public issue reports.
 - Anyone with access to your Windows user account may be able to use credentials saved for that account.
-- Chat history is currently stored locally as unencrypted JSON. Do not put passwords or other secrets in chat.
+- Chat history is stored locally in an unencrypted SQLite database at `%LOCALAPPDATA%\\SHADOW\\shadow.db`. Existing JSON history is migrated on first launch and retained as a `.migrated` backup. Do not put passwords or other secrets in chat.
 
 ## Current limitations
 
