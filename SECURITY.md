@@ -9,13 +9,13 @@ Do not publish API keys, passwords, access tokens, private documents, or persona
 - Chat history and saved memories are stored locally in SQLite and are not encrypted. Avoid putting secrets or sensitive personal data in chat.
 - Diagnostic logs are local, size-rotated, and record event names/statuses and exception types only. Prompts, responses, and API keys are not written to logs.
 - Voice recognition uses the local Windows speech engine; microphone audio is not uploaded by this module.
-- File search is read-only; content search and preview are bounded. Opening executable/script files requires explicit confirmation.
+- File search and preview are bounded. Selected files can be moved only after confirmation into an adjacent SHADOW quarantine folder; the current window can undo the move, and restore refuses to overwrite. Opening executable/script files requires explicit confirmation.
 - Computer control is restricted to Calculator, Notepad, and File Explorer, requires confirmation, and writes a local audit record before launch. If the audit record cannot be written, launch is blocked.
 - Installer uninstall intentionally preserves user data under LocalAppData.
 
 ## Not yet implemented
 - Microphone device selection and wake-word activation
-- Safe file modification/deletion with backup and undo
+- Persistent file-operation history and undo after app restart; permanent file deletion and editing
 - Broad computer automation, administrative actions, and system-setting changes
 - Encryption of chat history and saved memories
 - Code signing and clean-machine release verification
