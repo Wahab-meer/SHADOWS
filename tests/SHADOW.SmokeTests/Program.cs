@@ -243,7 +243,9 @@ try
         "chat memory retrieval returns no unrelated entries when no useful terms exist");
 
     await store.DeleteAsync(id);
-    Check((await store.ListAsync()).Count == 0, "memory delete removes the selected entry");
+    Check((await store.ListAsync()).All(entry => entry.Id != id) &&
+          (await store.ListAsync()).Count == 2,
+        "memory delete removes only the selected entry and preserves other saved memories");
 
     await store.AddAsync("", "General category fallback");
     Check((await store.ListAsync()).Single().Category == "General", "blank category defaults to General");
