@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Speech.Synthesis;
 
 namespace SHADOW.Desktop;
 
@@ -20,6 +21,7 @@ public partial class ChatWindow : Window
     private readonly MemoryStore _memoryStore = new();
     private readonly CodingAgentRetryGuardStore _codingRetryGuards = new();
     private CancellationTokenSource? _requestCts;
+    private SpeechSynthesizer? _chatSynthesizer;
     private IReadOnlyList<ChatConversation> _conversations = Array.Empty<ChatConversation>();
     private string _currentConversationId = "default";
     private bool _loadingConversations;
@@ -180,6 +182,58 @@ public partial class ChatWindow : Window
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => _requestCts?.Cancel();
+
+    private void SpeakLatestReply_Click(object sender, RoutedEventArgs e)
+    {
+        var latestReply = _history.LastOrDefault(message => message.Role == "assistant")?.Content;
+        if (string.IsNullOrWhiteSpace(latestReply))
+        {
+            StatusText.Text = "There is no SHADOW reply to speak yet.";
+            return;
+        }
+
+        try
+        {
+            _chatSynthesizer ??= new SpeechSynthesizer();
+            var settings = AppSettingsStore.Load();
+            var voiceCulture = SpeechLanguageSupport.ResolveVoiceCulture(settings.ResponseLanguage, latestReply);
+            var voice = _chatSynthesizer.GetInstalledVoices()
+                .FirstOrDefault(item => item.Enabled &&
+                    string.Equals(item.VoiceInfo.Culture.Name, voiceCulture, StringComparison.OrdinalIgnoreCase));
+            if (voice is null)
+            {
+                StatusText.Text = $"No installed Windows speech voice matches {voiceCulture}. The text reply is still available; install a matching voice in Windows language settings.";
+                return;
+            }
+
+            _chatSynthesizer.SelectVoice(voice.VoiceInfo.Name);
+            _chatSynthesizer.SpeakAsyncCancelAll();
+            _chatSynthesizer.SpeakAsync(latestReply);
+            StatusText.Text = $"Speaking the latest reply ({voiceCulture})…";
+            AppLog.Info("chat.reply_speech.started", $"culture={voiceCulture}; characters={latestReply.Length}");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("chat.reply_speech.failed", ex);
+            StatusText.Text = "Could not speak the latest reply: " + Limit(ex.Message, 180);
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        try
+        {
+            _chatSynthesizer?.SpeakAsyncCancelAll();
+            _chatSynthesizer?.Dispose();
+            _chatSynthesizer = null;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warning("chat.reply_speech.cleanup_failed", ex);
+        }
+
+        base.OnClosed(e);
+    }
 
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
