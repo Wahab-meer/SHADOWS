@@ -73,4 +73,5 @@ public partial class ComputerControlWindow : Window
     {
         var viewer = new AuditLogWindow { Owner = this };
         viewer.ShowDialog();
-    }}
+    }
+}
