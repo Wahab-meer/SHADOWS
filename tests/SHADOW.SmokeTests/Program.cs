@@ -203,6 +203,8 @@ try
         "browser workflow rejects an empty sequence");
     Check(!agentTools.Execute("browser_workflow", """{"steps":[{"action":"submit"}]}""").IsSuccess,
         "browser workflow rejects unsupported actions");
+    Check(!agentTools.Execute("browser_workflow", """{"steps":[{"action":"wait_for","selector":"#result"}]}""").IsSuccess,
+        "browser workflow requires approval before waiting for page state");
     var protectedSession = BrowserSessionVault.Protect("""{"cookies":[{"name":"session","value":"test-secret"}],"origins":[]}""");
     Check(!System.Text.Encoding.UTF8.GetString(protectedSession).Contains("test-secret", StringComparison.Ordinal),
         "DPAPI-encrypted browser session bytes do not expose plaintext cookie values");
