@@ -90,7 +90,7 @@
 - [ ] Full IDE-aware coding agent: autonomous diagnostic analysis, propose targeted fixes, and bounded verified retry loop
 - [x] Approval-gated single-fix verification cycle: apply exact reviewed edit with backup, separately approve build and test, stop on failure, and return bounded diagnostics/source context; no autonomous second edit
 - [x] Read-only failed-fix review: compare the previous change summary with fresh bounded diagnostics/source context and prepare a revised proposal; no automatic edits or commands
-- [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
+- [x] Explicit visible-browser user handoff for CAPTCHA, one-time codes, and payment confirmation; SHADOW pauses and does not read, fill, click, or submit sensitive values
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
 - [x] Approval-gated exact source-file edits with expected-content conflict checks and automatic recoverable backups
 - [x] Multi-language source/configuration file reading for IDE project analysis
