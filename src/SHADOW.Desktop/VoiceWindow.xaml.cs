@@ -21,6 +21,8 @@ public partial class VoiceWindow : Window
 
     private sealed record MicrophoneDevice(int DeviceNumber, string Name);
 
+    public Action<string>? TranscriptSubmitted { get; set; }
+
     public VoiceWindow()
     {
         InitializeComponent();
@@ -393,6 +395,13 @@ public partial class VoiceWindow : Window
         if (prompt.Length == 0)
         {
             StatusText.Text = "Record or type a transcript first.";
+            return;
+        }
+
+        if (TranscriptSubmitted is not null)
+        {
+            TranscriptSubmitted(prompt);
+            Close();
             return;
         }
 
