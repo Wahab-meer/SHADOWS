@@ -105,6 +105,12 @@ public partial class VoiceWindow : Window
         }
 
         var speechCulture = AppSettingsStore.Load().SpeechRecognitionCulture;
+        if (string.Equals(speechCulture, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            StatusText.Text = "Automatic language detection is available with online transcription. Choose a specific installed language for local listening.";
+            return;
+        }
+
         try
         {
             var installedRecognizer = SpeechRecognitionEngine.InstalledRecognizers()
@@ -198,7 +204,7 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = false;
             StartCloudButton.IsEnabled = false;
             StopCloudButton.IsEnabled = true;
-            StatusText.Text = $"Recording Urdu audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
+            StatusText.Text = $"Recording audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
             AppLog.Info("voice.cloud_recording.started", $"device={device.DeviceNumber}");
         }
         catch (Exception ex)
