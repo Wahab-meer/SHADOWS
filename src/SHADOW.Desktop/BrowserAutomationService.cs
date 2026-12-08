@@ -119,6 +119,87 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
+    public async Task<string> NewTabAsync(string? rawUrl = null)
+    {
+        var uri = string.IsNullOrWhiteSpace(rawUrl) ? null : await ValidatePublicWebAsync(rawUrl);
+        await _gate.WaitAsync();
+        try
+        {
+            if (_context is null || _browser is null || _browser.IsConnected == false)
+                await EnsurePageAsync(_activeBrowser ?? "auto");
+            var page = await _context!.NewPageAsync();
+            page.SetDefaultTimeout(10000);
+            _page = page;
+            if (uri is not null)
+                await page.GotoAsync(uri.AbsoluteUri, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
+            return $"Opened browser tab {_context.Pages.ToList().IndexOf(page) + 1}" +
+                   (uri is null ? " (blank)." : $": {uri.GetLeftPart(UriPartial.Authority)}");
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<string> ListTabsAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_context is null || _context.Pages.Count == 0)
+                return "No SHADOW browser tabs are open.";
+            var pages = _context.Pages;
+            var lines = new List<string>();
+            for (var i = 0; i < pages.Count; i++)
+            {
+                var page = pages[i];
+                var title = page.IsClosed ? "[closed]" : Limit(await page.TitleAsync(), 100);
+                var url = page.IsClosed ? string.Empty : Limit(page.Url, 180);
+                lines.Add($"{(ReferenceEquals(page, _page) ? "*" : " ")}{i + 1}. {title} | {url}");
+            }
+            return "Browser tabs (* = active):" + Environment.NewLine + string.Join(Environment.NewLine, lines);
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<string> SwitchTabAsync(int index)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var pages = _context?.Pages;
+            if (pages is null || index < 1 || index > pages.Count)
+                throw new ArgumentOutOfRangeException(nameof(index), "Tab number is outside the open tab range.");
+            var page = pages[index - 1];
+            if (page.IsClosed)
+                throw new InvalidOperationException("That browser tab is already closed.");
+            _page = page;
+            await page.BringToFrontAsync();
+            return $"Switched to tab {index}: {Limit(await page.TitleAsync(), 120)} | {Limit(page.Url, 180)}";
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<string> CloseTabAsync(int index)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var pages = _context?.Pages;
+            if (pages is null || index < 1 || index > pages.Count)
+                throw new ArgumentOutOfRangeException(nameof(index), "Tab number is outside the open tab range.");
+            if (pages.Count <= 1)
+                throw new InvalidOperationException("SHADOW keeps the last browser tab open. Open another tab before closing this one.");
+            var page = pages[index - 1];
+            var wasActive = ReferenceEquals(page, _page);
+            await page.CloseAsync();
+            if (wasActive)
+            {
+                _page = _context!.Pages.LastOrDefault();
+                if (_page is not null) await _page.BringToFrontAsync();
+            }
+            return $"Closed tab {index}. {_context!.Pages.Count} tab(s) remain.";
+        }
+        finally { _gate.Release(); }
+    }
+
     private async Task EnsurePageAsync(string browser)
     {
         if (_page is { IsClosed: false } && string.Equals(_activeBrowser, browser, StringComparison.OrdinalIgnoreCase))
