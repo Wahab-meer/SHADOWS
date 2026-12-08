@@ -40,6 +40,14 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"selector":{"type":"string","description":"CSS selector matching exactly one element"}},"required":["selector"],"additionalProperties":false}"""),
         new("browser_fill", "Fill exactly one editable non-sensitive text field on the current browser page after user approval. Passwords, OTPs, payment, identity, and banking fields are blocked. Does not submit the form.",
             """{"type":"object","properties":{"selector":{"type":"string","description":"CSS selector matching exactly one safe text field"},"value":{"type":"string","description":"Text to enter; max 2000 characters"}},"required":["selector","value"],"additionalProperties":false}"""),
+        new("browser_new_tab", "Open a new SHADOW browser tab, optionally at a public HTTP or HTTPS URL. Requires approval.",
+            """{"type":"object","properties":{"url":{"type":"string","description":"Optional public HTTP or HTTPS URL; omit for a blank tab"}},"additionalProperties":false}"""),
+        new("browser_list_tabs", "List titles and URLs of open SHADOW browser tabs; read-only.",
+            """{"type":"object","properties":{},"additionalProperties":false}"""),
+        new("browser_switch_tab", "Switch to an open SHADOW browser tab by its 1-based tab number. Requires approval.",
+            """{"type":"object","properties":{"index":{"type":"integer","minimum":1}},"required":["index"],"additionalProperties":false}"""),
+        new("browser_close_tab", "Close one SHADOW browser tab by its 1-based tab number. Requires approval; the final tab cannot be closed.",
+            """{"type":"object","properties":{"index":{"type":"integer","minimum":1}},"required":["index"],"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -66,6 +74,10 @@ internal sealed class AgentToolEngine
                 "browser_read_page" => BrowserReadPage(),
                 "browser_click" => BrowserClick(ReadRequiredString(root, "selector")),
                 "browser_fill" => BrowserFill(ReadRequiredString(root, "selector"), ReadContentString(root, "value")),
+                "browser_new_tab" => BrowserNewTab(ReadOptionalString(root, "url", 2048)),
+                "browser_list_tabs" => BrowserListTabs(),
+                "browser_switch_tab" => BrowserSwitchTab(ReadRequiredInt(root, "index")),
+                "browser_close_tab" => BrowserCloseTab(ReadRequiredInt(root, "index")),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -265,6 +277,63 @@ internal sealed class AgentToolEngine
         return AgentToolResult.Success(result);
     }
 
+    private AgentToolResult BrowserNewTab(string url)
+    {
+        if (url.Length > 0 && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
+            string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo)))
+            return AgentToolResult.Failure("Only public HTTP or HTTPS URLs without embedded credentials are allowed.");
+        var target = url.Length == 0 ? "Blank browser tab" : url;
+        var action = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            ? "Open new tab to UNENCRYPTED HTTP website (connection may be intercepted)"
+            : "Open new browser tab";
+        if (!_requestApproval(action, target))
+        {
+            WriteAudit("denied", "browser_new_tab", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_new_tab", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.NewTabAsync(url.Length == 0 ? null : url).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_new_tab", target);
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserListTabs()
+    {
+        var result = BrowserAutomationService.Shared.ListTabsAsync().GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_list_tabs", "current browser session");
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserSwitchTab(int index)
+    {
+        if (!_requestApproval("Switch active browser tab", "Tab " + index))
+        {
+            WriteAudit("denied", "browser_switch_tab", "tab " + index);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_switch_tab", "tab " + index))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.SwitchTabAsync(index).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_switch_tab", "tab " + index);
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserCloseTab(int index)
+    {
+        if (!_requestApproval("Close browser tab", "Tab " + index + ". The final tab is protected."))
+        {
+            WriteAudit("denied", "browser_close_tab", "tab " + index);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_close_tab", "tab " + index))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.CloseTabAsync(index).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_close_tab", "tab " + index);
+        return AgentToolResult.Success(result);
+    }
+
     private AgentToolResult CreateWorkspaceFile(JsonElement root)
     {
         var workspace = ReadRequiredString(root, "workspace");
@@ -318,6 +387,13 @@ internal sealed class AgentToolEngine
         var result = value.GetString()?.Trim() ?? string.Empty;
         if (result.Length > maxLength)
             throw new ArgumentException("Argument is too long: " + property);
+        return result;
+    }
+
+    private static int ReadRequiredInt(JsonElement root, string property)
+    {
+        if (!root.TryGetProperty(property, out var value) || !value.TryGetInt32(out var result) || result < 1)
+            throw new ArgumentException("Invalid positive integer argument: " + property);
         return result;
     }
 
