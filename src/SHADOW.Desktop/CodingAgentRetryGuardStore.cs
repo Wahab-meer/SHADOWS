@@ -1,12 +1,41 @@
+using System.IO;
+using System.Text.Json;
+
 namespace SHADOW.Desktop;
 
 /// <summary>
-/// Keeps coding-repair limits attached to a conversation instead of an individual
-/// AgentToolEngine instance, which is recreated for each user message.
+/// Keeps coding-repair limits attached to a conversation across user messages and
+/// application restarts. A verification interrupted by shutdown is restored fail-closed.
 /// </summary>
 internal sealed class CodingAgentRetryGuardStore
 {
     private readonly Dictionary<string, CodingAgentRetryGuard> _guards = new(StringComparer.Ordinal);
+    private readonly string _statePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SHADOW", "coding-repair-guards.json");
+
+    public CodingAgentRetryGuardStore()
+    {
+        try
+        {
+            if (!File.Exists(_statePath)) return;
+            var saved = JsonSerializer.Deserialize<Dictionary<string, CodingAgentRetryGuardState>>(
+                File.ReadAllText(_statePath));
+            if (saved is null) return;
+
+            foreach (var (conversationId, state) in saved)
+            {
+                if (string.IsNullOrWhiteSpace(conversationId) || state is null) continue;
+                var guard = new CodingAgentRetryGuard(state);
+                Attach(conversationId, guard);
+                _guards[conversationId] = guard;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            AppLog.Warning("coding.repair_guard.restore_failed", ex);
+        }
+    }
 
     public CodingAgentRetryGuard GetOrCreate(string conversationId)
     {
@@ -16,11 +45,39 @@ internal sealed class CodingAgentRetryGuardStore
         if (!_guards.TryGetValue(conversationId, out var guard))
         {
             guard = new CodingAgentRetryGuard();
+            Attach(conversationId, guard);
             _guards.Add(conversationId, guard);
+            SaveSafely();
         }
 
         return guard;
     }
 
-    public bool Remove(string conversationId) => _guards.Remove(conversationId);
+    public bool Remove(string conversationId)
+    {
+        if (!_guards.Remove(conversationId)) return false;
+        SaveSafely();
+        return true;
+    }
+
+    private void Attach(string conversationId, CodingAgentRetryGuard guard) =>
+        guard.StateChanged = SaveSafely;
+
+    private void SaveSafely()
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(_statePath)!;
+            Directory.CreateDirectory(directory);
+            var snapshot = _guards.ToDictionary(
+                pair => pair.Key, pair => pair.Value.CaptureState(), StringComparer.Ordinal);
+            var temporaryPath = _statePath + ".tmp";
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(snapshot));
+            File.Move(temporaryPath, _statePath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            AppLog.Warning("coding.repair_guard.persist_failed", ex);
+        }
+    }
 }
