@@ -55,6 +55,23 @@
 - [ ] Low-memory performance testing
 - [ ] Final user documentation and release notes
 
+## Milestone 7 — Mobile and multi-device access (planned; not implemented)
+- [ ] Secure device identity, QR/one-time pairing, device list, and revocation
+- [ ] Authenticated TLS remote API and safe outbound relay
+- [ ] Android-friendly remote dashboard/client with paired-PC selection
+- [ ] Remote chat, task status, notifications, and approval prompts
+- [ ] Per-device permissions, short-lived sessions, audit, and reconnect handling
+- [ ] Optional encrypted sync; local data remains private by default
+- [ ] Multi-PC routing and conflict handling
+- [ ] Security and real-device network tests
+
+## Milestone 8 — Browser, development, and platform agents (planned; not implemented)
+- [ ] Chat-integrated tool/function calling and multi-step agent runtime
+- [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
+- [ ] Visual Studio/software-development agent with scoped workspace and command approvals
+- [ ] YouTube and Meta platform workflows using supported APIs
+- [ ] End-to-end workflow tests with verification and recovery
+
 ## Platform support
 - [x] Document current .NET 8 platform boundary
 - [ ] Verify Windows 10 x64/x86 and Windows 11 x64 on real devices
