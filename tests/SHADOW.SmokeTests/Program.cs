@@ -91,6 +91,9 @@ try
     var skillId = await skillStore.SaveAsync("DaVinci Resolve basics", "Video Editing",
         "https://example.invalid/lesson", "A short lesson summary",
         "Use a timeline; trim clips; inspect audio levels.", "Practice cut example");
+    var relevantSkills = await skillStore.SearchRelevantAsync("Please edit my video timeline in DaVinci Resolve and trim clips");
+    Check(relevantSkills.Count == 1 && relevantSkills[0].Id == skillId,
+        "task-aware skill retrieval finds matching saved techniques for a later request");
     var savedSkills = await skillStore.SearchAsync("timeline");
     Check(savedSkills.Count == 1 && savedSkills[0].Id == skillId &&
           savedSkills[0].Category == "Video Editing" && savedSkills[0].Source.Contains("lesson"),
