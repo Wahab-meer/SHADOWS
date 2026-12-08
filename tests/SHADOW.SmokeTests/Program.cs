@@ -793,6 +793,14 @@ try
         "SHADOW language policy supports an explicitly selected English response language");
     Check(LanguagePolicy.BuildSystemInstruction("auto").Contains("match the user's language", StringComparison.Ordinal),
         "SHADOW language policy supports automatic response-language matching");
+    var learningPolicy = LanguagePolicy.BuildSystemInstruction("ur-PK");
+    Check(learningPolicy.Contains("save_learned_skill", StringComparison.Ordinal) &&
+          learningPolicy.Contains("record_skill_practice", StringComparison.Ordinal) &&
+          learningPolicy.Contains("search_learned_skills", StringComparison.Ordinal),
+        "SHADOW learning policy guides approved skill saving, reuse, and user-reviewed practice");
+    Check(learningPolicy.Contains("transcript or caption excerpt", StringComparison.Ordinal) &&
+          learningPolicy.Contains("entire video", StringComparison.Ordinal),
+        "SHADOW course policy distinguishes sourced excerpts from full-video analysis");
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
