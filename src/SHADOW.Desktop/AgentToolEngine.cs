@@ -26,7 +26,11 @@ internal sealed class AgentToolEngine
         new("search_files", "Search a user-approved folder for file names and optional text content. Read-only; returns at most 15 matching paths.",
             """{"type":"object","properties":{"folder":{"type":"string","description":"Absolute existing folder path to search"},"name_filter":{"type":"string","description":"Optional substring to match in file names"},"content_filter":{"type":"string","description":"Optional text to find inside supported text and document files"}},"required":["folder"],"additionalProperties":false}"""),
         new("read_text_file", "Read a user-approved small text or source-code file. Maximum 64 KB; executable and binary files are refused.",
-            """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}""")
+            """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}"""),
+        new("create_workspace_file", "Create a new source or project text file inside an existing selected workspace. Never overwrites existing files.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
+        new("run_dotnet_build", "Run dotnet build or dotnet test for an existing .csproj or .sln inside an approved workspace. Project build targets may execute code.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to the workspace folder"},"project_path":{"type":"string","description":"Relative .csproj or .sln path inside the workspace"},"command":{"type":"string","enum":["build","test"]}},"required":["workspace","project_path","command"],"additionalProperties":false}""")
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -47,6 +51,8 @@ internal sealed class AgentToolEngine
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
                 "read_text_file" => ReadTextFile(ReadRequiredString(root, "path")),
+                "create_workspace_file" => CreateWorkspaceFile(root),
+                "run_dotnet_build" => RunDotnetBuild(root),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -178,6 +184,51 @@ internal sealed class AgentToolEngine
         var content = File.ReadAllText(path);
         WriteAudit("completed", "read_text_file", path);
         return AgentToolResult.Success($"File: {path}{Environment.NewLine}{content}");
+    }
+
+
+    private AgentToolResult CreateWorkspaceFile(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var relativePath = ReadRequiredString(root, "relative_path");
+        var content = ReadRequiredString(root, "content");
+        if (content.Length > 128 * 1024)
+            return AgentToolResult.Failure("New file content exceeds the 128 KB limit.");
+        var target = Path.GetFullPath(Path.Combine(AgentWorkspaceService.ResolveRoot(workspace), relativePath));
+        if (!_requestApproval("Create new workspace file (no overwrite)", target))
+        {
+            WriteAudit("denied", "create_workspace_file", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "create_workspace_file", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var created = AgentWorkspaceService.CreateFile(workspace, relativePath, content);
+        WriteAudit("completed", "create_workspace_file", created);
+        return AgentToolResult.Success("Created new file: " + created);
+    }
+
+    private AgentToolResult RunDotnetBuild(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var projectPath = ReadRequiredString(root, "project_path");
+        var command = ReadRequiredString(root, "command");
+        if (command is not ("build" or "test"))
+            return AgentToolResult.Failure("Only build and test commands are supported.");
+        var target = Path.GetFullPath(Path.Combine(AgentWorkspaceService.ResolveRoot(workspace), projectPath));
+        var action = command == "test" ? "Run .NET tests" : "Build .NET project";
+        var warning = target + Environment.NewLine +
+            "Warning: project-defined MSBuild targets may execute code. SHADOW will run only after your approval.";
+        if (!_requestApproval(action, warning))
+        {
+            WriteAudit("denied", "run_dotnet_build", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "run_dotnet_build", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", CancellationToken.None)
+            .GetAwaiter().GetResult();
+        WriteAudit("completed", "run_dotnet_build", target);
+        return AgentToolResult.Success(output);
     }
 
     private static string ReadOptionalString(JsonElement root, string property, int maxLength)
