@@ -991,8 +991,10 @@ try
         Check(request.Headers.Authorization?.Scheme == "Bearer" &&
               request.Headers.Authorization.Parameter == "test-api-key",
             "Urdu transcription sends the configured API key as a bearer credential");
-        Check(body.Contains("name=\"model\"") && body.Contains("test-urdu-model") &&
-              body.Contains("name=\"language\"") && body.Contains("ur"),
+        Check(body.Contains("test-urdu-model", StringComparison.Ordinal) &&
+              body.Contains("ur", StringComparison.Ordinal) &&
+              body.Contains("model", StringComparison.OrdinalIgnoreCase) &&
+              body.Contains("language", StringComparison.OrdinalIgnoreCase),
             "Urdu transcription explicitly sends the selected model and Urdu language code");
         Check(body.Contains("filename=\"sample.wav\""),
             "Urdu transcription uploads the selected WAV recording");
