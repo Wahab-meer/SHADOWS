@@ -25,7 +25,7 @@
 - [x] Local Windows speech-to-text and text-to-speech adapters
 - [x] Push-to-talk start/stop controls
 - [x] Microphone device selection with explicit input device selection and refresh
-- [ ] Clearer OS-level microphone permission diagnostics
+- [x] Clearer OS-level microphone permission diagnostics (direct Windows privacy-settings shortcut and troubleshooting guidance)
 - [ ] Wake-word support, only after idle-resource and false-activation testing
 
 ## Milestone 5 — Local tools, memory, and control
