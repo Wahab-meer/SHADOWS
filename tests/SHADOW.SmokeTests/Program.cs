@@ -55,7 +55,7 @@ try
         "diagnostic inspection reads a bounded source excerpt at the reported line");
     var nativeSource = Path.Combine(diagnosticWorkspace, "native", "main.cpp");
     Directory.CreateDirectory(Path.GetDirectoryName(nativeSource)!);
-    await File.WriteAllTextAsync(nativeSource, "line one\\nint value = unknownName;\\nline three");
+    await File.WriteAllTextAsync(nativeSource, "line one\nint value = unknownName;\nline three");
     var nativeReport = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(
         "native/main.cpp:2:12: error: 'unknownName' was not declared in this scope",
         diagnosticWorkspace);
