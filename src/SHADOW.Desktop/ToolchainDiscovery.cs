@@ -200,6 +200,15 @@ internal static class ToolchainDiscovery
         }
     }
 
+    internal static string? FindToolExecutable(string toolId)
+    {
+        var tool = Tools.FirstOrDefault(item => item.Id.Equals(toolId, StringComparison.OrdinalIgnoreCase));
+        if (tool is null) throw new ArgumentException("Unknown tool identifier.");
+        var pathEntries = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return FindTool(tool, pathEntries);
+    }
+
     private static string? FindTool(Tool tool, IEnumerable<string> pathEntries)
     {
         var candidates = new List<string>();
