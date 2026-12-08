@@ -59,8 +59,8 @@ public partial class SettingsWindow : Window
             var voiceCulture = responseLanguage == "auto" ? "ur-PK" : responseLanguage;
             var available = SpeechLanguageSupport.IsVoiceAvailable(voiceCulture, voices);
             SpeechOutputAvailabilityText.Text = available
-                ? $"Speech output: a {voiceCulture} Windows voice is installed."
-                : $"Speech output: no {voiceCulture} Windows voice is installed. Text replies still work; spoken replies need a matching voice.";
+                ? $"Windows speech output: a {voiceCulture} voice is installed for local playback."
+                : $"Windows speech output: no {voiceCulture} voice is installed. Natural cloud speech remains available when configured.";
         }
         catch (Exception ex)
         {
