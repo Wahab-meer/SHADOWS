@@ -27,9 +27,11 @@ Check(BuildDiagnosticAnalyzer.Analyze("src/App.ts(4,9): error TS2304: Cannot fin
 Check(BuildDiagnosticAnalyzer.Analyze("src/main.c:7:3: error: expected ';' before '}'").Contains("src/main.c(7,3)") &&
       BuildDiagnosticAnalyzer.Analyze("src/main.c:7:3: error: expected ';' before '}'").Contains("GENERAL"),
     "build diagnostic analyzer recognizes GCC and Clang file-line-column errors");
-Check(BuildDiagnosticAnalyzer.Analyze("error[E0308]: mismatched types").Contains("E0308") &&
-      BuildDiagnosticAnalyzer.Analyze("error[E0308]: mismatched types").Contains("Rust compiler"),
+var rustDiagnostic = BuildDiagnosticAnalyzer.Analyze("error[E0308]: mismatched types\\n --> rust/main.rs:2:23\\n  |\\n2 |     let value: u32 = \\"text\\";");
+Check(rustDiagnostic.Contains("E0308") && rustDiagnostic.Contains("Rust compiler"),
     "build diagnostic analyzer recognizes Rust compiler error codes");
+Check(rustDiagnostic.Contains("rust/main.rs(2,23)"),
+    "build diagnostic analyzer includes Rust source spans in its diagnostic summary");
 Check(BuildDiagnosticAnalyzer.Analyze("lib/main.dart:12:5: Error: Undefined name 'missingValue'.").Contains("lib/main.dart(12,5)"),
     "build diagnostic analyzer recognizes Dart analyzer errors");
 try
