@@ -1,11 +1,12 @@
 using System.Net;
+using System.Net.Sockets;
 using Microsoft.Playwright;
 
 namespace SHADOW.Desktop;
 
 /// <summary>
-/// A shared, visible Chromium session for explicitly approved browser actions.
-/// Each tool action is scoped to HTTPS pages; login, payment, CAPTCHA and OTP handling are not automated.
+/// Permission-gated automation across Playwright engines and compatible installed browsers.
+/// Every network navigation is revalidated, including redirects and subresources.
 /// </summary>
 internal sealed class BrowserAutomationService
 {
@@ -15,24 +16,30 @@ internal sealed class BrowserAutomationService
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IPlaywright? _playwright;
     private IBrowser? _browser;
+    private IBrowserContext? _context;
     private IPage? _page;
+    private string? _activeBrowser;
 
     private BrowserAutomationService() { }
 
-    public async Task<string> NavigateAsync(string rawUrl)
+    public static IReadOnlyList<string> GetSupportedBrowsers() =>
+        ["auto", "chrome", "edge", "firefox", "chromium", "brave", "opera", "vivaldi", "webkit"];
+
+    public async Task<string> NavigateAsync(string rawUrl, string browser = "auto")
     {
         var uri = await ValidatePublicHttpsAsync(rawUrl);
+        browser = NormalizeBrowser(browser);
         await _gate.WaitAsync();
         try
         {
-            await EnsurePageAsync();
+            await EnsurePageAsync(browser);
             await _page!.GotoAsync(uri.AbsoluteUri, new PageGotoOptions
             {
-                WaitUntil = WaitUntil.DOMContentLoaded,
+                WaitUntil = WaitUntilState.DOMContentLoaded,
                 Timeout = 25000
             });
             var title = await _page.TitleAsync();
-            return $"Opened: {uri.GetLeftPart(UriPartial.Authority)}{Environment.NewLine}Page title: {Limit(title, 200)}";
+            return $"Opened in {DisplayBrowser(browser)}: {uri.GetLeftPart(UriPartial.Authority)}{Environment.NewLine}Page title: {Limit(title, 200)}";
         }
         finally { _gate.Release(); }
     }
@@ -44,7 +51,7 @@ internal sealed class BrowserAutomationService
         {
             EnsureActivePage();
             var text = await _page!.Locator("body").InnerTextAsync(new LocatorInnerTextOptions { Timeout = 10000 });
-            return Limit(text, 8000);
+            return $"Browser: {DisplayBrowser(_activeBrowser ?? "chromium")}{Environment.NewLine}{Limit(text, 8000)}";
         }
         finally { _gate.Release(); }
     }
@@ -67,37 +74,145 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    private async Task EnsurePageAsync()
+    private async Task EnsurePageAsync(string browser)
     {
-        if (_page is { IsClosed: false }) return;
-        if (_browser is null || !_browser.IsConnected)
+        if (_page is { IsClosed: false } && string.Equals(_activeBrowser, browser, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (_browser is not null)
         {
-            _playwright ??= await Playwright.CreateAsync();
-            try
-            {
-                _browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
-                {
-                    Headless = false,
-                    Args = ["--disable-background-networking"]
-                });
-            }
-            catch (PlaywrightException ex) when (ex.Message.Contains("Executable doesn't exist", StringComparison.OrdinalIgnoreCase))
-            {
-                var exitCode = await Task.Run(() => Microsoft.Playwright.Program.Main(["install", "chromium"]));
-                if (exitCode != 0)
-                    throw new InvalidOperationException("Chromium installation failed. Check internet access and retry.");
-                _browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = false });
-            }
+            try { if (_context is not null) await _context.CloseAsync(); } catch { }
+            try { await _browser.CloseAsync(); } catch { }
+            _browser = null;
+            _context = null;
+            _page = null;
         }
 
-        var context = await _browser.NewContextAsync(new BrowserNewContextOptions
+        _playwright ??= await Playwright.CreateAsync();
+        var options = new BrowserTypeLaunchOptions { Headless = false };
+        IBrowserType browserType;
+        switch (browser)
+        {
+            case "chrome":
+                browserType = _playwright.Chromium;
+                options.Channel = "chrome";
+                break;
+            case "edge":
+                browserType = _playwright.Chromium;
+                options.Channel = "msedge";
+                break;
+            case "firefox":
+                browserType = _playwright.Firefox;
+                break;
+            case "webkit":
+                browserType = _playwright.Webkit;
+                break;
+            case "brave":
+            case "opera":
+            case "vivaldi":
+                browserType = _playwright.Chromium;
+                options.ExecutablePath = FindBrowserExecutable(browser);
+                break;
+            default:
+                browserType = _playwright.Chromium;
+                break;
+        }
+
+        try
+        {
+            _browser = await browserType.LaunchAsync(options);
+        }
+        catch (PlaywrightException ex) when (ex.Message.Contains("Executable doesn't exist", StringComparison.OrdinalIgnoreCase))
+        {
+            var installTarget = browser == "firefox" ? "firefox" : browser == "webkit" ? "webkit" : "chromium";
+            var exitCode = await Task.Run(() => Microsoft.Playwright.Program.Main(["install", installTarget]));
+            if (exitCode != 0)
+                throw new InvalidOperationException($"{DisplayBrowser(browser)} browser engine installation failed. Check internet access and retry.");
+            _browser = await browserType.LaunchAsync(options);
+        }
+
+        _activeBrowser = browser;
+        _context = await _browser.NewContextAsync(new BrowserNewContextOptions
         {
             AcceptDownloads = false,
             IgnoreHTTPSErrors = false
         });
-        _page = await context.NewPageAsync();
+        await _context.RouteAsync("**/*", async route =>
+        {
+            try
+            {
+                var requestUrl = route.Request.Url;
+                if (requestUrl.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
+                    requestUrl.StartsWith("blob:", StringComparison.OrdinalIgnoreCase) ||
+                    requestUrl.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
+                {
+                    await route.ContinueAsync();
+                    return;
+                }
+                await ValidatePublicHttpsAsync(requestUrl);
+                await route.ContinueAsync();
+            }
+            catch
+            {
+                await route.AbortAsync("blockedbyclient");
+            }
+        });
+        _page = await _context.NewPageAsync();
         _page.SetDefaultTimeout(10000);
     }
+
+    private static string FindBrowserExecutable(string browser)
+    {
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+        };
+        var relativePaths = browser switch
+        {
+            "brave" => new[] { @"BraveSoftware\Brave-Browser\Application\brave.exe" },
+            "opera" => new[] { @"Programs\Opera\opera.exe", @"Opera\launcher.exe" },
+            "vivaldi" => new[] { @"Vivaldi\Application\vivaldi.exe", @"Programs\Vivaldi\Application\vivaldi.exe" },
+            _ => Array.Empty<string>()
+        };
+        foreach (var root in roots.Where(p => !string.IsNullOrWhiteSpace(p)))
+            foreach (var relative in relativePaths)
+            {
+                var path = Path.Combine(root, relative);
+                if (File.Exists(path)) return path;
+            }
+        throw new InvalidOperationException($"{DisplayBrowser(browser)} is not installed in a standard Windows location. Install it or use Chrome, Edge, Firefox, or Chromium.");
+    }
+
+    private static string NormalizeBrowser(string browser)
+    {
+        var value = (browser ?? "auto").Trim().ToLowerInvariant();
+        if (!GetSupportedBrowsers().Contains(value))
+            throw new ArgumentException("Unsupported browser. Choose auto, chrome, edge, firefox, chromium, brave, opera, vivaldi, or webkit.");
+        if (value == "auto")
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            if (File.Exists(Path.Combine(pf, "Google", "Chrome", "Application", "chrome.exe")) ||
+                File.Exists(Path.Combine(local, "Google", "Chrome", "Application", "chrome.exe"))) return "chrome";
+            if (File.Exists(Path.Combine(pf, "Microsoft", "Edge", "Application", "msedge.exe"))) return "edge";
+            return "chromium";
+        }
+        return value;
+    }
+
+    private static string DisplayBrowser(string browser) => browser switch
+    {
+        "chrome" => "Google Chrome",
+        "edge" => "Microsoft Edge",
+        "firefox" => "Mozilla Firefox",
+        "brave" => "Brave",
+        "opera" => "Opera",
+        "vivaldi" => "Vivaldi",
+        "webkit" => "WebKit",
+        _ => "Chromium"
+    };
 
     private void EnsureActivePage()
     {
@@ -105,7 +220,7 @@ internal sealed class BrowserAutomationService
             throw new InvalidOperationException("No active SHADOW browser page. Navigate to an HTTPS website first.");
     }
 
-    private static async Task<Uri> ValidatePublicHttpsAsync(string rawUrl)
+    internal static async Task<Uri> ValidatePublicHttpsAsync(string rawUrl)
     {
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttps ||
@@ -133,7 +248,7 @@ internal sealed class BrowserAutomationService
     {
         if (IPAddress.IsLoopback(address) || address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
             return true;
-        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        if (address.AddressFamily == AddressFamily.InterNetwork)
         {
             var b = address.GetAddressBytes();
             return b[0] == 10 || b[0] == 127 || b[0] == 0 ||
