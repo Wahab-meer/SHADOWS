@@ -8,6 +8,9 @@ internal static class BuildDiagnosticAnalyzer
     private static readonly Regex LocatedDiagnostic = new(
         @"^(?<file>.+?)\((?<line>\d+),(?<column>\d+)\):\s*(?<severity>error|warning)\s+(?<code>[A-Z]+\d+):\s*(?<message>.+?)(?:\s+\[.*\])?$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    private static readonly Regex MsvcDiagnostic = new(
+        @"^(?<file>.+?)\((?<line>\d+)\):\s*(?<severity>error|warning)\s+(?<code>[A-Z]+\d+):\s*(?<message>.+)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
     private static readonly Regex GeneralDiagnostic = new(
         @"^(?<severity>error|warning)\s+(?<code>(?:CS|MSB|NU|NETSDK)\d+):\s*(?<message>.+)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
@@ -29,12 +32,13 @@ internal static class BuildDiagnosticAnalyzer
             throw new ArgumentException("Build output exceeds the 12 KB analysis limit.");
 
         var diagnostics = LocatedDiagnostic.Matches(output).Cast<Match>().ToList();
+        if (diagnostics.Count == 0) diagnostics = MsvcDiagnostic.Matches(output).Cast<Match>().ToList();
         if (diagnostics.Count == 0) diagnostics = ColonDiagnostic.Matches(output).Cast<Match>().ToList();
         if (diagnostics.Count == 0) diagnostics = GeneralDiagnostic.Matches(output).Cast<Match>().ToList();
         if (diagnostics.Count == 0) diagnostics = RustDiagnostic.Matches(output).Cast<Match>().ToList();
 
         if (diagnostics.Count == 0)
-            return "No structured compiler diagnostic was recognized. Supported formats include .NET/MSBuild, TypeScript-style file(line,column), GCC/Clang/Dart file:line:column, and Rust error codes. Share the first error and its surrounding lines (up to 12 KB). This analyzer does not infer a fix from an unstructured log.";
+            return "No structured compiler diagnostic was recognized. Supported formats include .NET/MSBuild, MSVC file(line), TypeScript-style file(line,column), GCC/Clang/Dart file:line:column, and Rust error codes. Share the first error and its surrounding lines (up to 12 KB). This analyzer does not infer a fix from an unstructured log.";
 
         var errors = diagnostics.Count(x => x.Groups["severity"].Value.Equals("error", StringComparison.OrdinalIgnoreCase));
         var warnings = diagnostics.Count - errors;
@@ -48,7 +52,9 @@ internal static class BuildDiagnosticAnalyzer
             string location;
             if (item.Groups["file"].Success)
             {
-                location = $"{item.Groups["file"].Value}({item.Groups["line"].Value},{item.Groups["column"].Value})";
+                location = item.Groups["column"].Success
+                    ? $"{item.Groups["file"].Value}({item.Groups["line"].Value},{item.Groups["column"].Value})"
+                    : $"{item.Groups["file"].Value}({item.Groups["line"].Value})";
             }
             else if (code.StartsWith("E", StringComparison.Ordinal) && rustLocationIndex < rustLocations.Count)
             {
@@ -75,12 +81,13 @@ internal static class BuildDiagnosticAnalyzer
         var report = Analyze(output);
         var root = AgentWorkspaceService.ResolveRoot(workspace);
         var matches = LocatedDiagnostic.Matches(output).Cast<Match>()
+            .Concat(MsvcDiagnostic.Matches(output).Cast<Match>())
             .Concat(ColonDiagnostic.Matches(output).Cast<Match>())
             .Concat(RustSourceLocation.Matches(output).Cast<Match>())
             .Take(10)
             .ToList();
         if (matches.Count == 0)
-            return report + Environment.NewLine + "No workspace source location in a supported file(line,column) or file:line:column format was available to inspect.";
+            return report + Environment.NewLine + "No workspace source location in a supported MSVC file(line), file(line,column), or file:line:column format was available to inspect.";
 
         var snippets = new List<string>();
         foreach (Match item in matches)
