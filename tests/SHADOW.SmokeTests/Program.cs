@@ -150,7 +150,9 @@ try
           availableTools.Any(tool => tool.Name == "browser_new_tab") &&
           availableTools.Any(tool => tool.Name == "browser_list_tabs") &&
           availableTools.Any(tool => tool.Name == "browser_switch_tab") &&
-          availableTools.Any(tool => tool.Name == "browser_close_tab"),
+          availableTools.Any(tool => tool.Name == "browser_close_tab") &&
+          availableTools.Any(tool => tool.Name == "browser_session_status") &&
+          availableTools.Any(tool => tool.Name == "browser_end_session"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
@@ -182,6 +184,14 @@ try
         "switching browser tabs cannot run without explicit user approval");
     Check(!agentTools.Execute("browser_close_tab", """{"index":1}""").IsSuccess,
         "closing browser tabs cannot run without explicit user approval");
+    Check(!agentTools.Execute("browser_end_session", """{}""").IsSuccess,
+        "ending a browser session cannot run without explicit user approval");
+    var sessionStatus = await BrowserAutomationService.Shared.GetSessionStatusAsync();
+    Check(sessionStatus.Contains("No SHADOW browser session is active", StringComparison.Ordinal),
+        "browser session status reports an inactive session safely");
+    var endedSession = await BrowserAutomationService.Shared.EndSessionAsync();
+    Check(endedSession.Contains("no active SHADOW browser session", StringComparison.OrdinalIgnoreCase),
+        "ending an inactive browser session is safe and idempotent");
     await CheckThrowsAsync<ArgumentOutOfRangeException>(
         () => BrowserAutomationService.Shared.SwitchTabAsync(1),
         "browser service rejects switching to a tab when no tab exists");
