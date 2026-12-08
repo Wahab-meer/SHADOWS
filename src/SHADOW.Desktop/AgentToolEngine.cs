@@ -22,6 +22,8 @@ internal sealed class AgentToolEngine
     [
         new("discover_toolchains", "Check whether known SDKs and build tools are present for a project profile. Read-only; does not execute programs or install anything.",
             """{"type":"object","properties":{"profile_id":{"type":"string","maxLength":80,"description":"Profile ID from project analysis, or all to inventory all known tools"}},"additionalProperties":false}"""),
+        new("open_project_in_ide", "Open an existing project folder or solution inside the selected workspace using an installed Visual Studio, VS Code, or Android Studio. Launches the IDE only; does not automate its editor UI.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"project_path":{"type":"string","description":"Relative project folder or solution file"},"ide":{"type":"string","enum":["visual-studio","vs-code","android-studio"]}},"required":["workspace","project_path","ide"],"additionalProperties":false}"""),
         new("create_ios_build_handoff", "Create an approval-gated Markdown handoff document for building and signing an iOS project on macOS with Xcode. This does not run Xcode or claim an iOS build succeeded.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"project_path":{"type":"string","description":"Project directory relative to the workspace"}},"required":["workspace","project_path"],"additionalProperties":false}"""),
         new("analyze_project_request", "Classify a software project request and recommend a platform-specific stack, SDKs, deliverables, and constraints. Analysis only; does not install tools or modify files.",
@@ -89,6 +91,7 @@ internal sealed class AgentToolEngine
                 "discover_toolchains" => AgentToolResult.Success(ToolchainDiscovery.Discover(ReadOptionalString(root, "profile_id", 80))),
                 "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
                 "create_ios_build_handoff" => CreateIosBuildHandoff(root),
+                "open_project_in_ide" => OpenProjectInIde(root),
                 "open_browser" => OpenBrowser(ReadRequiredString(root, "url")),
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
@@ -545,6 +548,29 @@ internal sealed class AgentToolEngine
         var created = AgentWorkspaceService.CreateFile(workspace, relativePath, content);
         WriteAudit("completed", "create_workspace_file", created);
         return AgentToolResult.Success("Created new file: " + created);
+    }
+
+    private AgentToolResult OpenProjectInIde(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var projectPath = ReadRequiredString(root, "project_path");
+        var ide = ReadRequiredString(root, "ide");
+        var target = IdeIntegrationService.ValidateProjectTarget(workspace, projectPath);
+        var executable = IdeIntegrationService.ResolveExecutable(ide);
+        if (executable is null)
+            return AgentToolResult.Failure("The selected IDE was not found. Install it or add its executable directory to PATH.");
+        var warning = "IDE: " + ide + Environment.NewLine + "Project: " + target +
+            Environment.NewLine + "SHADOW will launch the IDE only; it will not control editor UI or modify project files.";
+        if (!_requestApproval("Open project in IDE", warning))
+        {
+            WriteAudit("denied", "open_project_in_ide", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "open_project_in_ide", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = IdeIntegrationService.Launch(ide, target);
+        WriteAudit("completed", "open_project_in_ide", target + "; ide=" + ide);
+        return AgentToolResult.Success(result);
     }
 
     private AgentToolResult CreateIosBuildHandoff(JsonElement root)
