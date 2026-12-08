@@ -85,7 +85,17 @@ internal sealed class CloudSpeechTranscriptionService
 
         try
         {
-            return CultureInfo.GetCultureInfo(recognitionCulture.Trim()).TwoLetterISOLanguageName;
+            var culture = CultureInfo.GetCultureInfo(recognitionCulture.Trim());
+
+            // .NET can materialize unknown culture names as custom cultures (LCID 4096)
+            // on some Windows globalization configurations. Those names are not
+            // reliable provider language identifiers, so reject them explicitly.
+            if (culture.Equals(CultureInfo.InvariantCulture) || culture.LCID == 4096 ||
+                string.IsNullOrWhiteSpace(culture.Name))
+                throw new CultureNotFoundException(nameof(recognitionCulture), recognitionCulture,
+                    "The requested culture is not a recognized language culture.");
+
+            return culture.TwoLetterISOLanguageName;
         }
         catch (CultureNotFoundException ex)
         {
