@@ -20,7 +20,7 @@ internal sealed class AgentToolEngine
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
     [
-        new("inspect_build_diagnostic_source", "Analyze bounded .NET/MSBuild diagnostics and read only a small source excerpt around each reported line from the selected workspace. Refuses paths outside the workspace, unsupported files, reparse points, and files over 64 KB. Does not edit files or execute commands.",
+        new("inspect_build_diagnostic_source", "Analyze bounded .NET/MSBuild, TypeScript, GCC/Clang, Dart, and Rust diagnostics; read a small source excerpt around supported file/line locations from the selected workspace. Refuses paths outside the workspace, unsupported files, reparse points, and files over 64 KB. Does not edit files or execute commands.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"output":{"type":"string","minLength":1,"maxLength":12000,"description":"Build output containing file and line diagnostics"}},"required":["workspace","output"],"additionalProperties":false}"""),
         new("discover_toolchains", "Check whether known SDKs and build tools are present for a project profile. Read-only; does not execute programs or install anything.",
             """{"type":"object","properties":{"profile_id":{"type":"string","maxLength":80,"description":"Profile ID from project analysis, or all to inventory all known tools"}},"additionalProperties":false}"""),
