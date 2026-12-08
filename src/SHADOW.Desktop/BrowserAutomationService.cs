@@ -35,13 +35,17 @@ internal sealed class BrowserAutomationService
         try
         {
             await EnsurePageAsync(browser);
-            await _page!.GotoAsync(uri.AbsoluteUri, new PageGotoOptions
+            var page = _page!;
+            return await RunPageActionAsync(page, async () =>
             {
-                WaitUntil = WaitUntilState.DOMContentLoaded,
-                Timeout = 25000
-            });
-            var title = await _page.TitleAsync();
-            return $"Opened in {DisplayBrowser(browser)}: {uri.GetLeftPart(UriPartial.Authority)}{Environment.NewLine}Page title: {Limit(title, 200)}";
+                await page.GotoAsync(uri.AbsoluteUri, new PageGotoOptions
+                {
+                    WaitUntil = WaitUntilState.DOMContentLoaded,
+                    Timeout = 25000
+                });
+                var title = await page.TitleAsync();
+                return $"Opened in {DisplayBrowser(browser)}: {uri.GetLeftPart(UriPartial.Authority)}{Environment.NewLine}Page title: {Limit(title, 200)}";
+            }, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -52,8 +56,12 @@ internal sealed class BrowserAutomationService
         try
         {
             EnsureActivePage();
-            var text = await _page!.Locator("body").InnerTextAsync(new LocatorInnerTextOptions { Timeout = 10000 });
-            return $"Browser: {DisplayBrowser(_activeBrowser ?? "chromium")}{Environment.NewLine}{Limit(text, 8000)}";
+            var page = _page!;
+            return await RunPageActionAsync(page, async () =>
+            {
+                var text = await page.Locator("body").InnerTextAsync(new LocatorInnerTextOptions { Timeout = 10000 });
+                return $"Browser: {DisplayBrowser(_activeBrowser ?? "chromium")}{Environment.NewLine}{Limit(text, 8000)}";
+            }, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -66,12 +74,16 @@ internal sealed class BrowserAutomationService
         try
         {
             EnsureActivePage();
-            var locator = _page!.Locator(selector);
-            var count = await locator.CountAsync();
-            if (count != 1)
-                throw new ArgumentException($"Selector must match exactly one element; it matched {count}.");
-            await locator.ClickAsync(new LocatorClickOptions { Timeout = 10000 });
-            return "Clicked the single matching element. Review the visible browser page to confirm the result.";
+            var page = _page!;
+            return await RunPageActionAsync(page, async () =>
+            {
+                var locator = page.Locator(selector);
+                var count = await locator.CountAsync();
+                if (count != 1)
+                    throw new ArgumentException($"Selector must match exactly one element; it matched {count}.");
+                await locator.ClickAsync(new LocatorClickOptions { Timeout = 10000 });
+                return "Clicked the single matching element. Review the visible browser page to confirm the result.";
+            }, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -86,16 +98,20 @@ internal sealed class BrowserAutomationService
         try
         {
             EnsureActivePage();
-            var locator = _page!.Locator(selector);
-            var count = await locator.CountAsync();
-            if (count != 1)
-                throw new ArgumentException($"Selector must match exactly one element; it matched {count}.");
-            await locator.WaitForAsync(new LocatorWaitForOptions
+            var page = _page!;
+            return await RunPageActionAsync(page, async () =>
             {
-                State = WaitForSelectorState.Visible,
-                Timeout = timeoutMs
-            });
-            return $"Verified that one matching element is visible: {selector}";
+                var locator = page.Locator(selector);
+                var count = await locator.CountAsync();
+                if (count != 1)
+                    throw new ArgumentException($"Selector must match exactly one element; it matched {count}.");
+                await locator.WaitForAsync(new LocatorWaitForOptions
+                {
+                    State = WaitForSelectorState.Visible,
+                    Timeout = timeoutMs
+                });
+                return $"Verified that one matching element is visible: {selector}";
+            }, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -111,7 +127,10 @@ internal sealed class BrowserAutomationService
         try
         {
             EnsureActivePage();
-            var locator = _page!.Locator(selector);
+            var page = _page!;
+            return await RunPageActionAsync(page, async () =>
+            {
+            var locator = page.Locator(selector);
             var count = await locator.CountAsync();
             if (count != 1)
                 throw new ArgumentException($"Selector must match exactly one field; it matched {count}.");
@@ -140,6 +159,7 @@ internal sealed class BrowserAutomationService
                 throw new ArgumentException("The selected field is not editable.");
             await locator.FillAsync(value, new LocatorFillOptions { Timeout = 10000 });
             return "Filled one approved text field. SHADOW did not submit the form; review it and approve a separate click if needed.";
+            }, cancellationToken);
         }
         finally { _gate.Release(); }
     }
@@ -157,9 +177,12 @@ internal sealed class BrowserAutomationService
             page.SetDefaultTimeout(10000);
             _page = page;
             if (uri is not null)
-                await page.GotoAsync(uri.AbsoluteUri, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
-            return $"Opened browser tab {_context.Pages.ToList().IndexOf(page) + 1}" +
-                   (uri is null ? " (blank)." : $": {uri.GetLeftPart(UriPartial.Authority)}");
+                return await RunPageActionAsync(page, async () =>
+                {
+                    await page.GotoAsync(uri.AbsoluteUri, new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 25000 });
+                    return $"Opened browser tab {_context!.Pages.ToList().IndexOf(page) + 1}: {uri.GetLeftPart(UriPartial.Authority)}";
+                }, cancellationToken);
+            return $"Opened browser tab {_context!.Pages.ToList().IndexOf(page) + 1} (blank).";
         }
         finally { _gate.Release(); }
     }
@@ -452,6 +475,30 @@ internal sealed class BrowserAutomationService
         "webkit" => "WebKit",
         _ => "Chromium"
     };
+
+    private async Task<T> RunPageActionAsync<T>(IPage page, Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var operation = action();
+        try
+        {
+            return await operation.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Playwright page methods do not accept CancellationToken. Closing the context
+            // interrupts the in-flight protocol command and prevents it becoming orphaned.
+            // The next browser request can create a fresh session through EnsurePageAsync.
+            try { if (_context is not null) await _context.CloseAsync(); } catch { }
+            try { if (_browser is not null) await _browser.CloseAsync(); } catch { }
+            _context = null;
+            _browser = null;
+            _page = null;
+            _activeBrowser = null;
+            try { await operation; } catch { }
+            throw new OperationCanceledException("The active browser operation was cancelled and its temporary session was closed.", cancellationToken);
+        }
+    }
 
     private void EnsureActivePage()
     {
