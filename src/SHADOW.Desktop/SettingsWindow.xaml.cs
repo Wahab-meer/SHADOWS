@@ -11,6 +11,8 @@ public partial class SettingsWindow : Window
         var settings = AppSettingsStore.Load();
         ApiBaseUrlInput.Text = settings.ApiBaseUrl;
         ModelInput.Text = settings.Model;
+        SpeechRecognitionCultureInput.SelectedValue = settings.SpeechRecognitionCulture;
+        ResponseLanguageInput.SelectedValue = settings.ResponseLanguage;
 
         try
         {
@@ -44,7 +46,13 @@ public partial class SettingsWindow : Window
 
         try
         {
-            AppSettingsStore.Save(new AppSettings { ApiBaseUrl = baseUrl, Model = model });
+            AppSettingsStore.Save(new AppSettings
+            {
+                ApiBaseUrl = baseUrl,
+                Model = model,
+                SpeechRecognitionCulture = SpeechRecognitionCultureInput.SelectedValue?.ToString() ?? "ur-PK",
+                ResponseLanguage = ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK"
+            });
             if (!string.IsNullOrWhiteSpace(ApiKeyInput.Password))
             {
                 WindowsCredentialStore.Save(ApiKeyInput.Password);
