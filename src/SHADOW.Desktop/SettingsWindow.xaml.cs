@@ -54,11 +54,20 @@ public partial class SettingsWindow : Window
             var voices = synthesizer.GetInstalledVoices()
                 .Where(item => item.Enabled)
                 .Select(item => item.VoiceInfo.Culture.Name).ToArray();
-            var voiceCulture = responseLanguage == "auto" ? "ur-PK" : responseLanguage;
-            var available = SpeechLanguageSupport.IsVoiceAvailable(voiceCulture, voices);
-            SpeechOutputAvailabilityText.Text = available
-                ? $"Speech output: a {voiceCulture} Windows voice is installed."
-                : $"Speech output: no {voiceCulture} Windows voice is installed. Text replies still work; spoken replies need a matching voice.";
+            if (string.Equals(responseLanguage, "auto", StringComparison.OrdinalIgnoreCase))
+            {
+                var urduAvailable = SpeechLanguageSupport.IsVoiceAvailable("ur-PK", voices);
+                var englishAvailable = SpeechLanguageSupport.IsVoiceAvailable("en-US", voices);
+                SpeechOutputAvailabilityText.Text =
+                    $"Speech output (automatic): Urdu voice {(urduAvailable ? "available" : "not installed")}; English voice {(englishAvailable ? "available" : "not installed")}. SHADOW selects Urdu for Urdu-script replies and English for English replies.";
+            }
+            else
+            {
+                var available = SpeechLanguageSupport.IsVoiceAvailable(responseLanguage, voices);
+                SpeechOutputAvailabilityText.Text = available
+                    ? $"Speech output: a {responseLanguage} Windows voice is installed."
+                    : $"Speech output: no {responseLanguage} Windows voice is installed. Text replies still work; spoken replies need a matching voice.";
+            }
         }
         catch (Exception ex)
         {
