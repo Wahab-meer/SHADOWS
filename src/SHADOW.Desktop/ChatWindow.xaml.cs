@@ -303,7 +303,6 @@ public partial class ChatWindow : Window
         _requestCts = new CancellationTokenSource();
         var token = _requestCts.Token;
         var streamedText = new StringBuilder();
-        TextBlock? streamingBlock = null;
 
         try
         {
