@@ -341,6 +341,24 @@ try
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(agentTools.Execute("discover_toolchains", """{"profile_id":"web-app"}""").IsSuccess,
         "AI tool registry exposes read-only toolchain discovery");
+    try
+    {
+        ProjectBuildAdapters.ValidateToolchain("not-an-adapter");
+        throw new InvalidOperationException("FAIL: unknown build adapters must be rejected by preflight");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "build preflight rejects unsupported adapter identifiers");
+    }
+    try
+    {
+        ToolchainDiscovery.FindToolExecutable("not-a-tool");
+        throw new InvalidOperationException("FAIL: unknown toolchain identifiers must be rejected");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "toolchain executable lookup rejects unsupported tool identifiers");
+    }
     Check(!agentTools.Execute("discover_toolchains", """{"profile_id":"not-a-profile"}""").IsSuccess,
         "toolchain discovery rejects unsupported project profiles");
     Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
