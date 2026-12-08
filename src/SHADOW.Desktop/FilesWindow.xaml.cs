@@ -194,6 +194,20 @@ public partial class FilesWindow : Window
         }
     }
 
+    private void RecoveryHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var root = RootFolderInput.Text.Trim();
+        if (!Directory.Exists(root))
+        {
+            StatusText.Text = "Choose an existing folder before opening recovery history.";
+            return;
+        }
+
+        var recovery = new FileRecoveryWindow(root) { Owner = this };
+        recovery.ShowDialog();
+        RefreshUndoState();
+    }
+
     private void Undo_Click(object sender, RoutedEventArgs e)
     {
         try
