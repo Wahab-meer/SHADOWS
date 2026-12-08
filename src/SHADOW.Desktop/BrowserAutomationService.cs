@@ -27,7 +27,7 @@ internal sealed class BrowserAutomationService
 
     public async Task<string> NavigateAsync(string rawUrl, string browser = "auto")
     {
-        var uri = await ValidatePublicHttpsAsync(rawUrl);
+        var uri = await ValidatePublicWebAsync(rawUrl);
         browser = NormalizeBrowser(browser);
         await _gate.WaitAsync();
         try
@@ -149,7 +149,7 @@ internal sealed class BrowserAutomationService
                     await route.ContinueAsync();
                     return;
                 }
-                await ValidatePublicHttpsAsync(requestUrl);
+                await ValidatePublicWebAsync(requestUrl);
                 await route.ContinueAsync();
             }
             catch
@@ -220,13 +220,13 @@ internal sealed class BrowserAutomationService
             throw new InvalidOperationException("No active SHADOW browser page. Navigate to an HTTPS website first.");
     }
 
-    internal static async Task<Uri> ValidatePublicHttpsAsync(string rawUrl)
+    internal static async Task<Uri> ValidatePublicWebAsync(string rawUrl)
     {
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps ||
+            uri.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
             !string.IsNullOrEmpty(uri.UserInfo))
-            throw new ArgumentException("Browser automation accepts only valid HTTPS URLs without embedded credentials.");
+            throw new ArgumentException("Browser automation accepts only valid public HTTP or HTTPS URLs without embedded credentials.");
 
         if (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
             uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
