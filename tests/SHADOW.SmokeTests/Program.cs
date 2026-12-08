@@ -677,6 +677,18 @@ try
 
     var fixWorkflowSource = Path.Combine(workspace, "src", "Sample.cs");
     var fixWorkflowCurrent = await File.ReadAllTextAsync(fixWorkflowSource);
+    var failedFixReview = agentTools.Execute("review_failed_fix", System.Text.Json.JsonSerializer.Serialize(new
+    {
+        workspace,
+        output = "src/Sample.cs(1,1): error CS0103: The name 'missingValue' does not exist in the current context",
+        previous_change_summary = "Renamed the variable in the previous reviewed edit."
+    }));
+    Check(failedFixReview.IsSuccess &&
+          failedFixReview.Message.Contains("Read-only failed-fix review") &&
+          failedFixReview.Message.Contains("CS0103") &&
+          failedFixReview.Message.Contains("Do not apply it automatically") &&
+          await File.ReadAllTextAsync(fixWorkflowSource) == fixWorkflowCurrent,
+        "failed-fix review returns fresh diagnostics and next-step guidance without changing source files");
     var backupDirectory = Path.Combine(workspace, ".shadow-backups");
     var backupsBeforeDeniedFix = Directory.Exists(backupDirectory)
         ? Directory.GetFiles(backupDirectory, "*.bak").Length : 0;
