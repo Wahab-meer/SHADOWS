@@ -1,12 +1,15 @@
 using System.IO;
+using System.Text.Json;
 
 namespace SHADOW.Desktop;
 
-internal sealed record QuarantinedFile(string OriginalPath, string QuarantinedPath);
+internal sealed record QuarantinedFile(string OriginalPath, string QuarantinedPath, DateTimeOffset MovedAtUtc = default);
 
 internal static class SafeFileOperationService
 {
     internal const string QuarantineFolderName = ".shadow-recycle-bin";
+    private const string HistoryFileName = "history.json";
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static QuarantinedFile MoveToQuarantine(string filePath)
     {
@@ -25,29 +28,42 @@ internal static class SafeFileOperationService
 
         var quarantineFolder = Path.Combine(parent, QuarantineFolderName);
         Directory.CreateDirectory(quarantineFolder);
-
-        var quarantinedPath = Path.Combine(
-            quarantineFolder,
-            Guid.NewGuid().ToString("N") + "_" + Path.GetFileName(fullPath));
+        var quarantinedPath = Path.Combine(quarantineFolder, Guid.NewGuid().ToString("N") + "_" + Path.GetFileName(fullPath));
+        var item = new QuarantinedFile(fullPath, quarantinedPath, DateTimeOffset.UtcNow);
 
         File.Move(fullPath, quarantinedPath);
-        return new QuarantinedFile(fullPath, quarantinedPath);
+        try
+        {
+            SaveHistory(quarantineFolder, LoadHistory(quarantineFolder).Append(item));
+        }
+        catch
+        {
+            // Keep the operation atomic from the user's perspective if history cannot be saved.
+            if (!File.Exists(fullPath) && File.Exists(quarantinedPath))
+                File.Move(quarantinedPath, fullPath);
+            throw;
+        }
+
+        return item;
+    }
+
+    public static IReadOnlyList<QuarantinedFile> ListQuarantinedFiles(string originalFolder)
+    {
+        var folder = Path.Combine(Path.GetFullPath(originalFolder), QuarantineFolderName);
+        return LoadHistory(folder)
+            .Where(item => File.Exists(item.QuarantinedPath))
+            .OrderByDescending(item => item.MovedAtUtc)
+            .ToArray();
     }
 
     public static void Restore(QuarantinedFile item)
     {
         var originalPath = Path.GetFullPath(item.OriginalPath);
         var quarantinedPath = Path.GetFullPath(item.QuarantinedPath);
-        var expectedQuarantineFolder = Path.Combine(
-            Path.GetDirectoryName(originalPath)!,
-            QuarantineFolderName);
+        var expectedQuarantineFolder = Path.Combine(Path.GetDirectoryName(originalPath)!, QuarantineFolderName);
 
-        if (!string.Equals(
-                Path.GetDirectoryName(quarantinedPath),
-                expectedQuarantineFolder,
-                StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Path.GetDirectoryName(quarantinedPath), expectedQuarantineFolder, StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("The restore path is outside the expected SHADOW recycle folder.");
-
         if (!File.Exists(quarantinedPath))
             throw new FileNotFoundException("The quarantined file is no longer available.", quarantinedPath);
         if (File.Exists(originalPath) || Directory.Exists(originalPath))
@@ -58,5 +74,31 @@ internal static class SafeFileOperationService
             throw new UnauthorizedAccessException("Links and reparse-point files are not restored.");
 
         File.Move(quarantinedPath, originalPath);
+        var folder = Path.GetDirectoryName(quarantinedPath)!;
+        SaveHistory(folder, LoadHistory(folder).Where(entry =>
+            !string.Equals(Path.GetFullPath(entry.QuarantinedPath), quarantinedPath, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static List<QuarantinedFile> LoadHistory(string folder)
+    {
+        var path = Path.Combine(folder, HistoryFileName);
+        if (!File.Exists(path)) return [];
+        try
+        {
+            return JsonSerializer.Deserialize<List<QuarantinedFile>>(File.ReadAllText(path)) ?? [];
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("SHADOW quarantine history is damaged. The quarantined files were left untouched.", ex);
+        }
+    }
+
+    private static void SaveHistory(string folder, IEnumerable<QuarantinedFile> items)
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, HistoryFileName);
+        var temporaryPath = path + ".tmp";
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(items.ToArray(), JsonOptions));
+        File.Move(temporaryPath, path, overwrite: true);
     }
 }
