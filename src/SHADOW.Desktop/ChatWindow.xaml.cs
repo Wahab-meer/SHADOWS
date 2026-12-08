@@ -307,6 +307,11 @@ public partial class ChatWindow : Window
         try
         {
             var requestMessages = new List<object>();
+            requestMessages.Add(new
+            {
+                role = "system",
+                content = LanguagePolicy.BuildSystemInstruction(settings.ResponseLanguage)
+            });
             if (UseMemoriesCheckBox.IsChecked == true)
             {
                 var savedMemories = await _memoryStore.ListAsync();
