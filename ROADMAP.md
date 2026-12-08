@@ -41,6 +41,7 @@
 - [x] Automated smoke tests for memory CRUD/search, validation, and computer-control path checks
 - [x] Confirmation-gated reversible file quarantine with one-step Undo while the Files window remains open; restore refuses overwrite
 - [x] Persistent JSON quarantine history and restart-safe restore across nested folders (reparse points skipped; no overwrite)
+- [x] Recovery history window to list all nested quarantined files and restore a selected item
 - [ ] Broader computer automation with scoped permissions, audit review, and rollback
 - [ ] User-side practical verification on target PCs
 
