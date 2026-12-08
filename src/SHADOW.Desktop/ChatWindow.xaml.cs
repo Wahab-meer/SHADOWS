@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using NAudio.Wave;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -490,6 +491,8 @@ public partial class ChatWindow : Window
             TrimHistory();
             if (await SaveHistorySafelyAsync())
                 StatusText.Text = "Connected • Response received • Conversation saved on this PC.";
+            if (SpeakRepliesCheckBox.IsChecked == true)
+                await SpeakAssistantReplyAsync(streamedText.ToString());
             AppLog.Info("chat.request.completed", $"status={lastStatusCode} chars={streamedText.Length} toolCalls={toolCallCount}");
         }
         catch (OperationCanceledException) when (_requestCts?.IsCancellationRequested == true)
@@ -541,6 +544,50 @@ public partial class ChatWindow : Window
             ClearHistoryButton.IsEnabled = true;
             PromptInput.IsEnabled = true;
             PromptInput.Focus();
+        }
+    }
+
+
+    private async Task SpeakAssistantReplyAsync(string reply)
+    {
+        string? apiKey;
+        try { apiKey = WindowsCredentialStore.Read(); }
+        catch (Exception ex)
+        {
+            AppLog.Error("chat.voice.credentials.failed", ex);
+            StatusText.Text = "Reply received, but the saved voice API key could not be read.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            StatusText.Text = "Reply received. Save an API key in Settings to enable spoken replies.";
+            return;
+        }
+
+        var settings = AppSettingsStore.Load();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        try
+        {
+            StatusText.Text = "Creating SHADOW's spoken reply…";
+            var audio = await new CloudSpeechSynthesisService().SynthesizeAsync(
+                reply, settings.ApiBaseUrl, apiKey,
+                settings.CloudSpeechSynthesisModel, settings.CloudSpeechVoice,
+                cancellation.Token);
+            using var stream = new MemoryStream(audio, writable: false);
+            using var reader = new Mp3FileReader(stream);
+            using var output = new WaveOutEvent();
+            output.Init(reader);
+            output.Play();
+            while (output.PlaybackState == PlaybackState.Playing)
+                await Task.Delay(100, cancellation.Token);
+            StatusText.Text = "Spoken reply completed.";
+            AppLog.Info("chat.voice.completed", $"characters={reply.Length}; voice={settings.CloudSpeechVoice}");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("chat.voice.failed", ex);
+            StatusText.Text = "Reply received, but voice playback failed: " + Limit(ex.Message, 180);
         }
     }
 
