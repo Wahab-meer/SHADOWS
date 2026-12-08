@@ -144,6 +144,26 @@ try
     Check((await lessonStore.SearchStudiesAsync("DaVinci")).Count == 1,
         "course progress checkpoints are searchable");
 
+    var srtSample = "1\\n00:00:01,200 --> 00:00:03,400\\n<b>Hello</b> &amp; welcome\\n\\n2\\n00:00:04,000 --> 00:00:06,000\\nSecond caption\\n";
+    var parsedSrt = TranscriptImportService.Parse(srtSample);
+    Check(parsedSrt.Count == 1 && parsedSrt[0].StartSeconds == 1 && parsedSrt[0].EndSeconds == 6 &&
+          parsedSrt[0].Text.Contains("Hello & welcome") && parsedSrt[0].Text.Contains("Second caption"),
+        "SRT import parses timestamps, strips markup, and decodes caption entities");
+    var vttSample = "WEBVTT\\n\\n00:00:02.000 --> 00:00:04.500 align:start\\nFirst line\\n\\n00:00:05.000 --> 00:00:07.000\\nSecond line\\n";
+    var parsedVtt = TranscriptImportService.Parse(vttSample);
+    Check(parsedVtt.Count == 1 && parsedVtt[0].StartSeconds == 2 && parsedVtt[0].EndSeconds == 7,
+        "WebVTT import accepts cue settings and preserves timestamp ranges");
+    var manyCues = string.Join("\\n\\n", Enumerable.Range(0, 15).Select(i =>
+        $"{i + 1}\\n00:00:{i:00}.000 --> 00:00:{i + 1:00}.000\\nCaption number {i}"));
+    var chunkedCaptions = TranscriptImportService.Parse(manyCues, maxCuesPerChunk: 5);
+    Check(chunkedCaptions.Count == 3 && chunkedCaptions.All(x => x.Text.Length <= 6000) &&
+          chunkedCaptions[0].StartSeconds == 0 && chunkedCaptions[^1].EndSeconds == 15,
+        "caption parser chunks long transcripts with bounded cue counts and continuous time references");
+    await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse("not a caption file")),
+        "caption parser rejects files without valid timestamp cues");
+    await CheckThrowsAsync<ArgumentException>(() => Task.Run(() => TranscriptImportService.Parse(new string('x', 2_000_001))),
+        "caption parser rejects oversized transcript files");
+
     var store = new MemoryStore(tempDirectory);
     Check((await store.ListAsync()).Count == 0, "new memory store starts empty");
 
