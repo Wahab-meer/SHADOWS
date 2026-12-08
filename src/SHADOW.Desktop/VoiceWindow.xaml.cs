@@ -241,7 +241,7 @@ public partial class VoiceWindow : Window
                 transcriptionLanguage);
             TranscriptBox.AppendText(transcript + Environment.NewLine);
             TranscriptBox.ScrollToEnd();
-            StatusText.Text = "Urdu transcription completed. Review the text before sending it to AI Chat.";
+            StatusText.Text = "Transcription completed. Review the text before sending it to AI Chat.";
             AppLog.Info("voice.cloud_transcription.completed", $"characters={transcript.Length}");
         }
         catch (Exception ex)
