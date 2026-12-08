@@ -61,7 +61,7 @@ internal sealed class AgentToolEngine
         new("browser_saved_session_status", "Check whether an encrypted saved SHADOW browser session exists for a selected browser; read-only.",
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
         new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
-            """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"additionalProperties":false}"""),
+            """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"properties":{"start_at":{"type":"integer","minimum":1,"maximum":8,"description":"Resume at this 1-based step after reviewing the last checkpoint; earlier steps are skipped."}},"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -240,11 +240,21 @@ internal sealed class AgentToolEngine
             steps.GetArrayLength() is < 1 or > 8)
             return AgentToolResult.Failure("A browser workflow must contain between 1 and 8 steps.");
 
+        var startAt = 1;
+        if (root.TryGetProperty("start_at", out var startElement) &&
+            (!startElement.TryGetInt32(out startAt) || startAt < 1 || startAt > steps.GetArrayLength()))
+            return AgentToolResult.Failure("start_at must identify an existing 1-based workflow step.");
+
         var output = new List<string>();
         var index = 0;
         foreach (var step in steps.EnumerateArray())
         {
             index++;
+            if (index < startAt)
+            {
+                output.Add($"Step {index}: skipped by explicit resume request.");
+                continue;
+            }
             if (step.ValueKind != JsonValueKind.Object)
                 return AgentToolResult.Failure($"Workflow stopped: step {index} is not an object.");
             var action = ReadRequiredString(step, "action").Trim().ToLowerInvariant();
@@ -283,8 +293,8 @@ internal sealed class AgentToolEngine
             if (!result.IsSuccess)
             {
                 output.Add($"Step {index} ({action}): FAILED — {result.Message}");
-                output.Add("Workflow stopped. No later steps were executed.");
-                WriteAudit("recovery_available", "browser_workflow", $"stopped at step {index}; last completed step {index - 1}; no form values or page content recorded");
+                output.Add($"Workflow stopped. Recovery checkpoint: last completed step {index - 1}; review the page, then resubmit the same steps with start_at={index} to continue. Earlier steps will be skipped.");
+                WriteAudit("recovery_available", "browser_workflow", $"stopped at step {index}; last completed step {index - 1}; resume requires user resubmission with start_at={index}; no form values or page content recorded");
                 return AgentToolResult.Failure(string.Join(Environment.NewLine, output));
             }
 
