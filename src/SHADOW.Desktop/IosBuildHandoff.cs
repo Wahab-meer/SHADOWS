@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace SHADOW.Desktop;
 
 internal static class IosBuildHandoff
