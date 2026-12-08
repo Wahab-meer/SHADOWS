@@ -19,7 +19,10 @@
         </StackPanel>
         <Border Grid.Row="1" Background="#101827" BorderBrush="#263B55" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,0,0,10">
             <DockPanel>
-                <Button Content="Refresh" Click="RefreshMicrophones_Click" DockPanel.Dock="Right" Padding="12,7" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A" Margin="8,0,0,0"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Refresh" Click="RefreshMicrophones_Click" Padding="12,7" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A" Margin="8,0,0,0"/>
+                    <Button Content="Microphone privacy" Click="OpenMicrophonePrivacy_Click" Padding="12,7" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A" Margin="8,0,0,0"/>
+                </StackPanel>
                 <StackPanel>
                     <TextBlock Text="MICROPHONE INPUT" Foreground="#91A0B8" FontSize="10" FontWeight="Bold" Margin="0,0,0,6"/>
                     <ComboBox x:Name="MicrophoneChoice" MinHeight="34" Padding="6" Background="#0B1320" Foreground="#EDF5FF" BorderBrush="#2A4563" DisplayMemberPath="Name" SelectedValuePath="DeviceNumber"/>
@@ -43,7 +46,7 @@
             </Grid>
         </Border>
         <StackPanel Grid.Row="4" Margin="0,14,0,0">
-            <TextBlock x:Name="HintText" Text="If no microphone appears, connect it and press Refresh. Windows microphone privacy settings must allow desktop applications to access the microphone." Foreground="#91A0B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <TextBlock x:Name="HintText" Text="If the device list is empty, connect a microphone and press Refresh. If Windows blocks access, open Microphone privacy and enable microphone access plus desktop-app access. Then restart listening." Foreground="#91A0B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
             <DockPanel LastChildFill="False">
                 <Button Content="Clear transcript" Click="Clear_Click" Padding="14,9" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
