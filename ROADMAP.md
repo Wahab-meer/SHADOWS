@@ -81,14 +81,14 @@
 - [x] Bounded artifact discovery and file-existence verification for Node, Flutter APK, generic Gradle APK/bundles, native Android APK/AAB, Python distributions, Cargo outputs, Unity Windows players, and Unreal Windows packages (only after successful build; no artifact means explicitly reported)
 
 ## Milestone 9 — Browser and platform integrations (planned)
-- [ ] Chat-integrated tool/function calling and multi-step agent runtime
+- [x] Chat-integrated tool/function calling with bounded 8-round / 16-call runtime and per-action approvals
+- [ ] Full IDE-aware coding agent: orchestrate diagnostic analysis, reviewed edits, builds/tests, and verified retry loop
 - [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
 - [x] Approval-gated exact source-file edits with expected-content conflict checks and automatic recoverable backups
 - [x] Multi-language source/configuration file reading for IDE project analysis
 - [x] Bounded .NET/MSBuild diagnostic parser with compiler error locations and code-specific investigation guidance (analysis only; no automatic edits)
 - [x] Safe diagnostic source inspection: bounded 7-line excerpts around reported locations, workspace confinement, reparse-point rejection, and file-size/type limits
-- [ ] Full IDE-aware coding agent: parse compiler diagnostics, propose targeted fixes, apply reviewed edits, invoke builds/tests, and re-run verification
 - [ ] YouTube and Meta platform workflows using supported APIs
 - [ ] End-to-end workflow tests with verification and recovery
 
