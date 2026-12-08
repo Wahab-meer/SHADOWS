@@ -87,6 +87,7 @@
 - [x] Approval-gated exact source-file edits with expected-content conflict checks and automatic recoverable backups
 - [x] Multi-language source/configuration file reading for IDE project analysis
 - [x] Bounded .NET/MSBuild diagnostic parser with compiler error locations and code-specific investigation guidance (analysis only; no automatic edits)
+- [x] Safe diagnostic source inspection: bounded 7-line excerpts around reported locations, workspace confinement, reparse-point rejection, and file-size/type limits
 - [ ] Full IDE-aware coding agent: parse compiler diagnostics, propose targeted fixes, apply reviewed edits, invoke builds/tests, and re-run verification
 - [ ] YouTube and Meta platform workflows using supported APIs
 - [ ] End-to-end workflow tests with verification and recovery
