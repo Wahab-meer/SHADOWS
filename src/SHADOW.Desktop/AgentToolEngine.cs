@@ -60,6 +60,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
         new("browser_saved_session_status", "Check whether an encrypted saved SHADOW browser session exists for a selected browser; read-only.",
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
+        new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
+            """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -96,6 +98,7 @@ internal sealed class AgentToolEngine
                 "browser_restore_session" => BrowserRestoreSession(ReadOptionalString(root, "browser", 20)),
                 "browser_delete_saved_session" => BrowserDeleteSavedSession(ReadOptionalString(root, "browser", 20)),
                 "browser_saved_session_status" => BrowserSavedSessionStatus(ReadOptionalString(root, "browser", 20)),
+                "browser_workflow" => BrowserWorkflow(root),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -230,6 +233,56 @@ internal sealed class AgentToolEngine
     }
 
 
+
+    private AgentToolResult BrowserWorkflow(JsonElement root)
+    {
+        if (!root.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array ||
+            steps.GetArrayLength() is < 1 or > 8)
+            return AgentToolResult.Failure("A browser workflow must contain between 1 and 8 steps.");
+
+        var output = new List<string>();
+        var index = 0;
+        foreach (var step in steps.EnumerateArray())
+        {
+            index++;
+            if (step.ValueKind != JsonValueKind.Object)
+                return AgentToolResult.Failure($"Workflow stopped: step {index} is not an object.");
+            var action = ReadRequiredString(step, "action").Trim().ToLowerInvariant();
+            AgentToolResult result;
+            try
+            {
+                result = action switch
+                {
+                    "navigate" => BrowserNavigate(
+                        ReadRequiredString(step, "url"),
+                        ReadOptionalString(step, "browser", 20)),
+                    "read" => BrowserReadPage(),
+                    "click" => BrowserClick(ReadRequiredString(step, "selector")),
+                    "fill" => BrowserFill(
+                        ReadRequiredString(step, "selector"),
+                        ReadContentString(step, "value")),
+                    _ => AgentToolResult.Failure("Unsupported workflow action. Use navigate, read, click, or fill.")
+                };
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
+                                       UnauthorizedAccessException or IOException or TimeoutException or PlaywrightException)
+            {
+                result = AgentToolResult.Failure(ex.Message);
+            }
+
+            if (!result.IsSuccess)
+            {
+                output.Add($"Step {index} ({action}): FAILED — {result.Message}");
+                output.Add("Workflow stopped. No later steps were executed.");
+                return AgentToolResult.Failure(string.Join(Environment.NewLine, output));
+            }
+
+            output.Add($"Step {index} ({action}): {result.Message}");
+        }
+
+        return AgentToolResult.Success("Browser workflow completed:" + Environment.NewLine +
+                                       string.Join(Environment.NewLine, output));
+    }
 
     private AgentToolResult BrowserNavigate(string url, string browser)
     {
