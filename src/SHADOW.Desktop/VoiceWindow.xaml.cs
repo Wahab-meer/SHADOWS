@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Speech.AudioFormat;
 using System.Speech.Recognition;
 using System.Speech.Synthesis;
+using System.Globalization;
 using System.Windows;
 using NAudio.Wave;
 
@@ -91,9 +92,19 @@ public partial class VoiceWindow : Window
             return;
         }
 
+        var speechCulture = AppSettingsStore.Load().SpeechRecognitionCulture;
         try
         {
-            _recognizer = new SpeechRecognitionEngine();
+            var installedRecognizer = SpeechRecognitionEngine.InstalledRecognizers()
+                .FirstOrDefault(item => string.Equals(item.Culture.Name, speechCulture, StringComparison.OrdinalIgnoreCase));
+            if (installedRecognizer is null)
+            {
+                StatusText.Text = $"Windows does not have the {speechCulture} speech recognizer installed. Install that Windows speech language component or choose another installed language in SHADOW Settings. SHADOW will not silently interpret Urdu as Hindi or English.";
+                AppLog.Warning("voice.recognition.language_unavailable", speechCulture);
+                return;
+            }
+
+            _recognizer = new SpeechRecognitionEngine(installedRecognizer);
             _recognizer.LoadGrammar(new DictationGrammar());
             _microphoneStream = new MicrophoneAudioStream(device.DeviceNumber);
             _recognizer.SetInputToAudioStream(
@@ -108,7 +119,7 @@ public partial class VoiceWindow : Window
             MicrophoneChoice.IsEnabled = false;
             StartButton.IsEnabled = false;
             StopButton.IsEnabled = true;
-            StatusText.Text = $"Listening through {device.Name}… Press Stop when finished.";
+            StatusText.Text = $"Listening in {speechCulture} through {device.Name}… Press Stop when finished.";
             AppLog.Info("voice.listening.started", $"device={device.DeviceNumber}");
         }
         catch (Exception ex)
@@ -198,6 +209,16 @@ public partial class VoiceWindow : Window
 
         try
         {
+            var responseLanguage = AppSettingsStore.Load().ResponseLanguage;
+            var voiceCulture = responseLanguage == "auto" ? "ur-PK" : responseLanguage;
+            var installedVoice = _synthesizer.GetInstalledVoices()
+                .FirstOrDefault(item => item.Enabled && string.Equals(item.VoiceInfo.Culture.Name, voiceCulture, StringComparison.OrdinalIgnoreCase));
+            if (installedVoice is null)
+            {
+                StatusText.Text = $"No installed Windows speech voice matches {voiceCulture}. Text replies still work; install a matching voice in Windows language settings to speak them aloud.";
+                return;
+            }
+            _synthesizer.SelectVoice(installedVoice.VoiceInfo.Name);
             _synthesizer.SpeakAsyncCancelAll();
             _synthesizer.SpeakAsync(text);
             StatusText.Text = "Speaking transcript…";
