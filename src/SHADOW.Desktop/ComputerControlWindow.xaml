@@ -22,7 +22,7 @@
         </StackPanel>
         <DockPanel Grid.Row="3" Margin="0,18,0,0">
             <TextBlock x:Name="StatusText" Text="Waiting for your action." Foreground="#91A0B8" VerticalAlignment="Center"/>
-            <Button DockPanel.Dock="Right" Content="Open audit log" Click="Audit_Click" Padding="14,8" Background="#1A2B40" Foreground="#EDF5FF" BorderBrush="#344A66"/>
+            <Button DockPanel.Dock="Right" Content="Review audit history" Click="Audit_Click" Padding="14,8" Background="#1A2B40" Foreground="#EDF5FF" BorderBrush="#344A66"/>
         </DockPanel>
     </Grid>
 </Window>
