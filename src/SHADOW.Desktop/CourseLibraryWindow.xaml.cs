@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 
 namespace SHADOW.Desktop;
 
@@ -103,6 +104,58 @@ public partial class CourseLibraryWindow : Window
         }
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) { StatusText.Text = "Could not open source: " + ex.Message; }
+    }
+
+    private void BrowseCaptions_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Select an SRT or WebVTT caption file",
+            Filter = "Caption files (*.srt;*.vtt)|*.srt;*.vtt|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) == true)
+            CaptionPath.Text = dialog.FileName;
+    }
+
+    private async void ImportCaptions_Click(object sender, RoutedEventArgs e)
+    {
+        var title = ImportTitle.Text.Trim();
+        var sourceUrl = ImportUrl.Text.Trim();
+        var platform = ImportPlatform.Text.Trim();
+        var filePath = CaptionPath.Text.Trim();
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(sourceUrl) ||
+            string.IsNullOrWhiteSpace(platform) || string.IsNullOrWhiteSpace(filePath))
+        {
+            StatusText.Text = "Enter the course title, HTTPS source URL, platform, and select a caption file.";
+            return;
+        }
+
+        try
+        {
+            var info = new FileInfo(filePath);
+            if (!info.Exists || info.Length > 2_000_000)
+                throw new ArgumentException("Caption file must exist and be no larger than 2 MB.");
+            var content = await File.ReadAllTextAsync(filePath);
+            var chunks = TranscriptImportService.Parse(content);
+            var study = await _store.StartOrResumeAsync(title, sourceUrl, platform);
+            var imported = 0;
+            foreach (var chunk in chunks)
+            {
+                await _store.SaveAsync(title, sourceUrl, platform, chunk.Section, chunk.Text,
+                    "Imported from " + Path.GetFileName(filePath), chunk.StartSeconds, chunk.EndSeconds);
+                imported++;
+            }
+
+            await LoadAsync();
+            StatusText.Text = $"Imported {imported} timestamped excerpt(s). Course checkpoint is at {study.LastCompletedSeconds} seconds.";
+            LessonList.SelectedIndex = 0;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Caption import failed: " + ex.Message;
+        }
     }
 
     private async void SaveCheckpoint_Click(object sender, RoutedEventArgs e) => await UpdateSelectedAsync("active");
