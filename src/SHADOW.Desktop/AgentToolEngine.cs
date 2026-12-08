@@ -647,7 +647,7 @@ internal sealed class AgentToolEngine
         var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
         var target = Path.GetFullPath(Path.Combine(rootPath, projectPath));
         _ = ProjectBuildAdapters.CreatePlan(adapter, command, target);
-        var toolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter);
+        var toolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, command);
         if (toolchainIssue is not null)
             return AgentToolResult.Failure(toolchainIssue);
         var action = $"Run {adapter} project {command}";
