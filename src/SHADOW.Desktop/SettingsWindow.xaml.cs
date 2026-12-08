@@ -15,6 +15,8 @@ public partial class SettingsWindow : Window
         ModelInput.Text = settings.Model;
         SpeechRecognitionCultureInput.SelectedValue = settings.SpeechRecognitionCulture;
         ResponseLanguageInput.SelectedValue = settings.ResponseLanguage;
+        EnableCloudSpeechInput.IsChecked = settings.EnableCloudSpeechRecognition;
+        CloudSpeechModelInput.Text = settings.CloudSpeechModel;
         RefreshSpeechAvailability(settings.SpeechRecognitionCulture, settings.ResponseLanguage);
 
         try
@@ -68,6 +70,7 @@ public partial class SettingsWindow : Window
     {
         var baseUrl = ApiBaseUrlInput.Text.Trim().TrimEnd('/');
         var model = ModelInput.Text.Trim();
+        var cloudSpeechModel = CloudSpeechModelInput.Text.Trim();
 
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
@@ -76,9 +79,9 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(model))
+        if (string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(cloudSpeechModel))
         {
-            StatusText.Text = "Model name cannot be empty.";
+            StatusText.Text = "Both AI model names must be filled in.";
             return;
         }
 
@@ -89,7 +92,9 @@ public partial class SettingsWindow : Window
                 ApiBaseUrl = baseUrl,
                 Model = model,
                 SpeechRecognitionCulture = SpeechRecognitionCultureInput.SelectedValue?.ToString() ?? "ur-PK",
-                ResponseLanguage = ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK"
+                ResponseLanguage = ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK",
+                EnableCloudSpeechRecognition = EnableCloudSpeechInput.IsChecked == true,
+                CloudSpeechModel = cloudSpeechModel
             });
             if (!string.IsNullOrWhiteSpace(ApiKeyInput.Password))
             {
@@ -101,7 +106,7 @@ public partial class SettingsWindow : Window
                 SpeechRecognitionCultureInput.SelectedValue?.ToString() ?? "ur-PK",
                 ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK");
             AppLog.Info("settings.saved", "provider and language configuration updated");
-            StatusText.Text = "Settings saved. Close and reopen AI Chat to use the new configuration.";
+            StatusText.Text = "Settings saved. Online speech recognition is " + (EnableCloudSpeechInput.IsChecked == true ? "enabled (audio is sent only after recording and confirmation)." : "disabled.") + " Close and reopen AI Chat to use other provider changes."
         }
         catch (Exception ex)
         {
