@@ -10,7 +10,7 @@ internal static class SkillPracticePlanner
     {
         ArgumentNullException.ThrowIfNull(skill);
         var techniques = (skill.Techniques ?? "")
-            .Split(new[] { '\\n', '\\r', ';', '.', '•' }, StringSplitOptions.RemoveEmptyEntries)
+            .Split(new[] { '\n', '\r', ';', '.', '•' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(item => item.Trim().Trim('-', '*', ' '))
             .Where(item => item.Length >= 8)
             .Distinct(StringComparer.OrdinalIgnoreCase)
