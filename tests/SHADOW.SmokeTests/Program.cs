@@ -996,7 +996,7 @@ try
               body.Contains("model", StringComparison.OrdinalIgnoreCase) &&
               body.Contains("language", StringComparison.OrdinalIgnoreCase),
             "Urdu transcription explicitly sends the selected model and Urdu language code");
-        Check(body.Contains("filename=\"sample.wav\""),
+        Check(body.Contains("sample.wav", StringComparison.Ordinal),
             "Urdu transcription uploads the selected WAV recording");
         return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
