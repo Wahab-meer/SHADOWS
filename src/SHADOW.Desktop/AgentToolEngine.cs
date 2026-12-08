@@ -12,10 +12,12 @@ namespace SHADOW.Desktop;
 internal sealed class AgentToolEngine
 {
     private readonly Func<string, string, bool> _requestApproval;
+    private readonly CancellationToken _cancellationToken;
 
-    public AgentToolEngine(Func<string, string, bool> requestApproval)
+    public AgentToolEngine(Func<string, string, bool> requestApproval, CancellationToken cancellationToken = default)
     {
         _requestApproval = requestApproval ?? throw new ArgumentNullException(nameof(requestApproval));
+        _cancellationToken = cancellationToken;
     }
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
@@ -242,7 +244,7 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
 
         var results = new FileSearchService()
-            .SearchAsync(canonical, nameFilter, contentFilter, CancellationToken.None, 15)
+            .SearchAsync(canonical, nameFilter, contentFilter, _cancellationToken, 15)
             .GetAwaiter().GetResult();
 
         WriteAudit("completed", "search_files", $"folder={canonical}; results={results.Count}");
