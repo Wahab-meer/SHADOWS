@@ -36,6 +36,7 @@
 - [x] Optional, user-controlled memory inclusion in AI chat (off by default)
 - [x] Strict allow-list computer control for Calculator, Notepad, and File Explorer
 - [x] Per-action confirmation and local UTC audit log
+- [x] In-app read-only audit history viewer with refresh and bounded recent-entry display
 - [x] System-directory executable resolution
 - [x] Automated smoke tests for memory CRUD/search, validation, and computer-control path checks
 - [x] Confirmation-gated reversible file quarantine with one-step Undo while the Files window remains open; restore refuses overwrite
