@@ -76,6 +76,17 @@ try
             "safe file restore refuses to overwrite an existing file");
     }
 
+    var nestedFolder = Path.Combine(sampleFolder, "nested", "deeper");
+    Directory.CreateDirectory(nestedFolder);
+    var nestedFile = Path.Combine(nestedFolder, "nested-recovery.txt");
+    await File.WriteAllTextAsync(nestedFile, "nested recovery test");
+    var nestedQuarantine = SafeFileOperationService.MoveToQuarantine(nestedFile);
+    var recursiveHistory = SafeFileOperationService.ListQuarantinedFilesRecursive(sampleFolder);
+    Check(recursiveHistory.Any(item => item.QuarantinedPath == nestedQuarantine.QuarantinedPath),
+        "recursive quarantine history discovers entries in nested folders");
+    SafeFileOperationService.Restore(recursiveHistory.Single(item => item.QuarantinedPath == nestedQuarantine.QuarantinedPath));
+    Check(File.Exists(nestedFile), "recursive quarantine restore returns nested file to its original path");
+
     Check(!ComputerControlPolicy.TryResolveExecutable("powershell.exe", out _, out _),
         "unapproved executable is rejected");
     Check(!ComputerControlPolicy.TryResolveExecutable(@"..\\notepad.exe", out _, out _),
