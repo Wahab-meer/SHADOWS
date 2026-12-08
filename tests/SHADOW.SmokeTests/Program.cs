@@ -204,6 +204,25 @@ try
     await File.WriteAllTextAsync(Path.Combine(fakeToolDirectory, OperatingSystem.IsWindows() ? "node.exe" : "node"), "not executed");
     Check(ToolchainDiscovery.IsToolPresent("node", [fakeToolDirectory]),
         "toolchain discovery detects an executable by file presence only");
+    var fakeProgramFiles = Path.Combine(tempDirectory, "Program Files");
+    var unityEditor = Path.Combine(fakeProgramFiles, "Unity", "Hub", "Editor", "6000.0.1", "Editor");
+    Directory.CreateDirectory(unityEditor);
+    await File.WriteAllTextAsync(Path.Combine(unityEditor, "Unity.exe"), "test editor");
+    var discoveredUnity = ToolchainDiscovery.FindKnownInstallation("unity", fakeProgramFiles, tempDirectory);
+    Check(discoveredUnity is not null && discoveredUnity.EndsWith(Path.Combine("Editor", "Unity.exe"), StringComparison.OrdinalIgnoreCase),
+        "toolchain discovery locates Unity Hub editor installs outside PATH");
+    var unrealEditor = Path.Combine(fakeProgramFiles, "Epic Games", "UE_5.6", "Engine", "Binaries", "Win64");
+    Directory.CreateDirectory(unrealEditor);
+    await File.WriteAllTextAsync(Path.Combine(unrealEditor, "UnrealEditor.exe"), "test editor");
+    var discoveredUnreal = ToolchainDiscovery.FindKnownInstallation("unreal", fakeProgramFiles, tempDirectory);
+    Check(discoveredUnreal is not null && discoveredUnreal.EndsWith("UnrealEditor.exe", StringComparison.OrdinalIgnoreCase),
+        "toolchain discovery locates Unreal Engine installs outside PATH");
+    var androidAdb = Path.Combine(tempDirectory, "Android", "Sdk", "platform-tools");
+    Directory.CreateDirectory(androidAdb);
+    await File.WriteAllTextAsync(Path.Combine(androidAdb, "adb.exe"), "test adb");
+    var discoveredAdb = ToolchainDiscovery.FindKnownInstallation("adb", fakeProgramFiles, tempDirectory);
+    Check(discoveredAdb is not null && discoveredAdb.EndsWith("adb.exe", StringComparison.OrdinalIgnoreCase),
+        "toolchain discovery locates the default per-user Android SDK path");
     try
     {
         ToolchainDiscovery.IsToolPresent("unknown-tool", [fakeToolDirectory]);
