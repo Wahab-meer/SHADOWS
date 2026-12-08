@@ -20,8 +20,15 @@ var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): 
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
 var msvcDiagnostic = BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(42): error C2065: 'unknownName': undeclared identifier");
-Check(msvcDiagnostic.Contains("C2065") && msvcDiagnostic.Contains(@"src\native.cpp(42)"),
-    "build diagnostic analyzer recognizes MSVC file-line diagnostics without a column");
+Check(msvcDiagnostic.Contains("C2065") && msvcDiagnostic.Contains(@"src\native.cpp(42)") &&
+      msvcDiagnostic.Contains("identifier is declared"),
+    "build diagnostic analyzer recognizes MSVC file-line diagnostics and explains C2065");
+Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(9): error C2143: syntax error: missing ';' before '}'")
+      .Contains("missing semicolons"),
+    "build diagnostic analyzer provides targeted MSVC syntax-error guidance");
+Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(15): error C2440: cannot convert from 'const char *' to 'int'")
+      .Contains("source and destination types"),
+    "build diagnostic analyzer provides targeted MSVC conversion-error guidance");
 Check(BuildDiagnosticAnalyzer.Analyze("Build succeeded.").Contains("No structured"),
     "build diagnostic analyzer safely handles logs without structured diagnostics");
 Check(BuildDiagnosticAnalyzer.Analyze("src/App.ts(4,9): error TS2304: Cannot find name 'missingValue'.").Contains("TS2304") &&
