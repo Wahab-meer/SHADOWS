@@ -9,9 +9,25 @@ internal sealed record CodingRepairProposal(string Id, int Attempt, string Diagn
 /// Bounds a coding-agent repair task to two user-approved proposals.
 /// This class coordinates approvals; it never edits files or runs commands.
 /// </summary>
+internal sealed record CodingAgentRetryGuardState(int Proposals, bool VerificationPending, bool Finished);
+
 internal sealed class CodingAgentRetryGuard
 {
     internal const int MaximumProposals = 2;
+    internal Action? StateChanged { get; set; }
+
+    public CodingAgentRetryGuard(CodingAgentRetryGuardState? restoredState = null)
+    {
+        if (restoredState is null) return;
+        _proposals = Math.Clamp(restoredState.Proposals, 0, MaximumProposals);
+        // If the app stopped while a repair was being verified, fail closed:
+        // do not allow an automatic retry after restart.
+        _finished = restoredState.Finished || restoredState.VerificationPending ||
+                    _proposals >= MaximumProposals;
+    }
+
+    public CodingAgentRetryGuardState CaptureState() =>
+        new(_proposals, _verificationPending, _finished);
     private int _proposals;
     private string? _pendingId;
     private string? _approvedId;
@@ -35,6 +51,7 @@ internal sealed class CodingAgentRetryGuard
         _proposals++;
         _pendingId = id;
         proposal = new CodingRepairProposal(id, _proposals, bounded);
+        StateChanged?.Invoke();
         return true;
     }
 
@@ -45,6 +62,7 @@ internal sealed class CodingAgentRetryGuard
             return false;
 
         _approvedId = proposalId;
+        StateChanged?.Invoke();
         return true;
     }
 
@@ -59,6 +77,7 @@ internal sealed class CodingAgentRetryGuard
         _approvedId = null;
         if (_proposals > 0)
             _proposals--;
+        StateChanged?.Invoke();
         return true;
     }
 
@@ -73,6 +92,7 @@ internal sealed class CodingAgentRetryGuard
         _approvedId = null;
         _pendingId = null;
         _verificationPending = true;
+        StateChanged?.Invoke();
         return true;
     }
 
@@ -84,6 +104,7 @@ internal sealed class CodingAgentRetryGuard
         _verificationPending = false;
         if (succeeded || _proposals >= MaximumProposals)
             _finished = true;
+        StateChanged?.Invoke();
         return true;
     }
 
