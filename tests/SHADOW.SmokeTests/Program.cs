@@ -1011,6 +1011,32 @@ try
             "Urdu transcription returns the provider's Urdu text without language substitution");
     }
 
+    Check(CloudSpeechTranscriptionService.ResolveLanguageCode("ur-PK") == "ur" &&
+          CloudSpeechTranscriptionService.ResolveLanguageCode("en-US") == "en" &&
+          CloudSpeechTranscriptionService.ResolveLanguageCode("auto") is null,
+        "speech transcription maps selected cultures to provider language codes and supports automatic detection");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CloudSpeechTranscriptionService.ResolveLanguageCode("not-a-real-culture")),
+        "speech transcription rejects invalid recognition cultures before sending audio");
+
+    var autoDetectionHandler = new StubHttpMessageHandler(async request =>
+    {
+        var body = await request.Content!.ReadAsStringAsync();
+        Check(!body.Contains("name=\\"language\\"", StringComparison.OrdinalIgnoreCase),
+            "automatic speech detection omits the forced language field");
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\\"text\\":\\"Hello السلام\\"}", System.Text.Encoding.UTF8, "application/json")
+        };
+    });
+    using (var autoClient = new HttpClient(autoDetectionHandler))
+    {
+        var mixedTranscript = await new CloudSpeechTranscriptionService(autoClient)
+            .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-model", "auto");
+        Check(mixedTranscript == "Hello السلام",
+            "automatic transcription preserves mixed English and Urdu provider output");
+    }
+
     var blockedHandler = new StubHttpMessageHandler(_ =>
         throw new InvalidOperationException("HTTP handler must not be called for an insecure remote endpoint"));
     using (var blockedClient = new HttpClient(blockedHandler))
