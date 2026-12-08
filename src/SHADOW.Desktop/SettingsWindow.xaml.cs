@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Speech.Recognition;
+using System.Speech.Synthesis;
 
 namespace SHADOW.Desktop;
 
@@ -13,6 +15,7 @@ public partial class SettingsWindow : Window
         ModelInput.Text = settings.Model;
         SpeechRecognitionCultureInput.SelectedValue = settings.SpeechRecognitionCulture;
         ResponseLanguageInput.SelectedValue = settings.ResponseLanguage;
+        RefreshSpeechAvailability(settings.SpeechRecognitionCulture, settings.ResponseLanguage);
 
         try
         {
@@ -23,6 +26,41 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             KeyStatusText.Text = "Could not read saved key: " + ex.Message;
+        }
+    }
+
+
+    private void RefreshSpeechAvailability(string inputCulture, string responseLanguage)
+    {
+        try
+        {
+            var recognizers = SpeechRecognitionEngine.InstalledRecognizers()
+                .Select(item => item.Culture.Name).ToArray();
+            var inputAvailable = SpeechLanguageSupport.IsRecognizerAvailable(inputCulture, recognizers);
+            SpeechInputAvailabilityText.Text = inputAvailable
+                ? $"Speech input: {inputCulture} recognizer is installed."
+                : $"Speech input: {inputCulture} recognizer is NOT installed. Local voice transcription will not work in this language yet.";
+        }
+        catch (Exception ex)
+        {
+            SpeechInputAvailabilityText.Text = "Speech input availability could not be checked: " + ex.Message;
+        }
+
+        try
+        {
+            using var synthesizer = new SpeechSynthesizer();
+            var voices = synthesizer.GetInstalledVoices()
+                .Where(item => item.Enabled)
+                .Select(item => item.VoiceInfo.Culture.Name).ToArray();
+            var voiceCulture = responseLanguage == "auto" ? "ur-PK" : responseLanguage;
+            var available = SpeechLanguageSupport.IsVoiceAvailable(voiceCulture, voices);
+            SpeechOutputAvailabilityText.Text = available
+                ? $"Speech output: a {voiceCulture} Windows voice is installed."
+                : $"Speech output: no {voiceCulture} Windows voice is installed. Text replies still work; spoken replies need a matching voice.";
+        }
+        catch (Exception ex)
+        {
+            SpeechOutputAvailabilityText.Text = "Speech output availability could not be checked: " + ex.Message;
         }
     }
 
@@ -59,7 +97,10 @@ public partial class SettingsWindow : Window
                 ApiKeyInput.Clear();
                 KeyStatusText.Text = "API key securely saved in Windows Credential Manager.";
             }
-            AppLog.Info("settings.saved", "provider configuration updated");
+            RefreshSpeechAvailability(
+                SpeechRecognitionCultureInput.SelectedValue?.ToString() ?? "ur-PK",
+                ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK");
+            AppLog.Info("settings.saved", "provider and language configuration updated");
             StatusText.Text = "Settings saved. Close and reopen AI Chat to use the new configuration.";
         }
         catch (Exception ex)
