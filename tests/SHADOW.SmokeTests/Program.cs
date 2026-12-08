@@ -975,4 +975,65 @@ finally
     if (Directory.Exists(repairRoot)) Directory.Delete(repairRoot, recursive: true);
 }
 
+
+var speechTestRoot = Path.Combine(Path.GetTempPath(), "SHADOW-SPEECH-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(speechTestRoot);
+try
+{
+    var wavPath = Path.Combine(speechTestRoot, "sample.wav");
+    await File.WriteAllBytesAsync(wavPath, [0x52, 0x49, 0x46, 0x46]);
+    var speechHandler = new StubHttpMessageHandler(async request =>
+    {
+        var body = await request.Content!.ReadAsStringAsync();
+        Check(request.RequestUri!.AbsoluteUri == "https://speech.example/v1/audio/transcriptions",
+            "Urdu transcription targets the configured HTTPS provider endpoint");
+        Check(request.Headers.Authorization?.Scheme == "Bearer" &&
+              request.Headers.Authorization.Parameter == "test-api-key",
+            "Urdu transcription sends the configured API key as a bearer credential");
+        Check(body.Contains("name=\"model\"") && body.Contains("test-urdu-model") &&
+              body.Contains("name=\"language\"") && body.Contains("ur"),
+            "Urdu transcription explicitly sends the selected model and Urdu language code");
+        Check(body.Contains("filename=\"sample.wav\""),
+            "Urdu transcription uploads the selected WAV recording");
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"text\":\"السلام علیکم\"}", System.Text.Encoding.UTF8, "application/json")
+        };
+    });
+    using (var speechClient = new HttpClient(speechHandler))
+    {
+        var transcript = await new CloudSpeechTranscriptionService(speechClient)
+            .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-urdu-model");
+        Check(transcript == "السلام علیکم",
+            "Urdu transcription returns the provider's Urdu text without language substitution");
+    }
+
+    var blockedHandler = new StubHttpMessageHandler(_ =>
+        throw new InvalidOperationException("HTTP handler must not be called for an insecure remote endpoint"));
+    using (var blockedClient = new HttpClient(blockedHandler))
+    {
+        await CheckThrowsAsync<InvalidOperationException>(
+            () => new CloudSpeechTranscriptionService(blockedClient)
+                .TranscribeAsync(wavPath, "http://speech.example/v1", "test-api-key", "model"),
+            "Urdu transcription rejects insecure non-local provider endpoints");
+    }
+    await CheckThrowsAsync<InvalidOperationException>(
+        () => new CloudSpeechTranscriptionService(new HttpClient(new StubHttpMessageHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)))))
+            .TranscribeAsync(wavPath, "https://speech.example/v1", "", "model"),
+        "Urdu transcription refuses to send audio without an API key");
+}
+finally
+{
+    Directory.Delete(speechTestRoot, recursive: true);
+}
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
+
+
+internal sealed class StubHttpMessageHandler(
+    Func<HttpRequestMessage, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken) => responder(request);
+}
