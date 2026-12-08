@@ -31,6 +31,31 @@ catch (ArgumentException)
     Check(true, "build diagnostic analyzer enforces its input size limit");
 }
 
+var diagnosticWorkspace = Path.Combine(Path.GetTempPath(), "SHADOW-DIAG-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(diagnosticWorkspace);
+try
+{
+    var diagnosticSource = Path.Combine(diagnosticWorkspace, "Sample.cs");
+    await File.WriteAllTextAsync(diagnosticSource, "line 1\\nline 2\\nline 3\\nint broken = missingValue;\\nline 5\\nline 6\\nline 7");
+    var sourceReport = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(
+        $"{diagnosticSource}(4,13): error CS0103: The name 'missingValue' does not exist in the current context",
+        diagnosticWorkspace);
+    Check(sourceReport.Contains("Source context from Sample.cs") && sourceReport.Contains("4: int broken = missingValue;"),
+        "diagnostic inspection reads a bounded source excerpt at the reported line");
+    var outsideSource = Path.Combine(Path.GetTempPath(), "SHADOW-OUTSIDE-" + Guid.NewGuid().ToString("N") + ".cs");
+    await File.WriteAllTextAsync(outsideSource, "secret = true;");
+    try
+    {
+        var outsideReport = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(
+            $"{outsideSource}(1,1): error CS0103: Outside path test",
+            diagnosticWorkspace);
+        Check(outsideReport.Contains("outside the selected workspace"),
+            "diagnostic source inspection refuses paths outside the workspace");
+    }
+    finally { File.Delete(outsideSource); }
+}
+finally { Directory.Delete(diagnosticWorkspace, recursive: true); }
+
 var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewGuid().ToString("N"));
 try
 {
