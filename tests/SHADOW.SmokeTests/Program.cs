@@ -462,6 +462,20 @@ try
     Check(!agentTools.Execute("apply_workspace_edit", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, relative_path = "sample.cs", expected_content = "old", replacement_content = "new" })).IsSuccess,
         "workspace edits require explicit user approval");
 
+    var fixWorkflowOutside = Path.Combine(tempDirectory, "fix-workflow-outside.cs");
+    await File.WriteAllTextAsync(fixWorkflowOutside, "keep outside unchanged");
+    var fixWorkflowDenied = agentTools.Execute("apply_fix_and_verify", System.Text.Json.JsonSerializer.Serialize(new
+    {
+        workspace,
+        relative_path = "../fix-workflow-outside.cs",
+        expected_content = "keep outside unchanged",
+        replacement_content = "modified",
+        project_path = "node-project",
+        adapter = "node"
+    }));
+    Check(!fixWorkflowDenied.IsSuccess && await File.ReadAllTextAsync(fixWorkflowOutside) == "keep outside unchanged",
+        "fix-and-verify rejects source paths outside the workspace before editing");
+
     Check(availableTools.Any(tool => tool.Name == "open_project_in_ide") &&
           availableTools.Any(tool => tool.Name == "create_ios_build_handoff") &&
           availableTools.Any(tool => tool.Name == "discover_toolchains") &&
