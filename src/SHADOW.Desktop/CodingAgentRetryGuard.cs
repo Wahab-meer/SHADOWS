@@ -48,6 +48,20 @@ internal sealed class CodingAgentRetryGuard
         return true;
     }
 
+    /// <summary>Releases a proposal that was denied or could not safely start; it does not consume an attempt.</summary>
+    public bool CancelPendingProposal(string proposalId)
+    {
+        if (_verificationPending || _pendingId is null ||
+            !string.Equals(_pendingId, proposalId, StringComparison.Ordinal))
+            return false;
+
+        _pendingId = null;
+        _approvedId = null;
+        if (_proposals > 0)
+            _proposals--;
+        return true;
+    }
+
     /// <summary>Consumes approval exactly once, then permits a verification run.</summary>
     public bool TryConsumeApproval(string proposalId)
     {
