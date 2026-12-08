@@ -128,7 +128,7 @@ try
     Directory.CreateDirectory(Path.Combine(nativeAndroidProject, "app", "src", "main"));
     await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "gradlew.bat"), "@echo off");
     await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "settings.gradle.kts"), "include(\":app\")");
-    await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "app", "build.gradle.kts"), "plugins { id(\\"com.android.application\\") }");
+    await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "app", "build.gradle.kts"), """plugins { id("com.android.application") }""");
     await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "app", "src", "main", "AndroidManifest.xml"), "<manifest />");
     var androidBuildPlan = ProjectBuildAdapters.CreatePlan("android-native", "build", nativeAndroidProject);
     Check(androidBuildPlan.Arguments.Contains("gradlew.bat assembleDebug"),
