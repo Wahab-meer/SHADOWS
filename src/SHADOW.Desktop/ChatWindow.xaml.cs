@@ -397,6 +397,7 @@ public partial class ChatWindow : Window
             }).ToArray();
 
             var completed = false;
+            var userActionRequired = false;
             var lastStatusCode = 200;
             var toolCallCount = 0;
             for (var turn = 0; turn < 8; turn++)
@@ -508,6 +509,7 @@ public partial class ChatWindow : Window
                         streamedText.AppendLine(result.Message);
                         AddMessage("SHADOW", result.Message, false);
                         StatusText.Text = "Browser handoff • Complete the step yourself, then tell SHADOW to continue.";
+                        userActionRequired = true;
                         completed = true;
                         break;
                     }
