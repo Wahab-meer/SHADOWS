@@ -73,6 +73,7 @@ public partial class SettingsWindow : Window
         var baseUrl = ApiBaseUrlInput.Text.Trim().TrimEnd('/');
         var model = ModelInput.Text.Trim();
         var cloudSpeechModel = CloudSpeechModelInput.Text.Trim();
+        var cloudSpeechSynthesisModel = CloudSpeechSynthesisModelInput.Text.Trim();
 
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
@@ -81,9 +82,10 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(cloudSpeechModel))
+        if (string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(cloudSpeechModel) ||
+            string.IsNullOrWhiteSpace(cloudSpeechSynthesisModel))
         {
-            StatusText.Text = "Both AI model names must be filled in.";
+            StatusText.Text = "AI chat, speech transcription, and speech synthesis model names must all be filled in.";
             return;
         }
 
@@ -97,7 +99,7 @@ public partial class SettingsWindow : Window
                 ResponseLanguage = ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK",
                 EnableCloudSpeechRecognition = EnableCloudSpeechInput.IsChecked == true,
                 CloudSpeechModel = cloudSpeechModel,
-                CloudSpeechSynthesisModel = CloudSpeechSynthesisModelInput.Text.Trim(),
+                CloudSpeechSynthesisModel = cloudSpeechSynthesisModel,
                 CloudSpeechVoice = CloudSpeechVoiceInput.SelectedValue?.ToString() ?? "alloy"
             });
             if (!string.IsNullOrWhiteSpace(ApiKeyInput.Password))
