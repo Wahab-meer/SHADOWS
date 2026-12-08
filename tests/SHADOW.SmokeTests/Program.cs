@@ -53,6 +53,14 @@ try
         diagnosticWorkspace);
     Check(sourceReport.Contains("Source context from Sample.cs") && sourceReport.Contains("4: int broken = missingValue;"),
         "diagnostic inspection reads a bounded source excerpt at the reported line");
+    var nativeSource = Path.Combine(diagnosticWorkspace, "native", "main.cpp");
+    Directory.CreateDirectory(Path.GetDirectoryName(nativeSource)!);
+    await File.WriteAllTextAsync(nativeSource, "line one\\nint value = unknownName;\\nline three");
+    var nativeReport = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(
+        "native/main.cpp:2:12: error: 'unknownName' was not declared in this scope",
+        diagnosticWorkspace);
+    Check(nativeReport.Contains("Source context from native" ) && nativeReport.Contains("2: int value = unknownName;"),
+        "diagnostic inspection reads C and C++ source excerpts from GCC/Clang locations");
     var outsideSource = Path.Combine(Path.GetTempPath(), "SHADOW-OUTSIDE-" + Guid.NewGuid().ToString("N") + ".cs");
     await File.WriteAllTextAsync(outsideSource, "secret = true;");
     try
