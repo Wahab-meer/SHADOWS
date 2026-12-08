@@ -88,7 +88,7 @@
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
 - [x] Approval-gated exact source-file edits with expected-content conflict checks and automatic recoverable backups
 - [x] Multi-language source/configuration file reading for IDE project analysis
-- [x] Bounded .NET/MSBuild diagnostic parser with compiler error locations and code-specific investigation guidance (analysis only; no automatic edits)
+- [x] Bounded .NET/MSBuild, MSVC, TypeScript, GCC/Clang, Dart, and Rust diagnostic parser with source locations and code-specific investigation guidance (analysis only; no automatic edits)
 - [x] Safe diagnostic source inspection: bounded 7-line excerpts around reported locations, workspace confinement, reparse-point rejection, and file-size/type limits
 - [ ] YouTube and Meta platform workflows using supported APIs
 - [ ] End-to-end workflow tests with verification and recovery
