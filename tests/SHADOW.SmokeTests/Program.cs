@@ -55,9 +55,14 @@ try
     var quarantined = SafeFileOperationService.MoveToQuarantine(sampleFile);
     Check(!File.Exists(sampleFile) && File.Exists(quarantined.QuarantinedPath),
         "safe file move places the file in the SHADOW quarantine folder");
-    SafeFileOperationService.Restore(quarantined);
+    var persistedHistory = SafeFileOperationService.ListQuarantinedFiles(sampleFolder);
+    Check(persistedHistory.Count == 1 && persistedHistory[0].QuarantinedPath == quarantined.QuarantinedPath,
+        "quarantine history is persisted and can be listed after service reinitialization");
+    SafeFileOperationService.Restore(persistedHistory[0]);
     Check(File.Exists(sampleFile) && !File.Exists(quarantined.QuarantinedPath),
-        "safe file undo restores the original file");
+        "restore from persisted quarantine history recovers the original file");
+    Check(SafeFileOperationService.ListQuarantinedFiles(sampleFolder).Count == 0,
+        "successful restore removes the item from persistent quarantine history");
     var conflict = SafeFileOperationService.MoveToQuarantine(sampleFile);
     await File.WriteAllTextAsync(sampleFile, "do not overwrite");
     try
