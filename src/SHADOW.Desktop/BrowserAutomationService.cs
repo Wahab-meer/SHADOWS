@@ -200,6 +200,57 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
+    public async Task<string> SaveSessionAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_context is null || _browser is not { IsConnected: true } || _page is null || _page.IsClosed)
+                throw new InvalidOperationException("Open a SHADOW browser session and sign in manually before saving it.");
+            var browser = _activeBrowser ?? "chromium";
+            var state = await _context.StorageStateAsync();
+            BrowserSessionVault.Save(browser, state);
+            return $"Saved the {DisplayBrowser(browser)} session in an encrypted Windows-user-only vault. Cookies and local-storage tokens are sensitive; restore is available only to this Windows account.";
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<string> RestoreSessionAsync(string browser = "auto")
+    {
+        browser = NormalizeBrowser(browser);
+        var state = BrowserSessionVault.Load(browser);
+        await _gate.WaitAsync();
+        try
+        {
+            if (_context is not null) { try { await _context.CloseAsync(); } catch { } }
+            if (_browser is not null) { try { await _browser.CloseAsync(); } catch { } }
+            _context = null;
+            _browser = null;
+            _page = null;
+            _activeBrowser = null;
+            await EnsurePageAsync(browser, state);
+            return $"Restored the encrypted {DisplayBrowser(browser)} session. Websites may still require you to sign in again if the session expired.";
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<string> DeleteSavedSessionAsync(string browser = "auto")
+    {
+        browser = NormalizeBrowser(browser);
+        var deleted = BrowserSessionVault.Delete(browser);
+        return deleted
+            ? $"Deleted the saved encrypted {DisplayBrowser(browser)} session."
+            : $"No saved encrypted {DisplayBrowser(browser)} session was found.";
+    }
+
+    public async Task<string> GetSavedSessionStatusAsync(string browser = "auto")
+    {
+        browser = NormalizeBrowser(browser);
+        return BrowserSessionVault.Exists(browser)
+            ? $"An encrypted {DisplayBrowser(browser)} session is saved for the current Windows account."
+            : $"No encrypted {DisplayBrowser(browser)} session is saved.";
+    }
+
     public async Task<string> GetSessionStatusAsync()
     {
         await _gate.WaitAsync();
@@ -233,7 +284,7 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    private async Task EnsurePageAsync(string browser)
+    private async Task EnsurePageAsync(string browser, string? storageState = null)
     {
         if (_page is { IsClosed: false } && string.Equals(_activeBrowser, browser, StringComparison.OrdinalIgnoreCase))
             return;
@@ -294,7 +345,8 @@ internal sealed class BrowserAutomationService
         _context = await _browser.NewContextAsync(new BrowserNewContextOptions
         {
             AcceptDownloads = false,
-            IgnoreHTTPSErrors = false
+            IgnoreHTTPSErrors = false,
+            StorageState = storageState
         });
         await _context.RouteAsync("**/*", async route =>
         {
