@@ -39,7 +39,7 @@
 - [x] System-directory executable resolution
 - [x] Automated smoke tests for memory CRUD/search, validation, and computer-control path checks
 - [x] Confirmation-gated reversible file quarantine with one-step Undo while the Files window remains open; restore refuses overwrite
-- [ ] Persistent quarantine history and undo after app restart
+- [x] Persistent JSON quarantine history and restart-safe restore from the selected folder's SHADOW bin
 - [ ] Broader computer automation with scoped permissions, audit review, and rollback
 - [ ] User-side practical verification on target PCs
 
