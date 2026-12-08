@@ -344,7 +344,7 @@ public partial class ChatWindow : Window
             var completed = false;
             var lastStatusCode = 200;
             var toolCallCount = 0;
-            for (var turn = 0; turn < 5; turn++)
+            for (var turn = 0; turn < 8; turn++)
             {
                 StatusText.Text = turn == 0 ? "Connecting to AI provider…" : "SHADOW is processing a tool result…";
                 var requestPayload = new
@@ -394,8 +394,8 @@ public partial class ChatWindow : Window
                     break;
                 }
 
-                if (turn == 4)
-                    throw new InvalidOperationException("The agent reached its maximum tool-call depth.");
+                if (turn == 7)
+                    throw new InvalidOperationException("The agent reached its maximum tool-call depth (8 rounds).");
 
                 requestMessages.Add(new
                 {
@@ -407,8 +407,8 @@ public partial class ChatWindow : Window
                 foreach (var call in calls.EnumerateArray())
                 {
                     token.ThrowIfCancellationRequested();
-                    if (++toolCallCount > 8)
-                        throw new InvalidOperationException("The agent exceeded the per-message tool-call limit.");
+                    if (++toolCallCount > 16)
+                        throw new InvalidOperationException("The agent exceeded the per-message tool-call limit (16 calls).");
 
                     var callId = call.TryGetProperty("id", out var idElement) &&
                                  idElement.ValueKind == JsonValueKind.String
