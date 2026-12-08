@@ -17,6 +17,8 @@ public partial class SettingsWindow : Window
         ResponseLanguageInput.SelectedValue = settings.ResponseLanguage;
         EnableCloudSpeechInput.IsChecked = settings.EnableCloudSpeechRecognition;
         CloudSpeechModelInput.Text = settings.CloudSpeechModel;
+        CloudSpeechSynthesisModelInput.Text = settings.CloudSpeechSynthesisModel;
+        CloudSpeechVoiceInput.SelectedValue = settings.CloudSpeechVoice;
         RefreshSpeechAvailability(settings.SpeechRecognitionCulture, settings.ResponseLanguage);
 
         try
@@ -94,7 +96,9 @@ public partial class SettingsWindow : Window
                 SpeechRecognitionCulture = SpeechRecognitionCultureInput.SelectedValue?.ToString() ?? "ur-PK",
                 ResponseLanguage = ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK",
                 EnableCloudSpeechRecognition = EnableCloudSpeechInput.IsChecked == true,
-                CloudSpeechModel = cloudSpeechModel
+                CloudSpeechModel = cloudSpeechModel,
+                CloudSpeechSynthesisModel = CloudSpeechSynthesisModelInput.Text.Trim(),
+                CloudSpeechVoice = CloudSpeechVoiceInput.SelectedValue?.ToString() ?? "alloy"
             });
             if (!string.IsNullOrWhiteSpace(ApiKeyInput.Password))
             {
