@@ -86,6 +86,26 @@ finally { Directory.Delete(diagnosticWorkspace, recursive: true); }
 var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewGuid().ToString("N"));
 try
 {
+    var skillStore = new SkillLibraryStore(tempDirectory);
+    Check((await skillStore.SearchAsync()).Count == 0, "new skill library starts empty");
+    var skillId = await skillStore.SaveAsync("DaVinci Resolve basics", "Video Editing",
+        "https://example.invalid/lesson", "A short lesson summary",
+        "Use a timeline; trim clips; inspect audio levels.", "Practice cut example");
+    var savedSkills = await skillStore.SearchAsync("timeline");
+    Check(savedSkills.Count == 1 && savedSkills[0].Id == skillId &&
+          savedSkills[0].Category == "Video Editing" && savedSkills[0].Source.Contains("lesson"),
+        "skill library persists source-attributed procedural notes and searches techniques");
+    Check((await skillStore.SearchAsync("", "video editing")).Count == 1,
+        "skill library filters by category case-insensitively");
+    Check((await skillStore.SearchAsync("missing skill")).Count == 0,
+        "skill library safely returns no matches for unknown queries");
+    await skillStore.DeleteAsync(skillId);
+    Check((await skillStore.SearchAsync()).Count == 0,
+        "skill library deletes the selected skill by ID");
+    await CheckThrowsAsync<ArgumentException>(
+        () => skillStore.SaveAsync("Invalid", "General", "", "summary", new string('x', 8001)),
+        "skill library enforces bounded lesson technique storage");
+
     var store = new MemoryStore(tempDirectory);
     Check((await store.ListAsync()).Count == 0, "new memory store starts empty");
 
