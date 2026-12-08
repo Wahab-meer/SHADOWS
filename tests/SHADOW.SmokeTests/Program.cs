@@ -696,6 +696,9 @@ try
           backupsAfterDeniedFix == backupsBeforeDeniedFix,
         "fix-and-verify denial leaves the source unchanged and creates no backup");
 
+    Check(availableTools.Any(tool => tool.Name == "review_failed_fix" &&
+          tool.Description.Contains("Read-only", StringComparison.OrdinalIgnoreCase)),
+        "agent tool registry exposes read-only review for a failed fix attempt");
     Check(availableTools.Any(tool => tool.Name == "open_project_in_ide") &&
           availableTools.Any(tool => tool.Name == "create_ios_build_handoff") &&
           availableTools.Any(tool => tool.Name == "discover_toolchains") &&
