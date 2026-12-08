@@ -348,7 +348,7 @@ try
     }
 
     var iosHandoff = IosBuildHandoff.CreateMarkdown(tempDirectory, false, false);
-    Check(iosHandoff.Contains("macOS with a compatible macOS release", StringComparison.Ordinal) &&
+    Check(iosHandoff.Contains("A supported Mac with a compatible macOS release", StringComparison.Ordinal) &&
           iosHandoff.Contains("xcodebuild -list", StringComparison.Ordinal) &&
           iosHandoff.Contains("archive", StringComparison.Ordinal) &&
           iosHandoff.Contains("does not install Xcode", StringComparison.Ordinal),
