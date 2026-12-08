@@ -32,8 +32,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
         new("run_dotnet_build", "Run dotnet build or dotnet test for an existing .csproj or .sln inside an approved workspace. Project build targets may execute code.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to the workspace folder"},"project_path":{"type":"string","description":"Relative .csproj or .sln path inside the workspace"},"command":{"type":"string","enum":["build","test"]}},"required":["workspace","project_path","command"],"additionalProperties":false}"""),
-        new("browser_navigate", "Navigate a selected installed browser (Chrome, Edge, Firefox, Chromium, Brave, Opera, Vivaldi, or WebKit) to a public HTTPS website after user approval.",
-            """{"type":"object","properties":{"url":{"type":"string","description":"Public HTTPS URL to visit"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"],"description":"Browser to use; auto selects an installed supported browser"}},"required":["url"],"additionalProperties":false}"""),
+        new("browser_navigate", "Navigate a selected installed browser (Chrome, Edge, Firefox, Chromium, Brave, Opera, Vivaldi, or WebKit) to a public HTTP or HTTPS website after user approval (HTTP requires an insecure-connection warning).",
+            """{"type":"object","properties":{"url":{"type":"string","description":"Public HTTP or HTTPS URL to visit; HTTP is unencrypted and requires a warning."},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"],"description":"Browser to use; auto selects an installed supported browser"}},"required":["url"],"additionalProperties":false}"""),
         new("browser_read_page", "Read visible text from the current SHADOW browser page, up to 8000 characters, after user approval.",
             """{"type":"object","properties":{},"additionalProperties":false}"""),
         new("browser_click", "Click exactly one element selected by a CSS selector on the current SHADOW browser page after user approval. Do not use for payments, purchases, account deletion or other sensitive actions.",
@@ -200,7 +200,7 @@ internal sealed class AgentToolEngine
 
     private AgentToolResult BrowserNavigate(string url, string browser)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo))
             return AgentToolResult.Failure("Only public HTTP or HTTPS websites without embedded credentials are allowed.");
         var selectedBrowser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
