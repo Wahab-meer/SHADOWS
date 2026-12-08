@@ -7,6 +7,9 @@ internal sealed record CourseLesson(long Id, string Title, string SourceUrl, str
     string Section, string Transcript, string Notes, int StartSeconds, int EndSeconds,
     DateTime CreatedUtc);
 
+internal sealed record CourseStudy(long Id, string Title, string SourceUrl, string Platform,
+    int LastCompletedSeconds, string Status, string Notes, DateTime UpdatedUtc);
+
 /// <summary>Stores bounded, source-attributed lesson excerpts for resumable study. It does not claim full video understanding.</summary>
 internal sealed class CourseLessonStore
 {
