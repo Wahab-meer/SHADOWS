@@ -24,6 +24,7 @@
                     <TextBox x:Name="ModelInput" Text="gpt-4o-mini" Margin="0,7,0,16" Padding="10" Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#2A4563" FontSize="14"/>
                     <TextBlock Text="YOUR SPEECH INPUT LANGUAGE" Foreground="#91A0B8" FontSize="11" FontWeight="Bold"/>
                     <ComboBox x:Name="SpeechRecognitionCultureInput" SelectedValuePath="Tag" Margin="0,7,0,16" Padding="8" Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#2A4563">
+                        <ComboBoxItem Content="Automatically detect speech language (Urdu, Roman Urdu, English, mixed)" Tag="auto"/>
                         <ComboBoxItem Content="Urdu (Pakistan) — اردو" Tag="ur-PK"/>
                         <ComboBoxItem Content="English (United States)" Tag="en-US"/>
                         <ComboBoxItem Content="English (United Kingdom)" Tag="en-GB"/>
@@ -41,7 +42,7 @@
                         <ComboBoxItem Content="Automatically match my language" Tag="auto"/>
                     </ComboBox>
                     <TextBlock x:Name="SpeechInputAvailabilityText" Foreground="#91A0B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,5"/>
-                    <CheckBox x:Name="EnableCloudSpeechInput" Content="Enable optional online Urdu speech recognition" Foreground="#EDF5FF" Margin="0,10,0,6"/>
+                    <CheckBox x:Name="EnableCloudSpeechInput" Content="Enable optional online speech recognition" Foreground="#EDF5FF" Margin="0,10,0,6"/>
                     <TextBlock Text="When you record using the online option, SHADOW sends that recording to the configured AI provider for transcription. Audio is not uploaded until you press Stop &amp; transcribe and confirm the permission prompt." Foreground="#E8B96A" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock Text="CLOUD SPEECH MODEL" Foreground="#91A0B8" FontSize="11" FontWeight="Bold"/>
                     <TextBox x:Name="CloudSpeechModelInput" Text="gpt-4o-mini-transcribe" Margin="0,7,0,12" Padding="10" Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#2A4563" FontSize="14"/>
