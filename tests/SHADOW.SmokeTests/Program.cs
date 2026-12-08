@@ -175,6 +175,18 @@ try
     Check(File.Exists(createdPython), "workspace agent can create Python source files");
     var createdWeb = AgentWorkspaceService.CreateFile(workspace, Path.Combine("web", "app.tsx"), "export default function App() {}");
     Check(File.Exists(createdWeb), "workspace agent can create TypeScript React source files");
+    var dotnetProject = Path.Combine(workspace, "dotnet-project");
+    Directory.CreateDirectory(dotnetProject);
+    await File.WriteAllTextAsync(Path.Combine(dotnetProject, "Sample.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>");
+    var dotnetBuildPlan = ProjectBuildAdapters.CreatePlan("dotnet", "build", dotnetProject);
+    var dotnetTestPlan = ProjectBuildAdapters.CreatePlan("dotnet", "test", dotnetProject);
+    Check(dotnetBuildPlan.Executable == "dotnet" && dotnetBuildPlan.Arguments.SequenceEqual(["build", "Sample.csproj"]) &&
+          dotnetTestPlan.Arguments.SequenceEqual(["test", "Sample.csproj"]),
+        ".NET adapter selects fixed dotnet build and test commands for a single project");
+    Check(ProjectBuildAdapters.GetRequiredTools("dotnet", "build").SequenceEqual(["dotnet"]) &&
+          ProjectBuildAdapters.GetRequiredTools("dotnet", "test").SequenceEqual(["dotnet"]),
+        ".NET build and test preflight require the .NET SDK");
+
     var nodeProject = Path.Combine(workspace, "node-project");
     Directory.CreateDirectory(nodeProject);
     await File.WriteAllTextAsync(Path.Combine(nodeProject, "package.json"), """{"scripts":{"build":"vite build","test":"vitest run"}}""");
