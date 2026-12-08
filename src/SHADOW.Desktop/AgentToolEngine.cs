@@ -654,7 +654,7 @@ internal sealed class AgentToolEngine
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
         {
             WriteAudit("failed", "apply_fix_and_verify.build", buildTarget);
             var details = Limit(ex.Message, 10000);
@@ -688,7 +688,7 @@ internal sealed class AgentToolEngine
                 Environment.NewLine + buildOutput + Environment.NewLine + testOutput +
                 (artifacts.Count > 0 ? Environment.NewLine + "Verified artifacts:" + Environment.NewLine + string.Join(Environment.NewLine, artifacts) : ""));
         }
-        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
         {
             WriteAudit("failed", "apply_fix_and_verify.test", testTarget);
             string diagnostics;
