@@ -407,6 +407,22 @@ try
             "workspace edit rejects stale source content without overwriting newer changes");
     }
 
+    var contentBeforeDeniedEdit = await File.ReadAllTextAsync(createdSource);
+    var backupsBeforeDeniedEdit = Directory.GetFiles(Path.Combine(workspace, ".shadow-backups")).Length;
+    var deniedEditAgent = new AgentToolEngine((_, _) => false);
+    var deniedEditResult = deniedEditAgent.Execute("apply_workspace_edit",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("src", "Sample.cs"),
+            expected_content = contentBeforeDeniedEdit,
+            replacement_content = "class Sample { int Value => 99; }"
+        }));
+    Check(!deniedEditResult.IsSuccess &&
+          await File.ReadAllTextAsync(createdSource) == contentBeforeDeniedEdit &&
+          Directory.GetFiles(Path.Combine(workspace, ".shadow-backups")).Length == backupsBeforeDeniedEdit,
+        "agent edit approval denial leaves source and backup history unchanged");
+
     try
     {
         AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "overwrite");
