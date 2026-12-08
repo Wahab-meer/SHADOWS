@@ -9,7 +9,7 @@ internal static class ProjectBuildAdapters
 {
     internal sealed record BuildPlan(string Executable, string[] Arguments, string Description);
 
-    public static BuildPlan CreatePlan(string adapter, string command, string projectDirectory)
+    public static BuildPlan CreatePlan(string adapter, string command, string projectDirectory, string? engineExecutable = null)
     {
         if (command is not ("build" or "test"))
             throw new ArgumentException("Only build and test operations are supported.");
@@ -23,7 +23,9 @@ internal static class ProjectBuildAdapters
             "gradle" => CreateGradlePlan(command, projectDirectory),
             "python" => CreatePythonPlan(command, projectDirectory),
             "cargo" => CreateCargoPlan(command, projectDirectory),
-            _ => throw new ArgumentException("Unsupported build adapter. Choose node, flutter, gradle, python, or cargo.")
+            "unity" => CreateUnityPlan(command, projectDirectory, engineExecutable),
+            "unreal" => CreateUnrealPlan(command, projectDirectory, engineExecutable),
+            _ => throw new ArgumentException("Unsupported build adapter. Choose node, flutter, gradle, python, cargo, unity, or unreal.")
         };
     }
 
@@ -40,6 +42,7 @@ internal static class ProjectBuildAdapters
         EnsureNoReparseComponents(root, directory);
 
         var plan = CreatePlan(adapter, command, directory);
+        PrepareBuildOutputDirectory(adapter, directory);
         var start = new ProcessStartInfo(plan.Executable)
         {
             UseShellExecute = false,
@@ -55,7 +58,7 @@ internal static class ProjectBuildAdapters
         if (!process.Start())
             throw new InvalidOperationException("The selected build tool could not be started.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        timeout.CancelAfter(adapter is "unity" or "unreal" ? TimeSpan.FromMinutes(30) : TimeSpan.FromMinutes(5));
         var stdout = ReadBoundedAsync(process.StandardOutput, 12000);
         var stderr = ReadBoundedAsync(process.StandardError, 12000);
         try
@@ -117,6 +120,59 @@ internal static class ProjectBuildAdapters
         return command == "build"
             ? new BuildPlan("cargo", ["build"], "cargo build")
             : new BuildPlan("cargo", ["test"], "cargo test");
+    }
+
+    private static BuildPlan CreateUnityPlan(string command, string directory, string? engineExecutable)
+    {
+        if (command != "build")
+            throw new ArgumentException("Unity currently supports Windows player builds only; automated test execution is not enabled.");
+        _ = RequireFile(directory, Path.Combine("ProjectSettings", "ProjectVersion.txt"),
+            "Unity adapter requires ProjectSettings/ProjectVersion.txt.");
+        if (!Directory.Exists(Path.Combine(directory, "Assets")))
+            throw new ArgumentException("Unity adapter requires an Assets directory.");
+        var unity = engineExecutable ?? ToolchainDiscovery.FindBuildExecutable("unity");
+        if (string.IsNullOrWhiteSpace(unity) || !File.Exists(unity) ||
+            (File.GetAttributes(unity) & FileAttributes.ReparsePoint) != 0)
+            throw new ArgumentException("Unity Editor was not found in the standard Unity Hub installation paths. Install Unity Hub/Editor or repair the installation.");
+        var output = Path.Combine(directory, "Build", "Windows", "SHADOW-Game.exe");
+        return new BuildPlan(Path.GetFullPath(unity),
+            ["-batchmode", "-quit", "-projectPath", directory, "-buildTarget", "StandaloneWindows64",
+             "-buildWindows64Player", output],
+            "Unity Windows x64 player build");
+    }
+
+    private static BuildPlan CreateUnrealPlan(string command, string directory, string? engineExecutable)
+    {
+        if (command != "build")
+            throw new ArgumentException("Unreal currently supports Windows packaging only; automated test execution is not enabled.");
+        var projects = Directory.GetFiles(directory, "*.uproject", SearchOption.TopDirectoryOnly);
+        if (projects.Length != 1)
+            throw new ArgumentException("Unreal adapter requires exactly one .uproject file in the selected project directory.");
+        var project = projects[0];
+        if ((File.GetAttributes(project) & FileAttributes.ReparsePoint) != 0)
+            throw new ArgumentException("Unreal project files cannot be symbolic links or junctions.");
+        var runUat = engineExecutable ?? ToolchainDiscovery.FindBuildExecutable("unreal");
+        if (string.IsNullOrWhiteSpace(runUat) || !File.Exists(runUat) ||
+            (File.GetAttributes(runUat) & FileAttributes.ReparsePoint) != 0)
+            throw new ArgumentException("Unreal Automation Tool (RunUAT.bat) was not found in the detected Unreal Engine installation.");
+        var output = Path.Combine(directory, "Build", "Packaged", "Windows");
+        var commandLine = $"\"\"{Path.GetFullPath(runUat)}\" BuildCookRun -project=\"{Path.GetFullPath(project)}\" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=\"{output}\"\"";
+        return new BuildPlan("cmd.exe", ["/d", "/s", "/c", commandLine], "Unreal Engine Windows x64 package");
+    }
+
+    private static void PrepareBuildOutputDirectory(string adapter, string directory)
+    {
+        var relative = adapter switch
+        {
+            "unity" => Path.Combine("Build", "Windows"),
+            "unreal" => Path.Combine("Build", "Packaged", "Windows"),
+            _ => null
+        };
+        if (relative is null) return;
+        var output = Path.GetFullPath(Path.Combine(directory, relative));
+        EnsureInside(directory, output);
+        Directory.CreateDirectory(output);
+        EnsureNoReparseComponents(directory, output);
     }
 
     private static string RequireFile(string directory, string fileName, string error)
