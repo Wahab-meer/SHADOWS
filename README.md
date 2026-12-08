@@ -9,7 +9,8 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - API keys stored in the current Windows user's Credential Manager
 - SQLite chat history, multiple conversations, rename/delete, and legacy JSON migration
 - Explicit local memory manager; saved memories are only sent to AI when the user opts in
-- Local push-to-talk speech recognition and text-to-speech using Windows speech services, with microphone device selection
+- Urdu-first assistant response policy (Pakistani Urdu script by default), with Urdu/Roman Urdu/mixed Urdu-English command understanding and configurable English/automatic replies
+- Configurable speech-recognition language selection; local Windows recognition only works when the exact Windows recognizer is installed, with no silent Hindi/English fallback
 - Local file search and bounded PDF/DOCX text extraction; selected files can be moved into a reversible adjacent SHADOW Bin; persistent recovery history lets you select and restore any quarantined file across nested folders and app restarts
 - Protected computer-control panel limited to Calculator, Notepad, and File Explorer; confirmation and audit logging required
 - Dashboard CPU, RAM, and network-availability monitoring
@@ -39,10 +40,13 @@ The current application uses .NET 8 WPF. Supported target: Windows 10 and Window
 
 **Windows 8.1, 8, 7, Vista, and XP are not supported by this .NET 8 application.** Supporting those older systems would require a separate legacy application target and different dependencies; an installer cannot remove this platform limitation. See [Windows support policy](docs/WINDOWS-SUPPORT.md).
 
-## Voice requirements
-- A Windows speech recognition language must be installed for the current user.
+## Voice and language status
+- Chat replies default to Pakistani Urdu in Urdu script. English and automatic reply-language modes are configurable.
+- The assistant instruction is designed to understand Urdu script, Roman Urdu, English, and mixed Urdu-English requests.
+- Local push-to-talk recognition uses the exact Windows speech recognizer selected in Settings. A matching recognizer must be installed; SHADOW will not silently substitute Hindi or English for Urdu.
+- Urdu speech-to-text and Urdu text-to-speech are not yet verified on Windows. A dedicated Urdu-capable speech engine and real-device voice tests remain on the roadmap.
 - Windows microphone privacy settings must allow desktop applications to access the microphone.
-- Voice recognition and speech synthesis use local Windows speech services; this module does not upload microphone audio.
+- See [Urdu and multilingual command guide](docs/URDU-AND-LANGUAGES.md) for examples and current limitations.
 
 ## Build and run
 Open `SHADOW.sln` in Visual Studio 2022 with the **.NET 8 SDK** and **.NET desktop development** workload, then build and run. Or use:
@@ -64,6 +68,7 @@ Never put secrets in source files or GitHub commits.
 - [Roadmap](ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [AI Chat setup](docs/AI-CHAT-SETUP.md)
+- [Urdu and multilingual command guide](docs/URDU-AND-LANGUAGES.md)
 - [Windows support policy](docs/WINDOWS-SUPPORT.md)
 - [Security policy](SECURITY.md)
 
