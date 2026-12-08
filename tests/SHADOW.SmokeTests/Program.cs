@@ -474,8 +474,8 @@ try
         "agent edit approval denial leaves source and backup history unchanged");
 
     var approvalRollbackSource = Path.Combine(workspace, "src", "ApprovalRollback.cs");
-    const approvalRollbackOriginal = "class ApprovalRollback { }";
-    const approvalRollbackReplacement = "class ApprovalRollback { int Value => 7; }";
+    const string approvalRollbackOriginal = "class ApprovalRollback { }";
+    const string approvalRollbackReplacement = "class ApprovalRollback { int Value => 7; }";
     await File.WriteAllTextAsync(approvalRollbackSource, approvalRollbackOriginal);
     var approvalCount = 0;
     var buildDeniedAgent = new AgentToolEngine((_, _) => ++approvalCount == 1);
