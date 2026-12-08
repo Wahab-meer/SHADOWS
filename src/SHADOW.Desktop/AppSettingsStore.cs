@@ -11,6 +11,8 @@ internal sealed class AppSettings
     public string ResponseLanguage { get; set; } = "ur-PK";
     public bool EnableCloudSpeechRecognition { get; set; }
     public string CloudSpeechModel { get; set; } = "gpt-4o-mini-transcribe";
+    public string CloudSpeechSynthesisModel { get; set; } = "tts-1";
+    public string CloudSpeechVoice { get; set; } = "alloy";
 }
 
 internal static class AppSettingsStore
