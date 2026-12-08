@@ -52,6 +52,14 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{},"additionalProperties":false}"""),
         new("browser_end_session", "End the active SHADOW browser session and discard its temporary cookies and page state. Requires approval.",
             """{"type":"object","properties":{},"additionalProperties":false}"""),
+        new("browser_save_session", "Save the current SHADOW browser cookies and local-storage state encrypted with Windows DPAPI for the current Windows account. Requires explicit approval.",
+            """{"type":"object","properties":{},"additionalProperties":false}"""),
+        new("browser_restore_session", "Restore a previously saved DPAPI-encrypted SHADOW browser session for a selected browser. Requires explicit approval.",
+            """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
+        new("browser_delete_saved_session", "Permanently delete the encrypted saved SHADOW browser session for a selected browser. Requires approval.",
+            """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
+        new("browser_saved_session_status", "Check whether an encrypted saved SHADOW browser session exists for a selected browser; read-only.",
+            """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -84,6 +92,10 @@ internal sealed class AgentToolEngine
                 "browser_close_tab" => BrowserCloseTab(ReadRequiredInt(root, "index")),
                 "browser_session_status" => BrowserSessionStatus(),
                 "browser_end_session" => BrowserEndSession(),
+                "browser_save_session" => BrowserSaveSession(),
+                "browser_restore_session" => BrowserRestoreSession(ReadOptionalString(root, "browser", 20)),
+                "browser_delete_saved_session" => BrowserDeleteSavedSession(ReadOptionalString(root, "browser", 20)),
+                "browser_saved_session_status" => BrowserSavedSessionStatus(ReadOptionalString(root, "browser", 20)),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -316,6 +328,59 @@ internal sealed class AgentToolEngine
     {
         var result = BrowserAutomationService.Shared.GetSessionStatusAsync().GetAwaiter().GetResult();
         WriteAudit("completed", "browser_session_status", "current browser session");
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserSaveSession()
+    {
+        const string target = "Current SHADOW browser cookies and local-storage tokens; encrypted with Windows DPAPI for this Windows account.";
+        if (!_requestApproval("Save sensitive browser login session", target))
+        {
+            WriteAudit("denied", "browser_save_session", "current browser session");
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_save_session", "current browser session"))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.SaveSessionAsync().GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_save_session", "current browser session; DPAPI encrypted");
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserRestoreSession(string browser)
+    {
+        browser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
+        if (!_requestApproval("Restore sensitive saved browser login session", browser + "; decrypts only for the current Windows account"))
+        {
+            WriteAudit("denied", "browser_restore_session", browser);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_restore_session", browser))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.RestoreSessionAsync(browser).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_restore_session", browser);
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserDeleteSavedSession(string browser)
+    {
+        browser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
+        if (!_requestApproval("Delete encrypted saved browser session", browser))
+        {
+            WriteAudit("denied", "browser_delete_saved_session", browser);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_delete_saved_session", browser))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.DeleteSavedSessionAsync(browser).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_delete_saved_session", browser);
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserSavedSessionStatus(string browser)
+    {
+        browser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
+        var result = BrowserAutomationService.Shared.GetSavedSessionStatusAsync(browser).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_saved_session_status", browser);
         return AgentToolResult.Success(result);
     }
 
