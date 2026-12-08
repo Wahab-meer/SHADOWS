@@ -127,6 +127,23 @@ try
             "Transcript excerpt", "", 20, 10),
         "course notebook rejects invalid transcript time ranges");
 
+    var study = await lessonStore.StartOrResumeAsync("DaVinci Resolve Complete Course",
+        "https://www.youtube.com/playlist?list=example", "YouTube");
+    Check(study.LastCompletedSeconds == 0 && study.Status == "active",
+        "course study creates an initial resumable checkpoint");
+    var progressed = await lessonStore.UpdateProgressAsync(study.Id, 360, "paused", "Completed color correction section");
+    Check(progressed.LastCompletedSeconds == 360 && progressed.Status == "paused",
+        "course study persists checkpoint time and pause state");
+    var resumed = await lessonStore.StartOrResumeAsync("DaVinci Resolve Complete Course",
+        "https://www.youtube.com/playlist?list=example", "YouTube");
+    Check(resumed.Id == study.Id && resumed.LastCompletedSeconds == 360 && resumed.Status == "active",
+        "course study resumes the existing source from its saved position");
+    var noRegression = await lessonStore.UpdateProgressAsync(study.Id, 120, "active", "");
+    Check(noRegression.LastCompletedSeconds == 360,
+        "course progress cannot accidentally move backwards");
+    Check((await lessonStore.SearchStudiesAsync("DaVinci")).Count == 1,
+        "course progress checkpoints are searchable");
+
     var store = new MemoryStore(tempDirectory);
     Check((await store.ListAsync()).Count == 0, "new memory store starts empty");
 
