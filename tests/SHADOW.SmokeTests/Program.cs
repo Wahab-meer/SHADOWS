@@ -135,7 +135,24 @@ try
             "workspace agent refuses executable file extensions");
     }
 
-    Check(!ToolchainDiscovery.IsToolPresent("node", [tempDirectory]),\n        "toolchain discovery reports a missing executable without running commands");\n    var fakeToolDirectory = Path.Combine(tempDirectory, "fake-tools");\n    Directory.CreateDirectory(fakeToolDirectory);\n    await File.WriteAllTextAsync(Path.Combine(fakeToolDirectory, OperatingSystem.IsWindows() ? "node.exe" : "node"), "not executed");\n    Check(ToolchainDiscovery.IsToolPresent("node", [fakeToolDirectory]),\n        "toolchain discovery detects an executable by file presence only");\n    try\n    {\n        ToolchainDiscovery.IsToolPresent("unknown-tool", [fakeToolDirectory]);\n        throw new InvalidOperationException("FAIL: unknown tool identifiers must be rejected");\n    }\n    catch (ArgumentException)\n    {\n        Check(true, "toolchain discovery rejects unknown tool identifiers");\n    }\n\n    Check(UniversalProjectCatalog.Analyze("Build an Android APK using Kotlin").Contains("Android native application", StringComparison.Ordinal),
+    Check(!ToolchainDiscovery.IsToolPresent("node", [tempDirectory]),
+        "toolchain discovery reports a missing executable without running commands");
+    var fakeToolDirectory = Path.Combine(tempDirectory, "fake-tools");
+    Directory.CreateDirectory(fakeToolDirectory);
+    await File.WriteAllTextAsync(Path.Combine(fakeToolDirectory, OperatingSystem.IsWindows() ? "node.exe" : "node"), "not executed");
+    Check(ToolchainDiscovery.IsToolPresent("node", [fakeToolDirectory]),
+        "toolchain discovery detects an executable by file presence only");
+    try
+    {
+        ToolchainDiscovery.IsToolPresent("unknown-tool", [fakeToolDirectory]);
+        throw new InvalidOperationException("FAIL: unknown tool identifiers must be rejected");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "toolchain discovery rejects unknown tool identifiers");
+    }
+
+    Check(UniversalProjectCatalog.Analyze("Build an Android APK using Kotlin").Contains("Android native application", StringComparison.Ordinal),
         "universal project catalog identifies native Android projects");
     Check(UniversalProjectCatalog.Analyze("Create a Flutter mobile app for Android and iOS").Contains("Cross-platform mobile application", StringComparison.Ordinal),
         "universal project catalog identifies cross-platform mobile projects");
@@ -163,7 +180,8 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
-    Check(availableTools.Any(tool => tool.Name == "discover_toolchains") &&\n          availableTools.Any(tool => tool.Name == "analyze_project_request") &&
+    Check(availableTools.Any(tool => tool.Name == "discover_toolchains") &&
+          availableTools.Any(tool => tool.Name == "analyze_project_request") &&
           availableTools.Any(tool => tool.Name == "open_browser") &&
           availableTools.Any(tool => tool.Name == "launch_app") &&
           availableTools.Any(tool => tool.Name == "search_files") &&
@@ -186,10 +204,15 @@ try
           availableTools.Any(tool => tool.Name == "browser_saved_session_status") &&
           availableTools.Any(tool => tool.Name == "browser_workflow"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
-    Check(agentTools.Execute("discover_toolchains", """{"profile_id":"web-app"}""").IsSuccess,\n        "AI tool registry exposes read-only toolchain discovery");\n    Check(!agentTools.Execute("discover_toolchains", """{"profile_id":"not-a-profile"}""").IsSuccess,\n        "toolchain discovery rejects unsupported project profiles");\n    Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
+    Check(agentTools.Execute("discover_toolchains", """{"profile_id":"web-app"}""").IsSuccess,
+        "AI tool registry exposes read-only toolchain discovery");
+    Check(!agentTools.Execute("discover_toolchains", """{"profile_id":"not-a-profile"}""").IsSuccess,
+        "toolchain discovery rejects unsupported project profiles");
+    Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
         "AI tool registry exposes universal project analysis");
     Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,
-        "universal project analysis rejects an empty request");\n    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
+        "universal project analysis rejects an empty request");
+    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
     Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
         "agent rejects malformed tool arguments");
@@ -263,7 +286,8 @@ try
 
     Check(!ComputerControlPolicy.TryResolveExecutable("powershell.exe", out _, out _),
         "unapproved executable is rejected");
-    Check(!ComputerControlPolicy.TryResolveExecutable(@"..\\notepad.exe", out _, out _),
+    Check(!ComputerControlPolicy.TryResolveExecutable(@"..\
+otepad.exe", out _, out _),
         "path traversal is rejected");
     Check(ComputerControlPolicy.TryResolveExecutable("notepad.exe", out var name, out var path),
         "allow-listed Notepad resolves from Windows system directory");
