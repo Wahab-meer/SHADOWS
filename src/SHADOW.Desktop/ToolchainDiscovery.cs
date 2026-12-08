@@ -97,6 +97,37 @@ internal static class ToolchainDiscovery
         return string.Join(Environment.NewLine, lines);
     }
 
+    internal static string? FindBuildExecutable(string adapter)
+    {
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string? Find(string root) => FindKnownInstallation(adapter, root, localAppData);
+
+        if (adapter.Equals("unity", StringComparison.OrdinalIgnoreCase))
+            return Find(programFiles) ?? Find(programFilesX86);
+
+        if (adapter.Equals("unreal", StringComparison.OrdinalIgnoreCase))
+        {
+            var editor = Find(programFiles) ?? Find(programFilesX86);
+            if (editor is null || !editor.EndsWith("UnrealEditor.exe", StringComparison.OrdinalIgnoreCase))
+                return null;
+            var engine = Directory.GetParent(Path.GetDirectoryName(editor)!)?.Parent?.FullName;
+            if (engine is null) return null;
+            var runUat = Path.Combine(engine, "Build", "BatchFiles", "RunUAT.bat");
+            try
+            {
+                return File.Exists(runUat) && (File.GetAttributes(runUat) & FileAttributes.ReparsePoint) == 0
+                    ? Path.GetFullPath(runUat) : null;
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+        throw new ArgumentException("Unknown game engine adapter.");
+    }
+
     internal static bool IsToolPresent(string toolId, IEnumerable<string> searchDirectories)
     {
         var tool = Tools.FirstOrDefault(item => item.Id.Equals(toolId, StringComparison.OrdinalIgnoreCase));
