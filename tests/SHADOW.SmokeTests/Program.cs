@@ -27,8 +27,10 @@ try
     Check(entries.Count == 1, "memory add is persisted and listed");
     Check(entries[0].Id == id && entries[0].Category == "Personal" &&
           entries[0].Content == "User-selected test memory", "memory values are trimmed and preserved");
-    Check((await store.ListAsync("SELECT")).Count == 0,
-        "memory search treats input as plain text rather than executable SQL");
+    Check((await store.ListAsync("SELECT * FROM MemoryEntries")).Count == 0,
+        "SQL statement text is searched literally, not executed");
+    Check((await store.ListAsync("' OR 1=1 --")).Count == 0,
+        "SQL injection-like search text is treated as plain text");
     Check((await store.ListAsync("test memory")).Count == 1,
         "memory search finds matching content case-insensitively");
     Check((await store.ListAsync("personal")).Count == 1,
