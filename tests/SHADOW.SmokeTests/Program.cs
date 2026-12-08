@@ -896,6 +896,17 @@ finally
 // Coding-agent repair guard: proposals are bounded, approval is scoped and one-shot.
 var retryGuard = new CodingAgentRetryGuard();
 Check(!retryGuard.TryCreateProposal("", out _), "coding repair guard refuses empty diagnostics");
+var deniedGuard = new CodingAgentRetryGuard();
+Check(deniedGuard.TryCreateProposal("user-review proposal", out var deniedProposal),
+    "repair guard creates a proposal for user review");
+Check(deniedGuard.CancelPendingProposal(deniedProposal!.Id),
+    "denied proposal can be cancelled without consuming a repair attempt");
+Check(deniedGuard.ProposalCount == 0 &&
+      deniedGuard.TryCreateProposal("replacement reviewed proposal", out var replacementProposal) &&
+      replacementProposal!.Attempt == 1,
+    "a denied proposal releases its slot and the next proposal remains attempt one");
+Check(!deniedGuard.CancelPendingProposal("not-the-pending-id"),
+    "cancellation cannot release another proposal's pending slot");
 Check(retryGuard.TryCreateProposal("first build failure", out var firstRepair) && firstRepair!.Attempt == 1,
     "coding repair guard creates the first bounded proposal");
 Check(!retryGuard.TryConsumeApproval(firstRepair!.Id), "repair cannot be applied before explicit approval");
