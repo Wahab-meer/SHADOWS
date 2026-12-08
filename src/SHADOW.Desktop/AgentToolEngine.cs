@@ -691,8 +691,12 @@ internal sealed class AgentToolEngine
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException)
         {
             WriteAudit("failed", "apply_fix_and_verify.test", testTarget);
+            string diagnostics;
+            try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(Limit(ex.Message, 10000), workspace); }
+            catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
+            { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
             return AgentToolResult.Failure("Build succeeded, but tests failed. No automatic second edit was made. Recoverable backup: " +
-                edit.BackupPath + Environment.NewLine + BuildDiagnosticAnalyzer.Analyze(ex.Message));
+                edit.BackupPath + Environment.NewLine + diagnostics);
         }
     }
 
