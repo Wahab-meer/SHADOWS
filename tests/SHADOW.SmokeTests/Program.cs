@@ -27,6 +27,14 @@ try
     Check(entries.Count == 1, "memory add is persisted and listed");
     Check(entries[0].Id == id && entries[0].Category == "Personal" &&
           entries[0].Content == "User-selected test memory", "memory values are trimmed and preserved");
+    Check((await store.ListAsync("SELECT")).Count == 0,
+        "memory search treats input as plain text rather than executable SQL");
+    Check((await store.ListAsync("test memory")).Count == 1,
+        "memory search finds matching content case-insensitively");
+    Check((await store.ListAsync("personal")).Count == 1,
+        "memory search includes category names");
+    Check((await store.ListAsync("no match")).Count == 0,
+        "memory search returns an empty result for unmatched text");
 
     await store.DeleteAsync(id);
     Check((await store.ListAsync()).Count == 0, "memory delete removes the selected entry");
