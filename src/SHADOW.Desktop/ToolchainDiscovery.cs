@@ -27,6 +27,7 @@ internal static class ToolchainDiscovery
         new("unreal", ["UnrealEditor", "UnrealEditor.exe", "UnrealBuildTool.exe"]),
         new("python-package-manager", ["pip", "pip.exe", "pip3", "pip3.exe"]),
         new("cargo", ["cargo", "cargo.exe"]),
+        new("go", ["go", "go.exe"]),
         new("cmake", ["cmake", "cmake.exe"]),
         new("docker", ["docker", "docker.exe"]),
         new("git", ["git", "git.exe"]),
