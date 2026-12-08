@@ -18,6 +18,9 @@ internal static class AgentWorkspaceService
         var full = Path.GetFullPath(root);
         if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
             throw new ArgumentException("Workspace root cannot be a symbolic link or junction.");
+        var driveRoot = Path.GetPathRoot(full);
+        if (string.Equals(full, driveRoot, StringComparison.OrdinalIgnoreCase))
+            return full;
         return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
