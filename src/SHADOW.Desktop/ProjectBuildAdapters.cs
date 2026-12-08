@@ -69,7 +69,9 @@ internal static class ProjectBuildAdapters
         }
 
         var output = (await stdout) + Environment.NewLine + (await stderr);
-        return $"{plan.Description} exit code: {process.ExitCode}{Environment.NewLine}{output}";
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"{plan.Description} failed with exit code {process.ExitCode}.{Environment.NewLine}{output}");
+        return $"{plan.Description} exit code: 0{Environment.NewLine}{output}";
     }
 
     private static BuildPlan CreateNodePlan(string command, string directory)
