@@ -75,6 +75,30 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
+    public async Task<string> WaitForSelectorAsync(string selector, int timeoutMs = 10000)
+    {
+        if (string.IsNullOrWhiteSpace(selector) || selector.Length > 300)
+            throw new ArgumentException("Provide a CSS selector between 1 and 300 characters.");
+        if (timeoutMs is < 500 or > 20000)
+            throw new ArgumentOutOfRangeException(nameof(timeoutMs), "Wait timeout must be between 500 and 20000 milliseconds.");
+        await _gate.WaitAsync();
+        try
+        {
+            EnsureActivePage();
+            var locator = _page!.Locator(selector);
+            var count = await locator.CountAsync();
+            if (count != 1)
+                throw new ArgumentException($"Selector must match exactly one element; it matched {count}.");
+            await locator.WaitForAsync(new LocatorWaitForOptions
+            {
+                State = WaitForSelectorState.Visible,
+                Timeout = timeoutMs
+            });
+            return $"Verified that one matching element is visible: {selector}";
+        }
+        finally { _gate.Release(); }
+    }
+
     public async Task<string> FillAsync(string selector, string value)
     {
         if (string.IsNullOrWhiteSpace(selector) || selector.Length > 300)
