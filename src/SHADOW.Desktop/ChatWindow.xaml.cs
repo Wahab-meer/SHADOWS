@@ -502,7 +502,19 @@ public partial class ChatWindow : Window
                         tool_call_id = callId ?? "invalid-call",
                         content = result.Message
                     });
+
+                    if (result.RequiresUserAction)
+                    {
+                        streamedText.AppendLine(result.Message);
+                        AddMessage("SHADOW", result.Message, false);
+                        StatusText.Text = "Browser handoff • Complete the step yourself, then tell SHADOW to continue.";
+                        completed = true;
+                        break;
+                    }
                 }
+
+                if (completed)
+                    break;
             }
 
             if (!completed || streamedText.Length == 0)
