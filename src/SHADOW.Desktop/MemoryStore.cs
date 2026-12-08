@@ -28,11 +28,28 @@ internal sealed class MemoryStore
         Cache = SqliteCacheMode.Shared
     }.ToString();
 
-    public async Task<IReadOnlyList<MemoryEntry>> ListAsync()
+    public async Task<IReadOnlyList<MemoryEntry>> ListAsync(string? searchTerm = null)
     {
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Category, Content, CreatedUtc FROM MemoryEntries ORDER BY CreatedUtc DESC LIMIT 500;";
+        var term = searchTerm?.Trim();
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            command.CommandText = "SELECT Id, Category, Content, CreatedUtc FROM MemoryEntries ORDER BY CreatedUtc DESC LIMIT 500;";
+        }
+        else
+        {
+            command.CommandText = """
+                SELECT Id, Category, Content, CreatedUtc
+                FROM MemoryEntries
+                WHERE instr(lower(Category), lower($term)) > 0
+                   OR instr(lower(Content), lower($term)) > 0
+                ORDER BY CreatedUtc DESC
+                LIMIT 500;
+                """;
+            command.Parameters.AddWithValue("$term", term);
+        }
+
         var entries = new List<MemoryEntry>();
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
