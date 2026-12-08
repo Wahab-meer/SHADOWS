@@ -25,9 +25,10 @@ internal static class ProjectBuildAdapters
             "android-native" => CreateAndroidNativePlan(command, projectDirectory),
             "python" => CreatePythonPlan(command, projectDirectory),
             "cargo" => CreateCargoPlan(command, projectDirectory),
+            "go" => CreateGoPlan(command, projectDirectory),
             "unity" => CreateUnityPlan(command, projectDirectory, engineExecutable),
             "unreal" => CreateUnrealPlan(command, projectDirectory, engineExecutable),
-            _ => throw new ArgumentException("Unsupported build adapter. Choose node, flutter, gradle, android-native, python, cargo, unity, or unreal.")
+            _ => throw new ArgumentException("Unsupported build adapter. Choose dotnet, node, flutter, gradle, android-native, python, cargo, go, unity, or unreal.")
         };
     }
 
@@ -46,6 +47,7 @@ internal static class ProjectBuildAdapters
             "gradle" => ["java"],
             "python" => ["python"],
             "cargo" => ["cargo"],
+            "go" => ["go"],
             "unity" or "unreal" => [],
             _ => throw new ArgumentException("Unsupported build adapter.")
         };
@@ -189,6 +191,14 @@ internal static class ProjectBuildAdapters
         return command == "build"
             ? new BuildPlan("cargo", ["build"], "cargo build")
             : new BuildPlan("cargo", ["test"], "cargo test");
+    }
+
+    private static BuildPlan CreateGoPlan(string command, string directory)
+    {
+        _ = RequireFile(directory, "go.mod", "Go adapter requires go.mod in the selected project directory.");
+        return command == "build"
+            ? new BuildPlan("go", ["build", "./..."], "go build ./...")
+            : new BuildPlan("go", ["test", "./..."], "go test ./...");
     }
 
     private static BuildPlan CreateUnityPlan(string command, string directory, string? engineExecutable)
