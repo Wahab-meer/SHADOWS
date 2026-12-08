@@ -102,9 +102,6 @@ try
         "skill library filters by category case-insensitively");
     Check((await skillStore.SearchAsync("missing skill")).Count == 0,
         "skill library safely returns no matches for unknown queries");
-    await skillStore.DeleteAsync(skillId);
-    Check((await skillStore.SearchAsync()).Count == 0,
-        "skill library deletes the selected skill by ID");
     await CheckThrowsAsync<ArgumentException>(
         () => skillStore.SaveAsync("Invalid", "General", "", "summary", new string('x', 8001)),
         "skill library enforces bounded lesson technique storage");
@@ -120,6 +117,10 @@ try
         "skill practice refuses feedback for a missing skill");
     await CheckThrowsAsync<ArgumentException>(() => practiceStore.SaveAsync(skillId, "Bad rating", "success", 6, "Invalid"),
         "skill practice enforces a one-to-five rating");
+
+    await skillStore.DeleteAsync(skillId);
+    Check((await skillStore.SearchAsync()).Count == 0,
+        "skill library deletes the selected skill by ID");
 
     var lessonStore = new CourseLessonStore(tempDirectory);
     var lessonId = await lessonStore.SaveAsync("DaVinci Resolve Color Basics",
