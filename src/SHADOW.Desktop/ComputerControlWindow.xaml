@@ -8,17 +8,17 @@
         <StackPanel>
             <TextBlock Text="CONTROL CENTER" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
             <TextBlock Text="Computer actions" FontSize="27" FontWeight="SemiBold" Margin="0,6,0,5"/>
-            <TextBlock Text="SHADOW only offers a small allow-list of harmless actions. Every launch requires your confirmation and is recorded in a local audit log." Foreground="#91A0B8" TextWrapping="Wrap" MaxWidth="700"/>
+            <TextBlock Text="SHADOW only offers a small allow-list of harmless actions. Each launch requires one-time confirmation; approval never becomes a standing permission. Actions are recorded in a local audit log." Foreground="#91A0B8" TextWrapping="Wrap" MaxWidth="700"/>
         </StackPanel>
         <Border Grid.Row="1" Background="#172437" BorderBrush="#42536B" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,20,0,18">
-            <TextBlock Text="PROTECTED MODE  •  No arbitrary commands, scripts, keystrokes, or background control" Foreground="#F5D89B" TextWrapping="Wrap"/>
+            <TextBlock Text="PROTECTED MODE  •  No arbitrary commands, scripts, keystrokes, background control, or standing permissions" Foreground="#F5D89B" TextWrapping="Wrap"/>
         </Border>
         <StackPanel Grid.Row="2">
             <TextBlock Text="APPROVED QUICK ACTIONS" Foreground="#91A0B8" FontSize="11" FontWeight="Bold" Margin="0,0,0,10"/>
             <Button Content="Open Calculator" Tag="calc.exe" Click="Launch_Click" HorizontalContentAlignment="Left" Padding="18,16" Margin="0,0,0,10" Background="#122238" Foreground="#EDF5FF" BorderBrush="#2B4665"/>
             <Button Content="Open Notepad" Tag="notepad.exe" Click="Launch_Click" HorizontalContentAlignment="Left" Padding="18,16" Margin="0,0,0,10" Background="#122238" Foreground="#EDF5FF" BorderBrush="#2B4665"/>
             <Button Content="Open File Explorer" Tag="explorer.exe" Click="Launch_Click" HorizontalContentAlignment="Left" Padding="18,16" Margin="0,0,0,10" Background="#122238" Foreground="#EDF5FF" BorderBrush="#2B4665"/>
-            <TextBlock Text="More powerful controls (file changes, shutdown, keyboard/mouse automation, and app-specific actions) stay disabled until a separate permission and undo system is implemented." Foreground="#91A0B8" TextWrapping="Wrap" Margin="0,18,0,0"/>
+            <TextBlock Text="File changes are limited to confirmation-gated reversible quarantine with item-specific restore. Shutdown, administrative actions, and keyboard/mouse automation remain disabled." Foreground="#91A0B8" TextWrapping="Wrap" Margin="0,18,0,0"/>
         </StackPanel>
         <DockPanel Grid.Row="3" Margin="0,18,0,0">
             <TextBlock x:Name="StatusText" Text="Waiting for your action." Foreground="#91A0B8" VerticalAlignment="Center"/>
