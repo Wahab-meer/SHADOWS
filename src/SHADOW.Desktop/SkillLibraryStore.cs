@@ -193,7 +193,7 @@ internal sealed class SkillLibraryStore
             ["computer"] = ["کمپیوٹر"], ["کمپیوٹر"] = ["computer"],
             ["file"] = ["فائل"], ["فائل"] = ["file"],
             ["video"] = ["ویڈیو"], ["ویڈیو"] = ["video"],
-            ["mahارت"] = ["مہارت"], ["مہارت"] = ["maharat"]
+            ["maharat"] = ["مہارت"], ["مہارت"] = ["maharat"]
         };
 
     private static string NormalizeSearchText(string value)
