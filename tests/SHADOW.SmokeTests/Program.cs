@@ -248,7 +248,9 @@ try
         "memory delete removes only the selected entry and preserves other saved memories");
 
     await store.AddAsync("", "General category fallback");
-    Check((await store.ListAsync()).Single().Category == "General", "blank category defaults to General");
+    Check((await store.ListAsync()).Any(entry =>
+            entry.Content == "General category fallback" && entry.Category == "General"),
+        "blank category defaults to General while preserving other saved memories");
 
     await CheckThrowsAsync<ArgumentException>(
         () => store.AddAsync("General", new string('x', 2001)),
