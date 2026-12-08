@@ -760,6 +760,15 @@ try
           SpeechLanguageSupport.ResolveVoiceCulture("auto", "Hello SHADOW") == "en-US" &&
           SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
         "automatic speech voice selection follows Urdu script or English text while respecting explicit language choice");
+    var urduConsent = SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("ur-PK");
+    var englishConsent = SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("en-US");
+    Check(urduConsent.Contains("Urdu (Pakistan)") && urduConsent.Contains("ur-PK") &&
+          englishConsent.Contains("English (United States)") && englishConsent.Contains("en-US") &&
+          !englishConsent.Contains("Urdu transcription", StringComparison.OrdinalIgnoreCase),
+        "cloud recording consent accurately names the selected transcription language");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("")),
+        "cloud recording consent rejects a missing recognition language");
 
     var guardStatePath = Path.Combine(tempDirectory, "coding-repair-guards.json");
     var conversationGuardStore = new CodingAgentRetryGuardStore(guardStatePath);
