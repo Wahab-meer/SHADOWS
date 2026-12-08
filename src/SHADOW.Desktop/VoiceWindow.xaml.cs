@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Speech.AudioFormat;
 using System.Speech.Recognition;
 using System.Speech.Synthesis;
-using System.Globalization;
 using System.Windows;
 using NAudio.Wave;
 
