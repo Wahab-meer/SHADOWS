@@ -653,6 +653,17 @@ try
         () => BrowserAutomationService.Shared.ReadPageTextAsync(cancelledBrowserRequest.Token),
         "browser automation honors cancellation before waiting for its active-session gate");
 
+    Check(SpeechLanguageSupport.IsRecognizerAvailable("ur-PK", ["en-US", "ur-PK"]) &&
+          !SpeechLanguageSupport.IsRecognizerAvailable("ur-PK", ["en-US", "hi-IN"]),
+        "speech input availability requires an exact culture match and never treats Hindi as Urdu");
+    Check(SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US", "ur-PK"]) &&
+          !SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US"]),
+        "speech output availability requires an installed voice for the requested culture");
+    Check(SpeechLanguageSupport.ResolveVoiceCulture("auto", "السلام علیکم") == "ur-PK" &&
+          SpeechLanguageSupport.ResolveVoiceCulture("auto", "Hello SHADOW") == "en-US" &&
+          SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
+        "automatic speech voice selection follows Urdu script or English text while respecting explicit language choice");
+
     Check(LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Urdu script", StringComparison.Ordinal) &&
           LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Roman Urdu", StringComparison.Ordinal) &&
           LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Devanagari", StringComparison.Ordinal),
