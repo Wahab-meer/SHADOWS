@@ -135,7 +135,7 @@ try
             "workspace agent refuses executable file extensions");
     }
 
-    Check(UniversalProjectCatalog.Analyze("Build an Android APK using Kotlin").Contains("Android native application", StringComparison.Ordinal),
+    Check(!ToolchainDiscovery.IsToolPresent("node", [tempDirectory]),\n        "toolchain discovery reports a missing executable without running commands");\n    var fakeToolDirectory = Path.Combine(tempDirectory, "fake-tools");\n    Directory.CreateDirectory(fakeToolDirectory);\n    await File.WriteAllTextAsync(Path.Combine(fakeToolDirectory, OperatingSystem.IsWindows() ? "node.exe" : "node"), "not executed");\n    Check(ToolchainDiscovery.IsToolPresent("node", [fakeToolDirectory]),\n        "toolchain discovery detects an executable by file presence only");\n    try\n    {\n        ToolchainDiscovery.IsToolPresent("unknown-tool", [fakeToolDirectory]);\n        throw new InvalidOperationException("FAIL: unknown tool identifiers must be rejected");\n    }\n    catch (ArgumentException)\n    {\n        Check(true, "toolchain discovery rejects unknown tool identifiers");\n    }\n\n    Check(UniversalProjectCatalog.Analyze("Build an Android APK using Kotlin").Contains("Android native application", StringComparison.Ordinal),
         "universal project catalog identifies native Android projects");
     Check(UniversalProjectCatalog.Analyze("Create a Flutter mobile app for Android and iOS").Contains("Cross-platform mobile application", StringComparison.Ordinal),
         "universal project catalog identifies cross-platform mobile projects");
@@ -163,7 +163,7 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
-    Check(availableTools.Any(tool => tool.Name == "analyze_project_request") &&
+    Check(availableTools.Any(tool => tool.Name == "discover_toolchains") &&\n          availableTools.Any(tool => tool.Name == "analyze_project_request") &&
           availableTools.Any(tool => tool.Name == "open_browser") &&
           availableTools.Any(tool => tool.Name == "launch_app") &&
           availableTools.Any(tool => tool.Name == "search_files") &&
@@ -186,7 +186,7 @@ try
           availableTools.Any(tool => tool.Name == "browser_saved_session_status") &&
           availableTools.Any(tool => tool.Name == "browser_workflow"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
-    Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
+    Check(agentTools.Execute("discover_toolchains", """{"profile_id":"web-app"}""").IsSuccess,\n        "AI tool registry exposes read-only toolchain discovery");\n    Check(!agentTools.Execute("discover_toolchains", """{"profile_id":"not-a-profile"}""").IsSuccess,\n        "toolchain discovery rejects unsupported project profiles");\n    Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
         "AI tool registry exposes universal project analysis");
     Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,
         "universal project analysis rejects an empty request");\n    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
