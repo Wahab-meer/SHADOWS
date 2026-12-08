@@ -598,8 +598,17 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("File edit content exceeds the 128 KB limit.");
 
         var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        if (Path.IsPathFullyQualified(relativePath) || Path.IsPathFullyQualified(projectPath))
+            return AgentToolResult.Failure("Source file and project paths must be relative to the selected workspace.");
         var target = Path.GetFullPath(Path.Combine(rootPath, relativePath));
         var projectDirectory = Path.GetFullPath(Path.Combine(rootPath, projectPath));
+        var targetRelative = Path.GetRelativePath(rootPath, target);
+        var projectRelative = Path.GetRelativePath(rootPath, projectDirectory);
+        if (targetRelative == ".." || targetRelative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            Path.IsPathRooted(targetRelative) || projectRelative == ".." ||
+            projectRelative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            Path.IsPathRooted(projectRelative) || !Directory.Exists(projectDirectory))
+            return AgentToolResult.Failure("Source file and project directory must exist inside the selected workspace.");
         _ = ProjectBuildAdapters.CreatePlan(adapter, "build", projectDirectory);
         _ = ProjectBuildAdapters.CreatePlan(adapter, "test", projectDirectory);
         var buildToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "build");
