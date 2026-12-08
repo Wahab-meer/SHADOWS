@@ -25,6 +25,8 @@ internal static class ProjectArtifactDiscovery
             "node" => new[] { "dist", "build", "out" },
             "python" => new[] { "dist" },
             "cargo" => new[] { Path.Combine("target", "release"), Path.Combine("target", "debug") },
+            "unity" => new[] { Path.Combine("Build", "Windows") },
+            "unreal" => new[] { Path.Combine("Build", "Packaged", "Windows") },
             _ => throw new ArgumentException("Unsupported artifact adapter.")
         };
 
