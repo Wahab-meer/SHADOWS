@@ -177,7 +177,7 @@ public partial class VoiceWindow : Window
 
         var consent = MessageBox.Show(
             this,
-            "SHADOW will record from the selected microphone. When you press Stop & transcribe, the recording will be sent over HTTPS to the AI provider configured in Settings for Urdu transcription. The audio is not sent before you press Stop. Continue?",
+            SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage(settings.SpeechRecognitionCulture),
             "Permission to send voice recording",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
