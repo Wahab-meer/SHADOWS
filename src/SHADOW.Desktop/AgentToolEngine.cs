@@ -869,24 +869,46 @@ internal sealed class AgentToolEngine
         if (!_requestApproval("Review and approve coding repair proposal", editPreview))
         {
             WriteAudit("denied", "apply_fix_and_verify.edit", target);
-            return AgentToolResult.Failure("The user denied repair proposal " + proposal.Attempt + "; no file was changed.");
+            _codingRetryGuard.CancelPendingProposal(proposal.Id);
+            return AgentToolResult.Failure("The user denied repair proposal " + proposal.Attempt + "; no file was changed and the repair attempt was not consumed.");
         }
-        if (!_codingRetryGuard.Approve(proposal.Id) || !_codingRetryGuard.TryConsumeApproval(proposal.Id))
+        if (!_codingRetryGuard.Approve(proposal.Id))
+        {
+            _codingRetryGuard.CancelPendingProposal(proposal.Id);
             return AgentToolResult.Failure("The repair proposal approval could not be validated; no file was changed.");
+        }
         if (!WriteAudit("approved", "apply_fix_and_verify.edit", target))
-            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        {
+            _codingRetryGuard.CancelPendingProposal(proposal.Id);
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written; the repair attempt was not consumed.");
+        }
+        if (!_codingRetryGuard.TryConsumeApproval(proposal.Id))
+            return AgentToolResult.Failure("The repair proposal approval could not be consumed safely; no file was changed.");
 
-        var edit = AgentWorkspaceService.ReplaceFile(workspace, relativePath, expected, replacement);
+        (string Path, string BackupPath) edit;
+        try
+        {
+            edit = AgentWorkspaceService.ReplaceFile(workspace, relativePath, expected, replacement);
+        }
+        catch
+        {
+            _codingRetryGuard.CompleteVerification(false);
+            throw;
+        }
         WriteAudit("completed", "apply_fix_and_verify.edit", edit.Path + "; backup=" + edit.BackupPath);
 
         var buildTarget = projectDirectory + " (" + adapter + " build)";
         if (!_requestApproval("Build project after reviewed fix", buildTarget))
         {
             WriteAudit("denied", "apply_fix_and_verify.build", buildTarget);
-            return AgentToolResult.Failure("The reviewed edit was applied and backed up, but the user denied the build. Backup: " + edit.BackupPath);
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("The reviewed edit was applied and backed up, but the user denied the build. This repair attempt is closed. Backup: " + edit.BackupPath);
         }
         if (!WriteAudit("approved", "apply_fix_and_verify.build", buildTarget))
-            return AgentToolResult.Failure("Edit was applied and backed up, but build was blocked because the audit log could not be written. Backup: " + edit.BackupPath);
+        {
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Edit was applied and backed up, but build was blocked because the audit log could not be written. This repair attempt is closed. Backup: " + edit.BackupPath);
+        }
 
         string buildOutput;
         try
@@ -912,12 +934,16 @@ internal sealed class AgentToolEngine
         if (!_requestApproval("Run project tests after successful build", testTarget))
         {
             WriteAudit("denied", "apply_fix_and_verify.test", testTarget);
-            return AgentToolResult.Failure("Build succeeded, but the user denied the test run. Edit backup: " + edit.BackupPath +
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Build succeeded, but the user denied the test run. This repair attempt is closed. Edit backup: " + edit.BackupPath +
                 Environment.NewLine + buildOutput);
         }
         if (!WriteAudit("approved", "apply_fix_and_verify.test", testTarget))
-            return AgentToolResult.Failure("Build succeeded, but tests were blocked because the audit log could not be written. Edit backup: " +
+        {
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Build succeeded, but tests were blocked because the audit log could not be written. This repair attempt is closed. Edit backup: " +
                 edit.BackupPath + Environment.NewLine + buildOutput);
+        }
 
         try
         {
