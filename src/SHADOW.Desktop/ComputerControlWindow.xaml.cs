@@ -6,7 +6,7 @@ namespace SHADOW.Desktop;
 
 public partial class ComputerControlWindow : Window
 {
-    private static string AuditPath => Path.Combine(
+    internal static string AuditPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "SHADOW", "computer-control-audit.log");
 
@@ -71,16 +71,6 @@ public partial class ComputerControlWindow : Window
 
     private void Audit_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(AuditPath)!);
-            if (!File.Exists(AuditPath)) File.WriteAllText(AuditPath, "SHADOW computer control audit log (UTC)\n");
-            Process.Start(new ProcessStartInfo(AuditPath) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            AppLog.Error("computer_control.audit_open.failed", ex);
-            MessageBox.Show(this, "Could not open the audit log.", "Audit log", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-}
+        var viewer = new AuditLogWindow { Owner = this };
+        viewer.ShowDialog();
+    }}
