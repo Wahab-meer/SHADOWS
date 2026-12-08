@@ -217,6 +217,59 @@ try
     var discoveredUnreal = ToolchainDiscovery.FindKnownInstallation("unreal", fakeProgramFiles, tempDirectory);
     Check(discoveredUnreal is not null && discoveredUnreal.EndsWith("UnrealEditor.exe", StringComparison.OrdinalIgnoreCase),
         "toolchain discovery locates Unreal Engine installs outside PATH");
+    var unityProject = Path.Combine(workspace, "unity-project");
+    Directory.CreateDirectory(Path.Combine(unityProject, "Assets"));
+    Directory.CreateDirectory(Path.Combine(unityProject, "ProjectSettings"));
+    await File.WriteAllTextAsync(Path.Combine(unityProject, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.0.1");
+    var fakeUnityExe = Path.Combine(fakeToolDirectory, "Unity.exe");
+    await File.WriteAllTextAsync(fakeUnityExe, "test unity executable");
+    var unityPlan = ProjectBuildAdapters.CreatePlan("unity", "build", unityProject, fakeUnityExe);
+    Check(unityPlan.Executable == Path.GetFullPath(fakeUnityExe) &&
+          unityPlan.Arguments.Contains("-buildWindows64Player") &&
+          unityPlan.Arguments.Contains(Path.Combine(unityProject, "Build", "Windows", "SHADOW-Game.exe")),
+        "Unity adapter creates a fixed Windows x64 player build plan inside the project");
+    var unityOutput = Path.Combine(unityProject, "Build", "Windows");
+    Directory.CreateDirectory(unityOutput);
+    await File.WriteAllBytesAsync(Path.Combine(unityOutput, "SHADOW-Game.exe"), [1, 2, 3]);
+    Check(ProjectArtifactDiscovery.Discover(workspace, "unity-project", "unity")
+            .Any(path => path.EndsWith("SHADOW-Game.exe", StringComparison.OrdinalIgnoreCase)),
+        "Unity artifact discovery finds the packaged Windows player");
+
+    var unrealProject = Path.Combine(workspace, "unreal-project");
+    Directory.CreateDirectory(unrealProject);
+    await File.WriteAllTextAsync(Path.Combine(unrealProject, "SampleGame.uproject"), "{}");
+    var fakeRunUat = Path.Combine(fakeToolDirectory, "RunUAT.bat");
+    await File.WriteAllTextAsync(fakeRunUat, "@echo off");
+    var unrealPlan = ProjectBuildAdapters.CreatePlan("unreal", "build", unrealProject, fakeRunUat);
+    var unrealCommand = string.Join(" ", unrealPlan.Arguments);
+    Check(unrealPlan.Executable == "cmd.exe" && unrealCommand.Contains("-platform=Win64", StringComparison.Ordinal) &&
+          unrealCommand.Contains("-build -cook -stage -pak -archive", StringComparison.Ordinal) &&
+          unrealCommand.Contains(Path.Combine(unrealProject, "Build", "Packaged", "Windows"), StringComparison.Ordinal),
+        "Unreal adapter creates a fixed Windows x64 BuildCookRun package plan");
+    var unrealOutput = Path.Combine(unrealProject, "Build", "Packaged", "Windows");
+    Directory.CreateDirectory(unrealOutput);
+    await File.WriteAllBytesAsync(Path.Combine(unrealOutput, "SampleGame.exe"), [1, 2, 3]);
+    Check(ProjectArtifactDiscovery.Discover(workspace, "unreal-project", "unreal")
+            .Any(path => path.EndsWith("SampleGame.exe", StringComparison.OrdinalIgnoreCase)),
+        "Unreal artifact discovery finds files in the packaged Windows output folder");
+    try
+    {
+        ProjectBuildAdapters.CreatePlan("unity", "test", unityProject, fakeUnityExe);
+        throw new InvalidOperationException("FAIL: Unity test command must not be advertised as implemented");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "Unity adapter rejects unsupported automated test execution");
+    }
+    try
+    {
+        ProjectBuildAdapters.CreatePlan("unreal", "test", unrealProject, fakeRunUat);
+        throw new InvalidOperationException("FAIL: Unreal test command must not be advertised as implemented");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "Unreal adapter rejects unsupported automated test execution");
+    }
     var androidAdb = Path.Combine(tempDirectory, "Android", "Sdk", "platform-tools");
     Directory.CreateDirectory(androidAdb);
     await File.WriteAllTextAsync(Path.Combine(androidAdb, "adb.exe"), "test adb");
