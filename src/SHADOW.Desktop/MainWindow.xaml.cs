@@ -152,6 +152,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (destination == "Skills")
+        {
+            var skills = new SkillLibraryWindow { Owner = this };
+            skills.ShowDialog();
+            FooterStatus.Text = "Learned skills reviewed. Saved procedural knowledge remains local to this PC.";
+            return;
+        }
+
         if (destination == "Computer Control")
         {
             var control = new ComputerControlWindow { Owner = this };
