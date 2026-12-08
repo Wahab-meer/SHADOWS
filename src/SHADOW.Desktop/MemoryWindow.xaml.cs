@@ -12,12 +12,15 @@ public partial class MemoryWindow : Window
         Loaded += async (_, _) => await RefreshAsync();
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(string? searchTerm = null)
     {
         try
         {
-            MemoryList.ItemsSource = await _store.ListAsync();
-            StatusText.Text = $"Loaded {MemoryList.Items.Count} local memories";
+            MemoryList.ItemsSource = await _store.ListAsync(searchTerm);
+            var term = searchTerm?.Trim();
+            StatusText.Text = string.IsNullOrWhiteSpace(term)
+                ? $"Loaded {MemoryList.Items.Count} local memories"
+                : $"Found {MemoryList.Items.Count} memories for “{term}”";
         }
         catch (Exception ex)
         {
@@ -39,7 +42,7 @@ public partial class MemoryWindow : Window
             }
             await _store.AddAsync(CategoryInput.Text, content);
             ContentInput.Clear();
-            await RefreshAsync();
+            await RefreshAsync(SearchInput.Text);
             StatusText.Text = "Memory saved locally.";
             AppLog.Info("memory.entry.added");
         }
@@ -59,7 +62,7 @@ public partial class MemoryWindow : Window
         try
         {
             await _store.DeleteAsync(entry.Id);
-            await RefreshAsync();
+            await RefreshAsync(SearchInput.Text);
             StatusText.Text = "Selected memory deleted.";
             AppLog.Info("memory.entry.deleted");
         }
@@ -70,5 +73,15 @@ public partial class MemoryWindow : Window
         }
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAsync();
+    private async void Search_Click(object sender, RoutedEventArgs e) =>
+        await RefreshAsync(SearchInput.Text);
+
+    private async void ShowAll_Click(object sender, RoutedEventArgs e)
+    {
+        SearchInput.Clear();
+        await RefreshAsync();
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) =>
+        await RefreshAsync(SearchInput.Text);
 }
