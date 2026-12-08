@@ -99,6 +99,18 @@ try
     Check(File.Exists(secondNestedFile) && File.Exists(conflict.QuarantinedPath),
         "restoring one selected recovery item leaves other quarantined items untouched");
 
+    var agentTools = new AgentToolEngine((_, _) => false);
+    var availableTools = agentTools.GetTools();
+    Check(availableTools.Any(tool => tool.Name == "open_browser") &&
+          availableTools.Any(tool => tool.Name == "launch_app"),
+        "agent tool registry exposes the approved browser and application tools");
+    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
+        "agent rejects tools that are not registered");
+    Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
+        "agent rejects malformed tool arguments");
+    Check(!agentTools.Execute("launch_app", """{"app":"powershell.exe"}""").IsSuccess,
+        "agent rejects an application outside the explicit allow-list");
+
     Check(!ComputerControlPolicy.TryResolveExecutable("powershell.exe", out _, out _),
         "unapproved executable is rejected");
     Check(!ComputerControlPolicy.TryResolveExecutable(@"..\\notepad.exe", out _, out _),
