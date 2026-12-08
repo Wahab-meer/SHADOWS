@@ -242,7 +242,7 @@ try
         "Rust adapter selects cargo test");
     var goProject = Path.Combine(workspace, "go-project");
     Directory.CreateDirectory(goProject);
-    await File.WriteAllTextAsync(Path.Combine(goProject, "go.mod"), "module example.com/sample\\n\\ngo 1.22\\n");
+    await File.WriteAllTextAsync(Path.Combine(goProject, "go.mod"), "module example.com/sample\n\ngo 1.22\n");
     var goBuildPlan = ProjectBuildAdapters.CreatePlan("go", "build", goProject);
     var goTestPlan = ProjectBuildAdapters.CreatePlan("go", "test", goProject);
     Check(goBuildPlan.Executable == "go" && goBuildPlan.Arguments.SequenceEqual(["build", "./..."]) &&
