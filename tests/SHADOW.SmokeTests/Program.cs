@@ -130,6 +130,9 @@ try
     var urduMatches = await skillStore.SearchRelevantAsync("اردو ميں آواز سمجھنا");
     Check(urduMatches.Any(skill => skill.Id == urduSkillId),
         "task-aware skill retrieval matches Urdu text and normalizes Arabic/Urdu Yeh variants");
+    var romanUrduMatches = await skillStore.SearchRelevantAsync("urdu mein awaz samajhna");
+    Check(romanUrduMatches.Any(skill => skill.Id == urduSkillId),
+        "task-aware skill retrieval bridges common Roman Urdu search terms to saved Urdu skills");
     var savedSkills = await skillStore.SearchAsync("timeline");
     Check(savedSkills.Count == 1 && savedSkills[0].Id == skillId &&
           savedSkills[0].Category == "Video Editing" && savedSkills[0].Source.Contains("lesson"),
