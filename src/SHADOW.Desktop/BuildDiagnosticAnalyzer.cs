@@ -40,12 +40,26 @@ internal static class BuildDiagnosticAnalyzer
         var warnings = diagnostics.Count - errors;
         var report = new List<string> { $"Recognized diagnostics: {diagnostics.Count} (errors: {errors}, warnings: {warnings})." };
 
+        var rustLocations = RustSourceLocation.Matches(output).Cast<Match>().ToList();
+        var rustLocationIndex = 0;
         foreach (var item in diagnostics.Take(30))
         {
             var code = item.Groups["code"].Success ? item.Groups["code"].Value.ToUpperInvariant() : "GENERAL";
-            var location = item.Groups["file"].Success
-                ? $"{item.Groups["file"].Value}({item.Groups["line"].Value},{item.Groups["column"].Value})"
-                : "Location not included in output";
+            string location;
+            if (item.Groups["file"].Success)
+            {
+                location = $"{item.Groups["file"].Value}({item.Groups["line"].Value},{item.Groups["column"].Value})";
+            }
+            else if (code.StartsWith("E", StringComparison.Ordinal) && rustLocationIndex < rustLocations.Count)
+            {
+                var rustLocation = rustLocations[rustLocationIndex++];
+                location = $"{rustLocation.Groups["file"].Value}({rustLocation.Groups["line"].Value},{rustLocation.Groups["column"].Value})";
+            }
+            else
+            {
+                location = "Location not included in output";
+            }
+
             report.Add($"- {item.Groups["severity"].Value.ToUpperInvariant()} {code} at {location}: {item.Groups["message"].Value.Trim()}");
             var advice = GetAdvice(code);
             if (advice is not null) report.Add($"  Suggested investigation: {advice}");
