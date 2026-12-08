@@ -21,11 +21,12 @@ internal static class ProjectBuildAdapters
             "node" => CreateNodePlan(command, projectDirectory),
             "flutter" => CreateFlutterPlan(command, projectDirectory),
             "gradle" => CreateGradlePlan(command, projectDirectory),
+            "android-native" => CreateAndroidNativePlan(command, projectDirectory),
             "python" => CreatePythonPlan(command, projectDirectory),
             "cargo" => CreateCargoPlan(command, projectDirectory),
             "unity" => CreateUnityPlan(command, projectDirectory, engineExecutable),
             "unreal" => CreateUnrealPlan(command, projectDirectory, engineExecutable),
-            _ => throw new ArgumentException("Unsupported build adapter. Choose node, flutter, gradle, python, cargo, unity, or unreal.")
+            _ => throw new ArgumentException("Unsupported build adapter. Choose node, flutter, gradle, android-native, python, cargo, unity, or unreal.")
         };
     }
 
@@ -35,6 +36,7 @@ internal static class ProjectBuildAdapters
         {
             "node" => ["node", "npm"],
             "flutter" => ["flutter", "java", "adb"],
+            "android-native" => ["java", "adb"],
             "gradle" => ["java"],
             "python" => ["python"],
             "cargo" => ["cargo"],
@@ -127,6 +129,23 @@ internal static class ProjectBuildAdapters
     {
         _ = RequireFile(directory, "gradlew.bat", "Gradle adapter requires the project's gradlew.bat wrapper.");
         var args = command == "build" ? "gradlew.bat assembleDebug" : "gradlew.bat test";
+        return new BuildPlan("cmd.exe", ["/d", "/s", "/c", args], args);
+    }
+
+    private static BuildPlan CreateAndroidNativePlan(string command, string directory)
+    {
+        _ = RequireFile(directory, "gradlew.bat", "Native Android adapter requires the project's gradlew.bat wrapper.");
+        if (!File.Exists(Path.Combine(directory, "settings.gradle")) &&
+            !File.Exists(Path.Combine(directory, "settings.gradle.kts")))
+            throw new ArgumentException("Native Android adapter requires settings.gradle or settings.gradle.kts.");
+        var appModule = Path.Combine(directory, "app");
+        var hasAndroidManifest = File.Exists(Path.Combine(appModule, "src", "main", "AndroidManifest.xml"));
+        var hasAppBuildFile = File.Exists(Path.Combine(appModule, "build.gradle")) ||
+            File.Exists(Path.Combine(appModule, "build.gradle.kts"));
+        if (!hasAndroidManifest || !hasAppBuildFile)
+            throw new ArgumentException("Native Android adapter requires an app module with AndroidManifest.xml and build.gradle(.kts).");
+        var task = command == "build" ? "assembleDebug" : "testDebugUnitTest";
+        var args = $"gradlew.bat {task}";
         return new BuildPlan("cmd.exe", ["/d", "/s", "/c", args], args);
     }
 
