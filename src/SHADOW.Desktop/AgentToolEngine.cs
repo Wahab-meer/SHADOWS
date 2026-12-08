@@ -849,7 +849,7 @@ internal sealed class AgentToolEngine
         string buildOutput;
         try
         {
-            buildOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "build", CancellationToken.None)
+            buildOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "build", _cancellationToken)
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
         }
@@ -878,7 +878,7 @@ internal sealed class AgentToolEngine
 
         try
         {
-            var testOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "test", CancellationToken.None)
+            var testOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "test", _cancellationToken)
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.test", testTarget);
             var artifacts = ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter);
@@ -976,7 +976,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "run_project_build", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var output = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, CancellationToken.None)
+        var output = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, _cancellationToken)
             .GetAwaiter().GetResult();
         var artifactReport = command == "build"
             ? ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter)
@@ -1009,7 +1009,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "run_dotnet_build", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", CancellationToken.None)
+        var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", _cancellationToken)
             .GetAwaiter().GetResult();
         WriteAudit("completed", "run_dotnet_build", target);
         return AgentToolResult.Success(output);
