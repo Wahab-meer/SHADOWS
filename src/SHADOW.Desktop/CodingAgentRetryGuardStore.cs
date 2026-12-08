@@ -47,7 +47,7 @@ internal sealed class CodingAgentRetryGuardStore
         if (!_guards.TryGetValue(conversationId, out var guard))
         {
             guard = new CodingAgentRetryGuard();
-            Attach(conversationId, guard);
+            Attach(guard);
             _guards.Add(conversationId, guard);
             SaveSafely();
         }
