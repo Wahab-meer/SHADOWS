@@ -69,6 +69,30 @@ public partial class SkillLibraryWindow : Window
         catch (Exception ex) { PracticeHistoryList.ItemsSource = new[] { "Could not load practice history: " + ex.Message }; }
     }
 
+    private void CreatePracticePlan_Click(object sender, RoutedEventArgs e)
+    {
+        if (SkillList.SelectedItem is not LearnedSkill skill)
+        {
+            StatusText.Text = "Select a skill before creating a practice plan.";
+            return;
+        }
+        try
+        {
+            var plan = SkillPracticePlanner.Create(skill);
+            PracticePlanOutput.Text = plan.Task + Environment.NewLine + Environment.NewLine +
+                "SUCCESS CRITERIA" + Environment.NewLine +
+                string.Join(Environment.NewLine, plan.SuccessCriteria.Select((item, index) => $"{index + 1}. {item}")) +
+                Environment.NewLine + Environment.NewLine + plan.ReviewGuidance;
+            PracticeTaskInput.Text = plan.Task;
+            StatusText.Text = "Practice plan prepared. It will not run or modify your project automatically.";
+        }
+        catch (Exception ex)
+        {
+            PracticePlanOutput.Text = "";
+            StatusText.Text = "Could not create practice plan: " + ex.Message;
+        }
+    }
+
     private async void SavePractice_Click(object sender, RoutedEventArgs e)
     {
         if (SkillList.SelectedItem is not LearnedSkill skill)
