@@ -32,11 +32,26 @@ internal static class SpeechLanguageSupport
         if (!string.Equals(responseLanguage, "auto", StringComparison.OrdinalIgnoreCase))
             return responseLanguage;
 
-        return text.Any(character =>
+        var containsUrduScript = text.Any(character =>
             character is >= '\u0600' and <= '\u06FF' or
             >= '\u0750' and <= '\u077F' or
-            >= '\u08A0' and <= '\u08FF')
-            ? "ur-PK"
-            : "en-US";
+            >= '\u08A0' and <= '\u08FF');
+        if (containsUrduScript)
+            return "ur-PK";
+
+        // A small conservative vocabulary catches common Roman Urdu without
+        // treating every Latin-script message as Urdu.
+        var romanUrduWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "assalam", "alaikum", "mera", "meri", "mujhe", "aap", "ap", "tum",
+            "kaise", "kaisay", "hai", "hain", "ho", "kya", "kyun", "kyu",
+            "mein", "main", "karna", "karo", "karen", "chahiye", "theek",
+            "shukriya", "madad", "samajh", "samajhna", "urdu", "zara",
+            "acha", "achha", "nahi", "nahin", "haan", "han", "bolo", "batayein"
+        };
+        var romanUrduMatches = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => new string(word.Where(char.IsLetter).ToArray()))
+            .Count(word => romanUrduWords.Contains(word));
+        return romanUrduMatches >= 2 ? "ur-PK" : "en-US";
     }
 }
