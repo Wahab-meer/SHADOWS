@@ -1,24 +1,36 @@
 # Architecture
 
+## Current implementation
+
+SHADOW is currently a single .NET 8 WPF desktop application plus a console smoke-test project. The UI windows own presentation and user interaction; focused service classes handle provider requests, SQLite persistence, credential storage, file search/recovery, and computer-control policy.
+
+- **SHADOW.Desktop** — WPF dashboard and feature windows, OpenAI-compatible chat client, SQLite chat history and explicit memory, Windows Credential Manager integration, rotating local diagnostics, Windows speech adapters, bounded local file search/document extraction, persistent quarantine history, and confirmation-gated computer-control actions.
+- **SHADOW.SmokeTests** — executable smoke tests for memory CRUD/search, file quarantine/history/restore safety, and computer-control allow-list/path validation.
+- **GitHub Actions** — Windows build and smoke tests, plus self-contained x64/x86 publish and Inno Setup installer packaging.
+
+The proposed SHADOW.Core, SHADOW.Infrastructure, and broader automated UI-test projects are not yet present. They remain possible future refactoring targets rather than current architecture.
+
 ## Design principles
+
 1. Keep the WPF shell responsive and lightweight.
-2. Keep network AI, voice engines and automation behind interfaces.
-3. Do not block the UI thread during I/O or model operations.
-4. Treat model output as untrusted input; never execute it directly.
+2. Keep network AI, voice engines, persistence, and automation behind focused service boundaries.
+3. Do not block the UI thread during network, file, or model operations.
+4. Treat model output and retrieved documents as untrusted input; never execute them directly.
 5. Require explicit user approval for consequential computer actions.
 6. Make online/offline capability visible and honest.
-
-## Proposed layers
-- **SHADOW.Desktop** — WPF views, navigation, user interaction, local SQLite chat history, Windows Credential Manager, rotating logs, and local Windows speech recognition/text-to-speech, and read-only local file search.
-- **SHADOW.Core** — contracts, domain models, permissions and orchestration.
-- **SHADOW.Infrastructure** — HTTP clients, SQLite, logging and secure settings.
-- **SHADOW.Tests** — unit and integration tests.
+7. Prefer reversible file operations; never silently overwrite or permanently delete user files.
 
 ## Low-resource target
-The first supported configuration is Windows 11 with 4 GB RAM and an older dual-core CPU. Avoid bundling a large local LLM. Cloud inference is optional and requires the user's own provider credentials. Local functionality should remain useful without an internet connection.
+
+The baseline target is Windows 10/11 with 4 GB RAM and an older Intel CPU. SHADOW does not bundle a large local language model. AI chat requires a configured OpenAI-compatible provider; a provider running locally on the same PC may be used if it exposes the supported API. Local speech, file operations, saved memory, and dashboard functions do not require cloud inference.
+
+Wake-word activation and a bundled offline model remain deferred until idle-resource use, false activation, model footprint, and response latency are measured on target hardware.
 
 ## Security boundaries
-- API secrets must not be stored in source code or plain-text configuration.
-- File deletion, overwrite, install, admin and system-setting actions require confirmation.
-- Automation should use allow-listed actions and validated arguments.
-- Log action outcomes without logging secrets or private document contents.
+
+- API secrets are stored in the current Windows user's Credential Manager, not in source code or plain-text settings.
+- Chat history and saved memories currently reside in an unencrypted local SQLite database.
+- File search and document extraction are bounded; quarantined files have persistent JSON history and selected-item restore. Restore refuses overwrite.
+- Computer control is limited to a strict application allow-list, resolves executables from the Windows system directory, requires per-action confirmation, and writes a local audit record before launch.
+- Broad shell, keyboard/mouse automation, administrative actions, permanent file deletion, and system-setting changes are not enabled.
+- Audit records avoid prompts, credentials, and private document contents.
