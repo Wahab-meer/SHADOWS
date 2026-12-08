@@ -205,6 +205,11 @@ try
         "browser workflow rejects unsupported actions");
     Check(!agentTools.Execute("browser_workflow", """{"steps":[{"action":"wait_for","selector":"#result"}]}""").IsSuccess,
         "browser workflow requires approval before waiting for page state");
+    var resumedWorkflow = agentTools.Execute("browser_workflow", """{"start_at":2,"steps":[{"action":"navigate","url":"https://example.com"},{"action":"read"}]}""");
+    Check(!resumedWorkflow.IsSuccess && resumedWorkflow.Message.Contains("Step 1: skipped by explicit resume request", StringComparison.Ordinal),
+        "workflow recovery skips completed steps when explicitly resumed from a checkpoint");
+    Check(!agentTools.Execute("browser_workflow", """{"start_at":2,"steps":[{"action":"read"}]}""").IsSuccess,
+        "workflow recovery rejects a checkpoint outside the submitted sequence");
     var protectedSession = BrowserSessionVault.Protect("""{"cookies":[{"name":"session","value":"test-secret"}],"origins":[]}""");
     Check(!System.Text.Encoding.UTF8.GetString(protectedSession).Contains("test-secret", StringComparison.Ordinal),
         "DPAPI-encrypted browser session bytes do not expose plaintext cookie values");
