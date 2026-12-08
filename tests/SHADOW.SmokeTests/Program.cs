@@ -164,6 +164,7 @@ try
         "skill practice enforces a one-to-five rating");
 
     await skillStore.DeleteAsync(skillId);
+    await skillStore.DeleteAsync(urduSkillId);
     Check((await skillStore.SearchAsync()).Count == 0,
         "skill library deletes the selected skill by ID");
 
