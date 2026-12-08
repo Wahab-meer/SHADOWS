@@ -29,6 +29,12 @@ Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(9): error C2143: syntax e
 Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(15): error C2440: cannot convert from 'const char *' to 'int'")
       .Contains("source and destination types"),
     "build diagnostic analyzer provides targeted MSVC conversion-error guidance");
+Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(22): error C2664: cannot convert argument 1")
+      .Contains("function argument types"),
+    "build diagnostic analyzer provides targeted MSVC function argument guidance");
+Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(3): fatal error C1083: Cannot open include file: 'missing.h'")
+      .Contains("include or source path"),
+    "build diagnostic analyzer provides targeted MSVC missing-include guidance");
 Check(BuildDiagnosticAnalyzer.Analyze("Build succeeded.").Contains("No structured"),
     "build diagnostic analyzer safely handles logs without structured diagnostics");
 Check(BuildDiagnosticAnalyzer.Analyze("src/App.ts(4,9): error TS2304: Cannot find name 'missingValue'.").Contains("TS2304") &&
