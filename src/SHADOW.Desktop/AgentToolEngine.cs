@@ -567,8 +567,17 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
         var output = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, CancellationToken.None)
             .GetAwaiter().GetResult();
-        WriteAudit("completed", "run_project_build", target);
-        return AgentToolResult.Success(output);
+        var artifactReport = command == "build"
+            ? ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter)
+            : Array.Empty<string>();
+        WriteAudit("completed", "run_project_build", target + "; artifacts=" + artifactReport.Count);
+        var report = artifactReport.Count == 0
+            ? output + Environment.NewLine + (command == "build"
+                ? "Build command succeeded, but no known deliverable was found in the adapter's standard output folders. Check the project configuration and output path."
+                : "Tests completed successfully; no build artifact was expected.")
+            : output + Environment.NewLine + "Verified build artifacts:" + Environment.NewLine +
+              string.Join(Environment.NewLine, artifactReport);
+        return AgentToolResult.Success(report);
     }
 
     private AgentToolResult RunDotnetBuild(JsonElement root)
