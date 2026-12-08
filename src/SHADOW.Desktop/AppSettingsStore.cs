@@ -9,6 +9,8 @@ internal sealed class AppSettings
     public string Model { get; set; } = "gpt-4o-mini";
     public string SpeechRecognitionCulture { get; set; } = "ur-PK";
     public string ResponseLanguage { get; set; } = "ur-PK";
+    public bool EnableCloudSpeechRecognition { get; set; }
+    public string CloudSpeechModel { get; set; } = "gpt-4o-mini-transcribe";
 }
 
 internal static class AppSettingsStore
