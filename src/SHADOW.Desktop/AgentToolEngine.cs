@@ -555,8 +555,8 @@ internal sealed class AgentToolEngine
         var name = ReadRequiredString(root, "name");
         var category = ReadRequiredString(root, "category");
         var source = ReadOptionalString(root, "source", 500);
-        var summary = ReadRequiredString(root, "summary");
-        var techniques = ReadRequiredString(root, "techniques");
+        var summary = ReadContentString(root, "summary");
+        var techniques = ReadContentString(root, "techniques");
         var examples = ReadOptionalString(root, "examples", 8000);
         var target = name + " [" + category + "]";
         if (!_requestApproval("Save learned skill to local library", target))
