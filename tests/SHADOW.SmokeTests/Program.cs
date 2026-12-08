@@ -1028,6 +1028,40 @@ finally
     Directory.Delete(speechTestRoot, recursive: true);
 }
 
+
+var synthesisHandler = new StubHttpMessageHandler(async request =>
+{
+    var json = await request.Content!.ReadAsStringAsync();
+    using var payload = System.Text.Json.JsonDocument.Parse(json);
+    Check(request.RequestUri!.AbsoluteUri == "https://speech.example/v1/audio/speech",
+        "natural speech synthesis targets the configured HTTPS audio endpoint");
+    Check(request.Headers.Authorization?.Parameter == "test-api-key",
+        "natural speech synthesis uses the saved provider credential");
+    Check(payload.RootElement.GetProperty("model").GetString() == "tts-1" &&
+          payload.RootElement.GetProperty("voice").GetString() == "nova" &&
+          payload.RootElement.GetProperty("input").GetString() == "السلام علیکم",
+        "natural speech synthesis sends the selected voice, model, and exact Urdu text");
+    return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+    {
+        Content = new ByteArrayContent([0x49, 0x44, 0x33, 0x04])
+    };
+});
+using (var synthesisClient = new HttpClient(synthesisHandler))
+{
+    var audio = await new CloudSpeechSynthesisService(synthesisClient).SynthesizeAsync(
+        "السلام علیکم", "https://speech.example/v1", "test-api-key", "tts-1", "nova");
+    Check(audio.SequenceEqual(new byte[] { 0x49, 0x44, 0x33, 0x04 }),
+        "natural speech synthesis returns provider audio bytes for playback");
+}
+await CheckThrowsAsync<InvalidOperationException>(
+    () => new CloudSpeechSynthesisService(new HttpClient(new StubHttpMessageHandler(_ =>
+        throw new InvalidOperationException("Insecure TTS endpoint must not be contacted"))))
+        .SynthesizeAsync("السلام", "http://speech.example/v1", "test-api-key", "tts-1", "nova"),
+    "natural speech synthesis rejects insecure remote endpoints");
+await CheckThrowsAsync<InvalidOperationException>(
+    () => new CloudSpeechSynthesisService().SynthesizeAsync("السلام", "https://speech.example/v1", "", "tts-1", "nova"),
+    "natural speech synthesis refuses requests without a provider key");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
