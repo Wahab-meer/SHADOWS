@@ -22,6 +22,8 @@ internal sealed class AgentToolEngine
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
     [
+        new("review_failed_fix", "Review a failed, user-approved fix attempt by comparing the supplied change summary with fresh bounded build diagnostics and workspace source excerpts. Read-only: does not edit files or run commands; any revised edit must be separately proposed and approved through apply_fix_and_verify.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"output":{"type":"string","minLength":1,"maxLength":12000,"description":"Latest build or test output"},"previous_change_summary":{"type":"string","minLength":1,"maxLength":2000,"description":"Brief explanation of the last reviewed change and what it attempted to fix"}},"required":["workspace","output","previous_change_summary"],"additionalProperties":false}"""),
         new("inspect_build_diagnostic_source", "Analyze bounded .NET/MSBuild, MSVC, TypeScript, GCC/Clang, Dart, and Rust diagnostics; read a small source excerpt around supported file/line locations from the selected workspace. Refuses paths outside the workspace, unsupported files, reparse points, and files over 64 KB. Does not edit files or execute commands.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"output":{"type":"string","minLength":1,"maxLength":12000,"description":"Build output containing file and line diagnostics"}},"required":["workspace","output"],"additionalProperties":false}"""),
         new("discover_toolchains", "Check whether known SDKs and build tools are present for a project profile. Read-only; does not execute programs or install anything.",
@@ -116,6 +118,7 @@ internal sealed class AgentToolEngine
 
             return toolName switch
             {
+                "review_failed_fix" => ReviewFailedFix(root),
                 "inspect_build_diagnostic_source" => AgentToolResult.Success(BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(ReadContentString(root, "output"), ReadRequiredString(root, "workspace"))),
                 "analyze_build_diagnostics" => AgentToolResult.Success(BuildDiagnosticAnalyzer.Analyze(ReadContentString(root, "output"))),
                 "discover_toolchains" => AgentToolResult.Success(ToolchainDiscovery.Discover(ReadOptionalString(root, "profile_id", 80))),
@@ -173,6 +176,21 @@ internal sealed class AgentToolEngine
             AppLog.Error("agent.tool.failed", ex);
             return AgentToolResult.Failure("The requested action failed: " + Limit(ex.Message, 240));
         }
+    }
+
+    private AgentToolResult ReviewFailedFix(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var output = ReadContentString(root, "output");
+        var previousChange = ReadContentString(root, "previous_change_summary");
+        if (previousChange.Length > 2000)
+            return AgentToolResult.Failure("The previous change summary exceeds the 2 KB review limit.");
+
+        var diagnosis = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(output, workspace);
+        var review = "Read-only failed-fix review. Previous reviewed change: " + Limit(previousChange, 2000) +
+            Environment.NewLine + diagnosis +
+            Environment.NewLine + "Next step: compare the new diagnostics and source excerpt with the previous change; propose one revised exact edit for user review. Do not apply it automatically. Use apply_fix_and_verify only after separate user approval; build and tests will request their own approvals.";
+        return AgentToolResult.Success(Limit(review, 16000));
     }
 
     private AgentToolResult OpenBrowser(string rawUrl)
