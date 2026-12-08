@@ -21,6 +21,17 @@ Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check sp
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
 Check(BuildDiagnosticAnalyzer.Analyze("Build succeeded.").Contains("No structured"),
     "build diagnostic analyzer safely handles logs without structured diagnostics");
+Check(BuildDiagnosticAnalyzer.Analyze("src/App.ts(4,9): error TS2304: Cannot find name 'missingValue'.").Contains("TS2304") &&
+      BuildDiagnosticAnalyzer.Analyze("src/App.ts(4,9): error TS2304: Cannot find name 'missingValue'.").Contains("TypeScript"),
+    "build diagnostic analyzer recognizes TypeScript compiler errors");
+Check(BuildDiagnosticAnalyzer.Analyze("src/main.c:7:3: error: expected ';' before '}'").Contains("src/main.c(7,3)") &&
+      BuildDiagnosticAnalyzer.Analyze("src/main.c:7:3: error: expected ';' before '}'").Contains("GENERAL"),
+    "build diagnostic analyzer recognizes GCC and Clang file-line-column errors");
+Check(BuildDiagnosticAnalyzer.Analyze("error[E0308]: mismatched types").Contains("E0308") &&
+      BuildDiagnosticAnalyzer.Analyze("error[E0308]: mismatched types").Contains("Rust compiler"),
+    "build diagnostic analyzer recognizes Rust compiler error codes");
+Check(BuildDiagnosticAnalyzer.Analyze("lib/main.dart:12:5: Error: Undefined name 'missingValue'.").Contains("lib/main.dart(12,5)"),
+    "build diagnostic analyzer recognizes Dart analyzer errors");
 try
 {
     BuildDiagnosticAnalyzer.Analyze(new string('x', 12001));
