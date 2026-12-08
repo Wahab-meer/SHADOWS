@@ -231,12 +231,14 @@ public partial class VoiceWindow : Window
             if (string.IsNullOrWhiteSpace(apiKey))
                 throw new InvalidOperationException("The saved API key is missing. Add it again in Settings.");
 
-            StatusText.Text = "Sending the confirmed recording securely for Urdu transcription…";
+            var transcriptionLanguage = SpeechLanguageSupport.ResolveTranscriptionLanguage(settings.SpeechRecognitionCulture);
+            StatusText.Text = $"Sending the confirmed recording securely for {settings.SpeechRecognitionCulture} transcription…";
             var transcript = await new CloudSpeechTranscriptionService().TranscribeAsync(
                 wavPath,
                 settings.ApiBaseUrl,
                 apiKey,
-                settings.CloudSpeechModel);
+                settings.CloudSpeechModel,
+                transcriptionLanguage);
             TranscriptBox.AppendText(transcript + Environment.NewLine);
             TranscriptBox.ScrollToEnd();
             StatusText.Text = "Urdu transcription completed. Review the text before sending it to AI Chat.";
