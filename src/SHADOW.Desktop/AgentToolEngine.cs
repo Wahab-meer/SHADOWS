@@ -22,6 +22,8 @@ internal sealed class AgentToolEngine
     [
         new("discover_toolchains", "Check whether known SDKs and build tools are present for a project profile. Read-only; does not execute programs or install anything.",
             """{"type":"object","properties":{"profile_id":{"type":"string","maxLength":80,"description":"Profile ID from project analysis, or all to inventory all known tools"}},"additionalProperties":false}"""),
+        new("create_ios_build_handoff", "Create an approval-gated Markdown handoff document for building and signing an iOS project on macOS with Xcode. This does not run Xcode or claim an iOS build succeeded.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"project_path":{"type":"string","description":"Project directory relative to the workspace"}},"required":["workspace","project_path"],"additionalProperties":false}"""),
         new("analyze_project_request", "Classify a software project request and recommend a platform-specific stack, SDKs, deliverables, and constraints. Analysis only; does not install tools or modify files.",
             """{"type":"object","properties":{"request":{"type":"string","minLength":1,"maxLength":4000,"description":"Plain-language description of the software the user wants built"}},"required":["request"],"additionalProperties":false}"""),
         new("open_browser", "Open a validated HTTPS website in the default browser.",
@@ -86,6 +88,7 @@ internal sealed class AgentToolEngine
             {
                 "discover_toolchains" => AgentToolResult.Success(ToolchainDiscovery.Discover(ReadOptionalString(root, "profile_id", 80))),
                 "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
+                "create_ios_build_handoff" => CreateIosBuildHandoff(root),
                 "open_browser" => OpenBrowser(ReadRequiredString(root, "url")),
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
@@ -542,6 +545,36 @@ internal sealed class AgentToolEngine
         var created = AgentWorkspaceService.CreateFile(workspace, relativePath, content);
         WriteAudit("completed", "create_workspace_file", created);
         return AgentToolResult.Success("Created new file: " + created);
+    }
+
+    private AgentToolResult CreateIosBuildHandoff(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var projectPath = ReadRequiredString(root, "project_path");
+        var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        if (string.IsNullOrWhiteSpace(projectPath) || Path.IsPathFullyQualified(projectPath))
+            return AgentToolResult.Failure("Provide a project directory relative to the workspace.");
+        var target = Path.GetFullPath(Path.Combine(rootPath, projectPath));
+        var relative = Path.GetRelativePath(rootPath, target);
+        if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            Path.IsPathRooted(relative) || !Directory.Exists(target))
+            return AgentToolResult.Failure("The selected project directory must exist inside the workspace.");
+        var content = IosBuildHandoff.CreateMarkdown(target, OperatingSystem.IsMacOS(),
+            ToolchainDiscovery.FindToolExecutable("xcodebuild") is not null);
+        var destination = Path.Combine(target, "IOS-BUILD-HANDOFF.md");
+        if (!_requestApproval("Create iOS/macOS Xcode build handoff (no overwrite)", destination))
+        {
+            WriteAudit("denied", "create_ios_build_handoff", destination);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "create_ios_build_handoff", destination))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var created = AgentWorkspaceService.CreateFile(workspace, Path.Combine(projectPath, "IOS-BUILD-HANDOFF.md"), content);
+        WriteAudit("completed", "create_ios_build_handoff", created);
+        return AgentToolResult.Success("Created iOS build handoff document: " + created +
+            Environment.NewLine + (OperatingSystem.IsMacOS() && ToolchainDiscovery.FindToolExecutable("xcodebuild") is not null
+                ? "macOS and xcodebuild were detected. Review scheme, signing, and team settings before running the documented commands."
+                : "This host cannot perform an official iOS build. Transfer the project and this handoff document to a Mac with Xcode; no build was run."));
     }
 
     private AgentToolResult RunProjectBuild(JsonElement root)
