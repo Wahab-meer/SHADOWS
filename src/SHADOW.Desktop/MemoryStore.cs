@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Microsoft.Data.Sqlite;
 
@@ -33,6 +34,8 @@ internal sealed class MemoryStore
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
         var term = searchTerm?.Trim();
+        if (term?.Length > 200)
+            throw new ArgumentException("Memory search must be 200 characters or fewer.", nameof(searchTerm));
         if (string.IsNullOrWhiteSpace(term))
         {
             command.CommandText = "SELECT Id, Category, Content, CreatedUtc FROM MemoryEntries ORDER BY CreatedUtc DESC LIMIT 500;";
@@ -54,7 +57,8 @@ internal sealed class MemoryStore
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
             entries.Add(new MemoryEntry(reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
-                DateTime.TryParse(reader.GetString(3), out var date) ? date : DateTime.UtcNow));
+                DateTime.TryParse(reader.GetString(3), CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out var date) ? date : DateTime.UtcNow));
         return entries;
     }
 
