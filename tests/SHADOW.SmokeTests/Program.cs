@@ -106,6 +106,15 @@ try
         () => skillStore.SaveAsync("Invalid", "General", "", "summary", new string('x', 8001)),
         "skill library enforces bounded lesson technique storage");
 
+    var practicePlan = SkillPracticePlanner.Create(savedSkills[0]);
+    Check(practicePlan.SkillId == skillId && practicePlan.SuccessCriteria.Count == 3 &&
+          practicePlan.Task.Contains("reversible example", StringComparison.OrdinalIgnoreCase) &&
+          practicePlan.ReviewGuidance.Contains("user", StringComparison.OrdinalIgnoreCase),
+        "guided practice planner creates bounded criteria and preserves explicit user review");
+    await CheckThrowsAsync<ArgumentException>(() => Task.Run(() => SkillPracticePlanner.Create(
+        savedSkills[0] with { Techniques = "" })),
+        "guided practice planner rejects skills without actionable techniques");
+
     var practiceStore = new SkillPracticeStore(tempDirectory);
     var practiceId = await practiceStore.SaveAsync(skillId, "Trim a video timeline", "success", 5,
         "Used ripple delete and checked audio sync.");
