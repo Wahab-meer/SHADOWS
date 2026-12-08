@@ -435,6 +435,17 @@ try
           await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }" &&
           conflictMessage.Contains("newer content was preserved", StringComparison.Ordinal),
         "coding-agent rollback refuses to overwrite source content changed after verification");
+
+    var encodingSample = Path.Combine(workspace, "src", "EncodingSample.cs");
+    var originalEncodingBytes = new byte[] { 0xEF, 0xBB, 0xBF }
+        .Concat(System.Text.Encoding.UTF8.GetBytes("class EncodingSample { }")).ToArray();
+    await File.WriteAllBytesAsync(encodingSample, originalEncodingBytes);
+    var encodingEdit = AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "EncodingSample.cs"),
+        "class EncodingSample { }", "class EncodingSample { int Value => 1; }");
+    Check(AgentWorkspaceService.TryRestoreBackup(workspace, Path.Combine("src", "EncodingSample.cs"),
+          "class EncodingSample { int Value => 1; }", encodingEdit.BackupPath, out _) &&
+          (await File.ReadAllBytesAsync(encodingSample)).SequenceEqual(originalEncodingBytes),
+        "coding-agent rollback preserves the original source-file bytes and UTF-8 BOM");
     try
     {
         AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "Sample.cs"), editedSource, "stale edit");
