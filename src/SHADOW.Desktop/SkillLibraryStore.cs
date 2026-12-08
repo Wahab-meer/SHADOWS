@@ -96,8 +96,11 @@ internal sealed class SkillLibraryStore
         limit = Math.Clamp(limit, 1, 10);
         var terms = NormalizeSearchText(task).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(term => term.Length >= 3)
+            .SelectMany(term => RomanUrduAliases.TryGetValue(term, out var aliases)
+                ? new[] { term }.Concat(aliases)
+                : new[] { term })
             .Distinct(StringComparer.Ordinal)
-            .Take(16)
+            .Take(32)
             .ToArray();
         if (terms.Length == 0) return Array.Empty<LearnedSkill>();
 
@@ -171,6 +174,27 @@ internal sealed class SkillLibraryStore
         if (value.Length > max) throw new ArgumentException("Text exceeds the " + max + " character limit.");
         return value;
     }
+
+    // Small, explicit cross-script vocabulary for common assistant tasks.
+    // It is a retrieval aid, not a claim of complete Urdu transliteration.
+    private static readonly IReadOnlyDictionary<string, string[]> RomanUrduAliases =
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["urdu"] = ["اردو"], ["اردو"] = ["urdu"],
+            ["awaz"] = ["آواز"], ["awaaz"] = ["آواز"], ["آواز"] = ["awaz", "awaaz"],
+            ["samajhna"] = ["سمجھنا"], ["سمجھنا"] = ["samajhna"],
+            ["seekhna"] = ["سیکھنا"], ["سیکھنا"] = ["seekhna"],
+            ["bolna"] = ["بولنا"], ["بولنا"] = ["bolna"],
+            ["likhna"] = ["لکھنا"], ["لکھنا"] = ["likhna"],
+            ["zaban"] = ["زبان"], ["zubaan"] = ["زبان"], ["زبان"] = ["zaban", "zubaan"],
+            ["kaam"] = ["کام"], ["کام"] = ["kaam"],
+            ["madad"] = ["مدد"], ["مدد"] = ["madad"],
+            ["yaad"] = ["یاد"], ["یاد"] = ["yaad"],
+            ["computer"] = ["کمپیوٹر"], ["کمپیوٹر"] = ["computer"],
+            ["file"] = ["فائل"], ["فائل"] = ["file"],
+            ["video"] = ["ویڈیو"], ["ویڈیو"] = ["video"],
+            ["mahارت"] = ["مہارت"], ["مہارت"] = ["maharat"]
+        };
 
     private static string NormalizeSearchText(string value)
     {
