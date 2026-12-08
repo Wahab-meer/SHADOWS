@@ -36,6 +36,10 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"category":{"type":"string","maxLength":60},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
         new("delete_learned_skill", "Delete one saved skill by its exact numeric ID after explicit user approval.",
             """{"type":"object","properties":{"id":{"type":"integer","minimum":1}},"required":["id"],"additionalProperties":false}"""),
+        new("save_course_lesson", "Save one reviewed transcript or caption excerpt with its HTTPS source, section, and time range into the local course notebook. Requires explicit approval; only the supplied excerpt is stored, not an entire video.",
+            """{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":200},"source_url":{"type":"string","minLength":1,"maxLength":2048},"platform":{"type":"string","minLength":1,"maxLength":40},"section":{"type":"string","maxLength":200},"transcript":{"type":"string","minLength":1,"maxLength":8000},"notes":{"type":"string","maxLength":4000},"start_seconds":{"type":"integer","minimum":0},"end_seconds":{"type":"integer","minimum":0,"maximum":86400}},"required":["title","source_url","platform","transcript","start_seconds","end_seconds"],"additionalProperties":false}"""),
+        new("search_course_lessons", "Search saved course transcript excerpts and notes. Read-only.",
+            """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
         new("open_browser", "Open a validated HTTPS website in the default browser.",
             """{"type":"object","properties":{"url":{"type":"string","description":"HTTPS URL to open"}},"required":["url"],"additionalProperties":false}"""),
         new("launch_app", "Launch one of SHADOW's explicitly allow-listed Windows applications.",
@@ -107,6 +111,8 @@ internal sealed class AgentToolEngine
                 "save_learned_skill" => SaveLearnedSkill(root),
                 "search_learned_skills" => SearchLearnedSkills(root),
                 "delete_learned_skill" => DeleteLearnedSkill(root),
+                "save_course_lesson" => SaveCourseLesson(root),
+                "search_course_lessons" => SearchCourseLessons(root),
                 "create_ios_build_handoff" => CreateIosBuildHandoff(root),
                 "open_project_in_ide" => OpenProjectInIde(root),
                 "apply_workspace_edit" => ApplyWorkspaceEdit(root),
@@ -600,6 +606,42 @@ internal sealed class AgentToolEngine
         new SkillLibraryStore().DeleteAsync(id).GetAwaiter().GetResult();
         WriteAudit("completed", "delete_learned_skill", target);
         return AgentToolResult.Success("Deleted " + target + " from the local skill library.");
+    }
+
+    private AgentToolResult SaveCourseLesson(JsonElement root)
+    {
+        var title = ReadRequiredString(root, "title");
+        var sourceUrl = ReadRequiredString(root, "source_url");
+        var platform = ReadRequiredString(root, "platform");
+        var section = ReadOptionalString(root, "section", 200);
+        var transcript = ReadContentString(root, "transcript");
+        var notes = ReadOptionalString(root, "notes", 4000);
+        var start = ReadRequiredInt(root, "start_seconds");
+        var end = ReadRequiredInt(root, "end_seconds");
+        var target = title + " | " + sourceUrl + " | " + start + "-" + end + " sec";
+        if (!_requestApproval("Save reviewed course lesson excerpt", target))
+        {
+            WriteAudit("denied", "save_course_lesson", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "save_course_lesson", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var id = new CourseLessonStore().SaveAsync(title, sourceUrl, platform, section,
+            transcript, notes, start, end).GetAwaiter().GetResult();
+        WriteAudit("completed", "save_course_lesson", "lesson_id=" + id);
+        return AgentToolResult.Success("Saved lesson excerpt ID " + id +
+            " with source URL and time range. Only the supplied transcript/caption excerpt was stored; this does not mean the full video was analyzed.");
+    }
+
+    private AgentToolResult SearchCourseLessons(JsonElement root)
+    {
+        var query = ReadOptionalString(root, "query", 200);
+        var limit = root.TryGetProperty("limit", out var limitElement) && limitElement.ValueKind == JsonValueKind.Number
+            ? Math.Clamp(limitElement.GetInt32(), 1, 50) : 20;
+        var lessons = new CourseLessonStore().SearchAsync(query, limit).GetAwaiter().GetResult();
+        if (lessons.Count == 0) return AgentToolResult.Success("No saved course lesson excerpts matched the search.");
+        return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, lessons.Select(lesson =>
+            $"ID: {lesson.Id} | {lesson.Title} | {lesson.Platform} | {lesson.Section}\nSource: {lesson.SourceUrl}\nTime: {TimeSpan.FromSeconds(lesson.StartSeconds):hh\\:mm\\:ss}–{TimeSpan.FromSeconds(lesson.EndSeconds):hh\\:mm\\:ss}\nNotes: {lesson.Notes}\nTranscript: {lesson.Transcript}")));
     }
 
     private AgentToolResult CreateWorkspaceFile(JsonElement root)
