@@ -191,7 +191,7 @@ internal sealed class AgentToolEngine
     {
         var workspace = ReadRequiredString(root, "workspace");
         var relativePath = ReadRequiredString(root, "relative_path");
-        var content = ReadRequiredString(root, "content");
+        var content = ReadContentString(root, "content");
         if (content.Length > 128 * 1024)
             return AgentToolResult.Failure("New file content exceeds the 128 KB limit.");
         var target = Path.GetFullPath(Path.Combine(AgentWorkspaceService.ResolveRoot(workspace), relativePath));
@@ -241,6 +241,13 @@ internal sealed class AgentToolEngine
         if (result.Length > maxLength)
             throw new ArgumentException("Argument is too long: " + property);
         return result;
+    }
+
+    private static string ReadContentString(JsonElement root, string property)
+    {
+        if (!root.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.String)
+            throw new ArgumentException("Missing required string argument: " + property);
+        return value.GetString() ?? string.Empty;
     }
 
     private static string ReadRequiredString(JsonElement root, string property)
