@@ -195,7 +195,7 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = false;
             StartCloudButton.IsEnabled = false;
             StopCloudButton.IsEnabled = true;
-            StatusText.Text = $"Recording Urdu audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
+            StatusText.Text = $"Recording audio locally in {settings.SpeechRecognitionCulture} through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
             AppLog.Info("voice.cloud_recording.started", $"device={device.DeviceNumber}");
         }
         catch (Exception ex)
