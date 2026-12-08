@@ -152,7 +152,11 @@ try
           availableTools.Any(tool => tool.Name == "browser_switch_tab") &&
           availableTools.Any(tool => tool.Name == "browser_close_tab") &&
           availableTools.Any(tool => tool.Name == "browser_session_status") &&
-          availableTools.Any(tool => tool.Name == "browser_end_session"),
+          availableTools.Any(tool => tool.Name == "browser_end_session") &&
+          availableTools.Any(tool => tool.Name == "browser_save_session") &&
+          availableTools.Any(tool => tool.Name == "browser_restore_session") &&
+          availableTools.Any(tool => tool.Name == "browser_delete_saved_session") &&
+          availableTools.Any(tool => tool.Name == "browser_saved_session_status"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
@@ -186,6 +190,18 @@ try
         "closing browser tabs cannot run without explicit user approval");
     Check(!agentTools.Execute("browser_end_session", """{}""").IsSuccess,
         "ending a browser session cannot run without explicit user approval");
+    Check(!agentTools.Execute("browser_save_session", """{}""").IsSuccess,
+        "saving sensitive browser cookies requires explicit approval");
+    Check(!agentTools.Execute("browser_restore_session", """{"browser":"chrome"}""").IsSuccess,
+        "restoring saved browser cookies requires explicit approval");
+    Check(!agentTools.Execute("browser_delete_saved_session", """{"browser":"chrome"}""").IsSuccess,
+        "deleting saved browser sessions requires explicit approval");
+    var protectedSession = BrowserSessionVault.Protect("""{"cookies":[{"name":"session","value":"test-secret"}],"origins":[]}""");
+    Check(!System.Text.Encoding.UTF8.GetString(protectedSession).Contains("test-secret", StringComparison.Ordinal),
+        "DPAPI-encrypted browser session bytes do not expose plaintext cookie values");
+    Check(BrowserSessionVault.Unprotect(protectedSession).Contains("test-secret", StringComparison.Ordinal),
+        "DPAPI browser session data round-trips for the current Windows user");
+    System.Security.Cryptography.CryptographicOperations.ZeroMemory(protectedSession);
     var sessionStatus = await BrowserAutomationService.Shared.GetSessionStatusAsync();
     Check(sessionStatus.Contains("No SHADOW browser session is active", StringComparison.Ordinal),
         "browser session status reports an inactive session safely");
