@@ -108,6 +108,42 @@ try
     Check(File.Exists(createdPython), "workspace agent can create Python source files");
     var createdWeb = AgentWorkspaceService.CreateFile(workspace, Path.Combine("web", "app.tsx"), "export default function App() {}");
     Check(File.Exists(createdWeb), "workspace agent can create TypeScript React source files");
+    var nodeProject = Path.Combine(workspace, "node-project");
+    Directory.CreateDirectory(nodeProject);
+    await File.WriteAllTextAsync(Path.Combine(nodeProject, "package.json"), """{"scripts":{"build":"vite build","test":"vitest run"}}""");
+    var nodeBuildPlan = ProjectBuildAdapters.CreatePlan("node", "build", nodeProject);
+    Check(nodeBuildPlan.Executable == "cmd.exe" && nodeBuildPlan.Arguments.Contains("npm run build"),
+        "Node adapter selects a fixed npm build command after validating package scripts");
+    var flutterProject = Path.Combine(workspace, "flutter-project");
+    Directory.CreateDirectory(flutterProject);
+    await File.WriteAllTextAsync(Path.Combine(flutterProject, "pubspec.yaml"), "name: sample");
+    Check(ProjectBuildAdapters.CreatePlan("flutter", "build", flutterProject).Arguments.Contains("flutter build apk"),
+        "Flutter adapter selects the Android APK build command");
+    var gradleProject = Path.Combine(workspace, "gradle-project");
+    Directory.CreateDirectory(gradleProject);
+    await File.WriteAllTextAsync(Path.Combine(gradleProject, "gradlew.bat"), "@echo off");
+    Check(ProjectBuildAdapters.CreatePlan("gradle", "test", gradleProject).Arguments.Contains("gradlew.bat test"),
+        "Gradle adapter uses the project wrapper for tests");
+    var pythonProject = Path.Combine(workspace, "python-project");
+    Directory.CreateDirectory(pythonProject);
+    await File.WriteAllTextAsync(Path.Combine(pythonProject, "pyproject.toml"), "[build-system]");
+    Check(ProjectBuildAdapters.CreatePlan("python", "build", pythonProject).Arguments.SequenceEqual(["-m", "build"]),
+        "Python adapter selects the bounded module build command");
+    var rustProject = Path.Combine(workspace, "rust-project");
+    Directory.CreateDirectory(rustProject);
+    await File.WriteAllTextAsync(Path.Combine(rustProject, "Cargo.toml"), "[package]");
+    Check(ProjectBuildAdapters.CreatePlan("cargo", "test", rustProject).Arguments.SequenceEqual(["test"]),
+        "Rust adapter selects cargo test");
+    try
+    {
+        ProjectBuildAdapters.CreatePlan("node", "deploy", nodeProject);
+        throw new InvalidOperationException("FAIL: unsupported build operations must be rejected");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "project build adapters reject unapproved operations");
+    }
+
     try
     {
         AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "overwrite");
@@ -192,6 +228,7 @@ try
           availableTools.Any(tool => tool.Name == "read_text_file") &&
           availableTools.Any(tool => tool.Name == "create_workspace_file") &&
           availableTools.Any(tool => tool.Name == "run_dotnet_build") &&
+          availableTools.Any(tool => tool.Name == "run_project_build") &&
           availableTools.Any(tool => tool.Name == "browser_navigate") &&
           availableTools.Any(tool => tool.Name == "browser_read_page") &&
           availableTools.Any(tool => tool.Name == "browser_click") &&
@@ -216,6 +253,8 @@ try
         "AI tool registry exposes universal project analysis");
     Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,
         "universal project analysis rejects an empty request");
+    Check(!agentTools.Execute("run_project_build", JsonSerializer.Serialize(new { workspace, project_path = "node-project", adapter = "node", command = "build" })).IsSuccess,
+        "multi-language project builds require explicit user approval");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
     Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
