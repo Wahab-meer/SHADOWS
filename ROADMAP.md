@@ -84,7 +84,9 @@
 - [ ] Chat-integrated tool/function calling and multi-step agent runtime
 - [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
-- [ ] Full IDE-aware coding agent: inspect diagnostics, apply reviewed edits, invoke builds/tests, parse failures, propose fixes, and re-run verification
+- [x] Approval-gated exact source-file edits with expected-content conflict checks and automatic recoverable backups
+- [x] Multi-language source/configuration file reading for IDE project analysis
+- [ ] Full IDE-aware coding agent: parse compiler diagnostics, propose targeted fixes, apply reviewed edits, invoke builds/tests, and re-run verification
 - [ ] YouTube and Meta platform workflows using supported APIs
 - [ ] End-to-end workflow tests with verification and recovery
 
