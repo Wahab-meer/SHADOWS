@@ -934,6 +934,14 @@ internal sealed class AgentToolEngine
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
         }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "apply_fix_and_verify.build", buildTarget);
+            var rollback = RestoreUnverifiedEdit();
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Build was cancelled; the unverified edit was rolled back and this repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback);
+        }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
         {
             WriteAudit("failed", "apply_fix_and_verify.build", buildTarget);
@@ -976,6 +984,14 @@ internal sealed class AgentToolEngine
                 "Updated file: " + edit.Path + Environment.NewLine + "Recoverable backup: " + edit.BackupPath +
                 Environment.NewLine + buildOutput + Environment.NewLine + testOutput +
                 (artifacts.Count > 0 ? Environment.NewLine + "Verified artifacts:" + Environment.NewLine + string.Join(Environment.NewLine, artifacts) : ""));
+        }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "apply_fix_and_verify.test", testTarget);
+            var rollback = RestoreUnverifiedEdit();
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Tests were cancelled after the build succeeded; the unverified edit was rolled back and this repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + buildOutput);
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
         {
