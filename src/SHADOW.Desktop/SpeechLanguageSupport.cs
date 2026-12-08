@@ -12,6 +12,15 @@ internal static class SpeechLanguageSupport
         return CultureInfo.GetCultureInfo(recognitionCulture).TwoLetterISOLanguageName;
     }
 
+    public static string BuildCloudTranscriptionConsentMessage(string recognitionCulture)
+    {
+        if (string.IsNullOrWhiteSpace(recognitionCulture))
+            throw new ArgumentException("A speech-recognition language must be selected.", nameof(recognitionCulture));
+
+        var culture = CultureInfo.GetCultureInfo(recognitionCulture);
+        return $"SHADOW will record from the selected microphone. When you press Stop & transcribe, the recording will be sent over HTTPS to the AI provider configured in Settings for {culture.EnglishName} ({culture.Name}) transcription. The audio is not sent before you press Stop. Continue?";
+    }
+
     public static bool IsRecognizerAvailable(string requestedCulture, IEnumerable<string> installedCultures) =>
         installedCultures.Any(culture => string.Equals(culture, requestedCulture, StringComparison.OrdinalIgnoreCase));
 
