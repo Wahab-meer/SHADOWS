@@ -555,6 +555,9 @@ internal sealed class AgentToolEngine
         var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
         var target = Path.GetFullPath(Path.Combine(rootPath, projectPath));
         _ = ProjectBuildAdapters.CreatePlan(adapter, command, target);
+        var toolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter);
+        if (toolchainIssue is not null)
+            return AgentToolResult.Failure(toolchainIssue);
         var action = $"Run {adapter} project {command}";
         var warning = target + Environment.NewLine +
             "Warning: build scripts, package hooks, tests, and project-defined tasks can execute code. SHADOW runs only fixed adapter commands after your approval.";
