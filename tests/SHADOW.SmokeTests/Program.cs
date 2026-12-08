@@ -16,6 +16,21 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
     throw new InvalidOperationException("FAIL: " + message);
 }
 
+var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
+Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
+    "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
+Check(BuildDiagnosticAnalyzer.Analyze("Build succeeded.").Contains("No structured"),
+    "build diagnostic analyzer safely handles logs without structured diagnostics");
+try
+{
+    BuildDiagnosticAnalyzer.Analyze(new string('x', 12001));
+    throw new InvalidOperationException("FAIL: oversized build logs must be rejected");
+}
+catch (ArgumentException)
+{
+    Check(true, "build diagnostic analyzer enforces its input size limit");
+}
+
 var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewGuid().ToString("N"));
 try
 {
