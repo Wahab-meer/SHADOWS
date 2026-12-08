@@ -56,6 +56,40 @@ internal static class SafeFileOperationService
             .ToArray();
     }
 
+    public static IReadOnlyList<QuarantinedFile> ListQuarantinedFilesRecursive(string rootFolder)
+    {
+        var root = Path.GetFullPath(rootFolder);
+        if (!Directory.Exists(root))
+            throw new DirectoryNotFoundException("The selected recovery root does not exist.");
+
+        var found = new List<QuarantinedFile>();
+        var pending = new Stack<string>();
+        pending.Push(root);
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            var currentInfo = new DirectoryInfo(current);
+            if ((currentInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+                continue;
+
+            var binFolder = Path.Combine(current, QuarantineFolderName);
+            if (Directory.Exists(binFolder))
+                found.AddRange(LoadHistory(binFolder).Where(item => File.Exists(item.QuarantinedPath)));
+
+            foreach (var child in Directory.EnumerateDirectories(current))
+            {
+                if (string.Equals(Path.GetFileName(child), QuarantineFolderName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var childInfo = new DirectoryInfo(child);
+                if ((childInfo.Attributes & FileAttributes.ReparsePoint) == 0)
+                    pending.Push(child);
+            }
+        }
+
+        return found.OrderByDescending(item => item.MovedAtUtc).ToArray();
+    }
+
     public static void Restore(QuarantinedFile item)
     {
         var originalPath = Path.GetFullPath(item.OriginalPath);
