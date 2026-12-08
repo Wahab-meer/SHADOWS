@@ -30,20 +30,28 @@ internal static class ProjectBuildAdapters
         };
     }
 
-    internal static string? ValidateToolchain(string adapter)
+    internal static string[] GetRequiredTools(string adapter, string command)
     {
-        string[] required = adapter switch
+        if (command is not ("build" or "test"))
+            throw new ArgumentException("Only build and test operations are supported.");
+
+        return adapter switch
         {
             "node" => ["node", "npm"],
-            "flutter" => ["flutter", "java", "adb"],
-            "android-native" => ["java", "adb"],
+            "flutter" when command == "test" => ["flutter"],
+            "flutter" => ["flutter", "java"],
+            "android-native" => ["java"],
             "gradle" => ["java"],
             "python" => ["python"],
             "cargo" => ["cargo"],
-            "unity" => [],
-            "unreal" => ["msbuild"],
+            "unity" or "unreal" => [],
             _ => throw new ArgumentException("Unsupported build adapter.")
         };
+    }
+
+    internal static string? ValidateToolchain(string adapter, string command)
+    {
+        var required = GetRequiredTools(adapter, command);
         var missing = required.Where(id => ToolchainDiscovery.FindToolExecutable(id) is null).ToArray();
         if (missing.Length > 0)
             return "Build preflight failed. Missing required tool(s): " + string.Join(", ", missing) +
