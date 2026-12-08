@@ -664,7 +664,8 @@ try
           SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
         "automatic speech voice selection follows Urdu script or English text while respecting explicit language choice");
 
-    var conversationGuardStore = new CodingAgentRetryGuardStore();
+    var guardStatePath = Path.Combine(tempDirectory, "coding-repair-guards.json");
+    var conversationGuardStore = new CodingAgentRetryGuardStore(guardStatePath);
     var conversationGuardA = conversationGuardStore.GetOrCreate("conversation-a");
     Check(ReferenceEquals(conversationGuardA, conversationGuardStore.GetOrCreate("conversation-a")),
         "coding repair guard is reused across messages in the same conversation");
@@ -675,7 +676,7 @@ try
           conversationGuardA.TryConsumeApproval(conversationProposal.Id),
         "first message can consume its conversation-scoped repair approval");
     conversationGuardA.CompleteVerification(false);
-    var restartedGuardStore = new CodingAgentRetryGuardStore();
+    var restartedGuardStore = new CodingAgentRetryGuardStore(guardStatePath);
     var laterMessageGuard = restartedGuardStore.GetOrCreate("conversation-a");
     Check(laterMessageGuard.ProposalCount == 1 &&
           laterMessageGuard.TryCreateProposal("later message retry", out var laterProposal) &&
@@ -687,7 +688,7 @@ try
           interruptedGuard.Approve(interruptedProposal!.Id) &&
           interruptedGuard.TryConsumeApproval(interruptedProposal.Id),
         "repair enters its approved verification phase before simulated restart");
-    var afterInterruptedRestart = new CodingAgentRetryGuardStore().GetOrCreate("conversation-interrupted");
+    var afterInterruptedRestart = new CodingAgentRetryGuardStore(guardStatePath).GetOrCreate("conversation-interrupted");
     Check(afterInterruptedRestart.IsFinished &&
           !afterInterruptedRestart.TryCreateProposal("unsafe automatic retry", out _),
         "an app restart during repair verification restores the conversation in a fail-closed state");
