@@ -23,6 +23,7 @@ public partial class FilesWindow : Window
     {
         InitializeComponent();
         RootFolderInput.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        RefreshUndoState();
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -36,7 +37,10 @@ public partial class FilesWindow : Window
         };
 
         if (dialog.ShowDialog(this) == true)
+        {
             RootFolderInput.Text = dialog.FolderName;
+            RefreshUndoState();
+        }
     }
 
     private async void Search_Click(object sender, RoutedEventArgs e)
@@ -92,6 +96,20 @@ public partial class FilesWindow : Window
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => _searchCts?.Cancel();
+
+    private void RefreshUndoState()
+    {
+        try
+        {
+            UndoButton.IsEnabled = Directory.Exists(RootFolderInput.Text) &&
+                SafeFileOperationService.ListQuarantinedFiles(RootFolderInput.Text).Count > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            UndoButton.IsEnabled = false;
+            AppLog.Error("files.quarantine.history_load_failed", ex);
+        }
+    }
 
     private async void ResultsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -153,7 +171,7 @@ public partial class FilesWindow : Window
 
         var answer = MessageBox.Show(
             this,
-            $"Move this file into a recoverable SHADOW folder?\n\n{_selectedFile.FullPath}\n\nThe file will not be permanently deleted. You can use Undo while this window remains open.",
+            $"Move this file into a recoverable SHADOW folder?\n\n{_selectedFile.FullPath}\n\nThe file will not be permanently deleted. You can restore it later from the selected folder’s SHADOW history.",
             "Confirm safe file move",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -165,7 +183,7 @@ public partial class FilesWindow : Window
             _lastQuarantinedFile = SafeFileOperationService.MoveToQuarantine(_selectedFile.FullPath);
             UndoButton.IsEnabled = true;
             QuarantineButton.IsEnabled = false;
-            StatusText.Text = "File moved to the adjacent .shadow-recycle-bin folder. Undo is available in this window.";
+            StatusText.Text = "File moved safely. Its recovery record is saved in the folder’s SHADOW history.";
             AppLog.Info("files.quarantine.completed");
             Search_Click(sender, e);
         }
@@ -178,12 +196,18 @@ public partial class FilesWindow : Window
 
     private void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (_lastQuarantinedFile is null) return;
         try
         {
-            SafeFileOperationService.Restore(_lastQuarantinedFile);
+            var item = _lastQuarantinedFile ?? SafeFileOperationService.ListQuarantinedFiles(RootFolderInput.Text.Trim()).FirstOrDefault();
+            if (item is null)
+            {
+                StatusText.Text = "No recoverable SHADOW history was found directly inside the selected folder.";
+                UndoButton.IsEnabled = false;
+                return;
+            }
+            SafeFileOperationService.Restore(item);
             _lastQuarantinedFile = null;
-            UndoButton.IsEnabled = false;
+            UndoButton.IsEnabled = SafeFileOperationService.ListQuarantinedFiles(RootFolderInput.Text.Trim()).Count > 0;
             StatusText.Text = "File restored to its original location.";
             AppLog.Info("files.quarantine.undo_completed");
             Search_Click(sender, e);
