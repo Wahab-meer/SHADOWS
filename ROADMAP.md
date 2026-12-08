@@ -97,6 +97,7 @@
 - [x] Course Library imports user-provided SRT/WebVTT caption files locally, splits them into bounded timestamped excerpts, and stores them in the searchable lesson notebook\n- [x] Resumable course checkpoints with source deduplication, saved position/status, searchable progress, and no-backwards checkpoint updates\n- [ ] Automated course/video intake with transcript or captions, chunked analysis, source/time references, and resumable progress\n- [x] Approval-gated saving of reviewed course transcript excerpts into the local lesson notebook\n- [ ] User-approved skill capture from lessons and practical demonstrations\n- [ ] Skill retrieval in task planning and cross-session application\n- [x] Append-only skill practice records with success/partial/failed outcome, 1–5 rating, bounded feedback, and skill ownership validation
 - [x] Approval-gated practice feedback recording and read-only review history tools
 - [x] Skill Library practice-history UI with task, outcome, 1–5 rating, feedback capture, and per-skill history
+- [x] Guided practice plan generation with bounded success criteria, reversible task framing, and explicit human review guidance
 - [ ] Guided practice tasks, explicit quality criteria, and reviewed skill version updates\n- [ ] Graphic design, video editing, and content creation adapters with export verification\n- [ ] Supported YouTube/Meta publishing workflows with final confirmation and status checks\n\n## Platform support
 - [x] Document current .NET 8 platform boundary
 - [ ] Verify Windows 10 x64/x86 and Windows 11 x64 on real devices
