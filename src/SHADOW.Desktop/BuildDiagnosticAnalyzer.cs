@@ -17,6 +17,9 @@ internal static class BuildDiagnosticAnalyzer
     private static readonly Regex RustDiagnostic = new(
         @"^(?<severity>error|warning)(?:\[(?<code>E\d{4})\])?:\s*(?<message>.+)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    private static readonly Regex RustSourceLocation = new(
+        @"^\s*-->\s*(?<file>.+?):(?<line>\d+):(?<column>\d+)\s*$",
+        RegexOptions.Compiled | RegexOptions.Multiline);
 
     public static string Analyze(string output)
     {
@@ -59,6 +62,7 @@ internal static class BuildDiagnosticAnalyzer
         var root = AgentWorkspaceService.ResolveRoot(workspace);
         var matches = LocatedDiagnostic.Matches(output).Cast<Match>()
             .Concat(ColonDiagnostic.Matches(output).Cast<Match>())
+            .Concat(RustSourceLocation.Matches(output).Cast<Match>())
             .Take(10)
             .ToList();
         if (matches.Count == 0)
