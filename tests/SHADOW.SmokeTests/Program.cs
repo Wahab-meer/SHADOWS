@@ -32,9 +32,10 @@ Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(15): error C2440: cannot 
 Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(22): error C2664: cannot convert argument 1")
       .Contains("function argument types"),
     "build diagnostic analyzer provides targeted MSVC function argument guidance");
-Check(BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(3): fatal error C1083: Cannot open include file: 'missing.h'")
-      .Contains("include or source path"),
-    "build diagnostic analyzer provides targeted MSVC missing-include guidance");
+var fatalMsvcDiagnostic = BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(3): fatal error C1083: Cannot open include file: 'missing.h'");
+Check(fatalMsvcDiagnostic.Contains("include or source path") &&
+      fatalMsvcDiagnostic.Contains("errors: 1, warnings: 0"),
+    "build diagnostic analyzer counts MSVC fatal errors as errors and provides missing-include guidance");
 Check(BuildDiagnosticAnalyzer.Analyze("Build succeeded.").Contains("No structured"),
     "build diagnostic analyzer safely handles logs without structured diagnostics");
 Check(BuildDiagnosticAnalyzer.Analyze("src/App.ts(4,9): error TS2304: Cannot find name 'missingValue'.").Contains("TS2304") &&
