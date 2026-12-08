@@ -70,6 +70,7 @@
 - [x] Deterministic project-request analyzer tool with bounded input and explicit platform constraints
 - [x] Read-only toolchain discovery for .NET, Java, Node/npm, Python/pip, Gradle, Flutter/Dart, Android adb, MSBuild, Unity/Unreal, Rust, CMake, Docker, Git, and Xcode (host-aware; no command execution or installation)
 - [x] Unity Hub, Epic Games Launcher, and default per-user Android SDK installation-path discovery; report resolved executable paths (existence checks only)
+- [x] Build preflight resolves required executables and reports missing toolchains before requesting execution approval (no automatic installation)
 - [ ] Safe, user-approved toolchain installation checks per project profile
 - [x] Multi-language workspace file creation for common mobile, web, backend, systems, and data languages (bounded text; no overwrite; workspace confinement)
 - [x] Approval-gated, fixed-command build/test adapters for Node/npm, Flutter APK, Gradle wrapper, Python, Rust/Cargo, and .NET (bounded runtime/output; project scripts may execute code)
