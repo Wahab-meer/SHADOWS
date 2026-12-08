@@ -473,6 +473,27 @@ try
           Directory.GetFiles(Path.Combine(workspace, ".shadow-backups")).Length == backupsBeforeDeniedEdit,
         "agent edit approval denial leaves source and backup history unchanged");
 
+    var approvalRollbackSource = Path.Combine(workspace, "src", "ApprovalRollback.cs");
+    const approvalRollbackOriginal = "class ApprovalRollback { }";
+    const approvalRollbackReplacement = "class ApprovalRollback { int Value => 7; }";
+    await File.WriteAllTextAsync(approvalRollbackSource, approvalRollbackOriginal);
+    var approvalCount = 0;
+    var buildDeniedAgent = new AgentToolEngine((_, _) => ++approvalCount == 1);
+    var buildDeniedResult = buildDeniedAgent.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("src", "ApprovalRollback.cs"),
+            expected_content = approvalRollbackOriginal,
+            replacement_content = approvalRollbackReplacement,
+            project_path = "dotnet-project",
+            adapter = "dotnet"
+        }));
+    Check(!buildDeniedResult.IsSuccess && approvalCount == 2 &&
+          await File.ReadAllTextAsync(approvalRollbackSource) == approvalRollbackOriginal &&
+          buildDeniedResult.Message.Contains("Rollback succeeded", StringComparison.Ordinal),
+        "denying the build after approving a repair restores the original source instead of leaving an unverified edit");
+
     try
     {
         AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "overwrite");
