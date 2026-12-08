@@ -32,8 +32,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
         new("run_dotnet_build", "Run dotnet build or dotnet test for an existing .csproj or .sln inside an approved workspace. Project build targets may execute code.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to the workspace folder"},"project_path":{"type":"string","description":"Relative .csproj or .sln path inside the workspace"},"command":{"type":"string","enum":["build","test"]}},"required":["workspace","project_path","command"],"additionalProperties":false}"""),
-        new("browser_navigate", "Navigate the visible SHADOW Chromium browser to a public HTTPS website after user approval.",
-            """{"type":"object","properties":{"url":{"type":"string","description":"Public HTTPS URL to visit"}},"required":["url"],"additionalProperties":false}"""),
+        new("browser_navigate", "Navigate a selected installed browser (Chrome, Edge, Firefox, Chromium, Brave, Opera, Vivaldi, or WebKit) to a public HTTPS website after user approval.",
+            """{"type":"object","properties":{"url":{"type":"string","description":"Public HTTPS URL to visit"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"],"description":"Browser to use; auto selects an installed supported browser"}},"required":["url"],"additionalProperties":false}"""),
         new("browser_read_page", "Read visible text from the current SHADOW browser page, up to 8000 characters, after user approval.",
             """{"type":"object","properties":{},"additionalProperties":false}"""),
         new("browser_click", "Click exactly one element selected by a CSS selector on the current SHADOW browser page after user approval. Do not use for payments, purchases, account deletion or other sensitive actions.",
@@ -60,7 +60,7 @@ internal sealed class AgentToolEngine
                 "read_text_file" => ReadTextFile(ReadRequiredString(root, "path")),
                 "create_workspace_file" => CreateWorkspaceFile(root),
                 "run_dotnet_build" => RunDotnetBuild(root),
-                "browser_navigate" => BrowserNavigate(ReadRequiredString(root, "url")),
+                "browser_navigate" => BrowserNavigate(ReadRequiredString(root, "url"), ReadOptionalString(root, "browser", 20)),
                 "browser_read_page" => BrowserReadPage(),
                 "browser_click" => BrowserClick(ReadRequiredString(root, "selector")),
                 _ => AgentToolResult.Failure("This tool is not registered.")
@@ -198,26 +198,27 @@ internal sealed class AgentToolEngine
 
 
 
-    private AgentToolResult BrowserNavigate(string url)
+    private AgentToolResult BrowserNavigate(string url, string browser)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
             string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo))
             return AgentToolResult.Failure("Only HTTPS websites without embedded credentials are allowed.");
-        if (!_requestApproval("Navigate visible browser to website", uri.AbsoluteUri))
+        var selectedBrowser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
+        if (!_requestApproval("Navigate " + selectedBrowser + " browser to website", uri.AbsoluteUri))
         {
             WriteAudit("denied", "browser_navigate", uri.Host);
             return AgentToolResult.Failure("The user denied permission.");
         }
         if (!WriteAudit("approved", "browser_navigate", uri.Host))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.NavigateAsync(uri.AbsoluteUri).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.NavigateAsync(uri.AbsoluteUri, selectedBrowser).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_navigate", uri.Host);
         return AgentToolResult.Success(result);
     }
 
     private AgentToolResult BrowserReadPage()
     {
-        if (!_requestApproval("Read visible text from current browser page", "Current SHADOW Chromium tab"))
+        if (!_requestApproval("Read visible text from current browser page", "Current SHADOW browser tab"))
         {
             WriteAudit("denied", "browser_read_page", "current tab");
             return AgentToolResult.Failure("The user denied permission.");
