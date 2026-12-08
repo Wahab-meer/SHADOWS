@@ -163,7 +163,8 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
-    Check(availableTools.Any(tool => tool.Name == "analyze_project_request") &&\n          availableTools.Any(tool => tool.Name == "open_browser") &&
+    Check(availableTools.Any(tool => tool.Name == "analyze_project_request") &&
+          availableTools.Any(tool => tool.Name == "open_browser") &&
           availableTools.Any(tool => tool.Name == "launch_app") &&
           availableTools.Any(tool => tool.Name == "search_files") &&
           availableTools.Any(tool => tool.Name == "read_text_file") &&
@@ -185,7 +186,8 @@ try
           availableTools.Any(tool => tool.Name == "browser_saved_session_status") &&
           availableTools.Any(tool => tool.Name == "browser_workflow"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
-    Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),\n        "AI tool registry exposes universal project analysis");\n    Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,\n        "universal project analysis rejects an empty request");\n    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
+    Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
+        "AI tool registry exposes universal project analysis");\n    Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,\n        "universal project analysis rejects an empty request");\n    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
     Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
         "agent rejects malformed tool arguments");
