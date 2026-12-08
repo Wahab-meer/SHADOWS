@@ -85,7 +85,7 @@ internal sealed class AgentToolEngine
     private AgentToolResult OpenBrowser(string rawUrl)
     {
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps ||
+            uri.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
             !string.IsNullOrEmpty(uri.UserInfo))
             return AgentToolResult.Failure("Only valid HTTPS URLs without embedded credentials can be opened.");
@@ -202,9 +202,12 @@ internal sealed class AgentToolEngine
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
             string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo))
-            return AgentToolResult.Failure("Only HTTPS websites without embedded credentials are allowed.");
+            return AgentToolResult.Failure("Only public HTTP or HTTPS websites without embedded credentials are allowed.");
         var selectedBrowser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
-        if (!_requestApproval("Navigate " + selectedBrowser + " browser to website", uri.AbsoluteUri))
+        var approvalAction = uri.Scheme == Uri.UriSchemeHttp
+            ? "Open UNENCRYPTED HTTP website (connection may be intercepted) in " + selectedBrowser
+            : "Navigate " + selectedBrowser + " browser to HTTPS website";
+        if (!_requestApproval(approvalAction, uri.AbsoluteUri))
         {
             WriteAudit("denied", "browser_navigate", uri.Host);
             return AgentToolResult.Failure("The user denied permission.");
