@@ -17,6 +17,7 @@ internal sealed class CloudSpeechTranscriptionService
         string apiBaseUrl,
         string apiKey,
         string model,
+        string language = "ur",
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(wavPath))
