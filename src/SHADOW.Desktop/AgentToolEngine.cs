@@ -30,6 +30,12 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"project_path":{"type":"string","description":"Project directory relative to the workspace"}},"required":["workspace","project_path"],"additionalProperties":false}"""),
         new("analyze_project_request", "Classify a software project request and recommend a platform-specific stack, SDKs, deliverables, and constraints. Analysis only; does not install tools or modify files.",
             """{"type":"object","properties":{"request":{"type":"string","minLength":1,"maxLength":4000,"description":"Plain-language description of the software the user wants built"}},"required":["request"],"additionalProperties":false}"""),
+        new("save_learned_skill", "Save a reusable skill distilled from a user-provided lesson or demonstration into SHADOW's local skill library. Requires explicit approval; this stores procedural notes and does not train model weights.",
+            """{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"source":{"type":"string","maxLength":500},"summary":{"type":"string","minLength":1,"maxLength":4000},"techniques":{"type":"string","minLength":1,"maxLength":8000},"examples":{"type":"string","maxLength":8000}},"required":["name","category","summary","techniques"],"additionalProperties":false}"""),
+        new("search_learned_skills", "Search SHADOW's saved procedural skills by topic or category. Read-only.",
+            """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"category":{"type":"string","maxLength":60},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
+        new("delete_learned_skill", "Delete one saved skill by its exact numeric ID after explicit user approval.",
+            """{"type":"object","properties":{"id":{"type":"integer","minimum":1}},"required":["id"],"additionalProperties":false}"""),
         new("open_browser", "Open a validated HTTPS website in the default browser.",
             """{"type":"object","properties":{"url":{"type":"string","description":"HTTPS URL to open"}},"required":["url"],"additionalProperties":false}"""),
         new("launch_app", "Launch one of SHADOW's explicitly allow-listed Windows applications.",
@@ -98,6 +104,9 @@ internal sealed class AgentToolEngine
                 "analyze_build_diagnostics" => AgentToolResult.Success(BuildDiagnosticAnalyzer.Analyze(ReadContentString(root, "output"))),
                 "discover_toolchains" => AgentToolResult.Success(ToolchainDiscovery.Discover(ReadOptionalString(root, "profile_id", 80))),
                 "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
+                "save_learned_skill" => SaveLearnedSkill(root),
+                "search_learned_skills" => SearchLearnedSkills(root),
+                "delete_learned_skill" => DeleteLearnedSkill(root),
                 "create_ios_build_handoff" => CreateIosBuildHandoff(root),
                 "open_project_in_ide" => OpenProjectInIde(root),
                 "apply_workspace_edit" => ApplyWorkspaceEdit(root),
@@ -539,6 +548,58 @@ internal sealed class AgentToolEngine
         var result = BrowserAutomationService.Shared.CloseTabAsync(index).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_close_tab", "tab " + index);
         return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult SaveLearnedSkill(JsonElement root)
+    {
+        var name = ReadRequiredString(root, "name");
+        var category = ReadRequiredString(root, "category");
+        var source = ReadOptionalString(root, "source", 500);
+        var summary = ReadRequiredString(root, "summary");
+        var techniques = ReadRequiredString(root, "techniques");
+        var examples = ReadOptionalString(root, "examples", 8000);
+        var target = name + " [" + category + "]";
+        if (!_requestApproval("Save learned skill to local library", target))
+        {
+            WriteAudit("denied", "save_learned_skill", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "save_learned_skill", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var id = new SkillLibraryStore().SaveAsync(name, category, source, summary, techniques, examples)
+            .GetAwaiter().GetResult();
+        WriteAudit("completed", "save_learned_skill", "skill_id=" + id);
+        return AgentToolResult.Success("Saved reviewed skill '" + name + "' with ID " + id +
+            " in the local skill library. This is persistent knowledge retrieval, not model-weight training.");
+    }
+
+    private AgentToolResult SearchLearnedSkills(JsonElement root)
+    {
+        var query = ReadOptionalString(root, "query", 200);
+        var category = ReadOptionalString(root, "category", 60);
+        var limit = root.TryGetProperty("limit", out var limitElement) && limitElement.ValueKind == JsonValueKind.Number
+            ? Math.Clamp(limitElement.GetInt32(), 1, 50) : 20;
+        var skills = new SkillLibraryStore().SearchAsync(query, category, limit).GetAwaiter().GetResult();
+        if (skills.Count == 0) return AgentToolResult.Success("No saved skills matched the search.");
+        return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, skills.Select(skill =>
+            $"ID: {skill.Id} | {skill.Name} | {skill.Category}\nSource: {skill.Source}\nSummary: {skill.Summary}\nTechniques: {skill.Techniques}\nExamples: {skill.Examples}")));
+    }
+
+    private AgentToolResult DeleteLearnedSkill(JsonElement root)
+    {
+        if (!root.TryGetProperty("id", out var idElement) || !idElement.TryGetInt64(out var id) || id <= 0)
+            return AgentToolResult.Failure("Provide a valid positive skill ID.");
+        var target = "Skill ID " + id;
+        if (!_requestApproval("Delete saved skill", target))
+        {
+            WriteAudit("denied", "delete_learned_skill", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "delete_learned_skill", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        new SkillLibraryStore().DeleteAsync(id).GetAwaiter().GetResult();
+        WriteAudit("completed", "delete_learned_skill", target);
+        return AgentToolResult.Success("Deleted " + target + " from the local skill library.");
     }
 
     private AgentToolResult CreateWorkspaceFile(JsonElement root)
