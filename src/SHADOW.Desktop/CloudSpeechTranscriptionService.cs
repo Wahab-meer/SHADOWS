@@ -7,10 +7,19 @@ namespace SHADOW.Desktop;
 
 internal sealed class CloudSpeechTranscriptionService
 {
-    private static readonly HttpClient Client = new()
+    private static readonly HttpClient SharedClient = new()
     {
         Timeout = TimeSpan.FromMinutes(2)
     };
+
+    private readonly HttpClient _client;
+
+    public CloudSpeechTranscriptionService() : this(SharedClient) { }
+
+    internal CloudSpeechTranscriptionService(HttpClient client)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+    }
 
     public async Task<string> TranscribeAsync(
         string wavPath,
@@ -47,7 +56,7 @@ internal sealed class CloudSpeechTranscriptionService
         form.Add(audioContent, "file", Path.GetFileName(wavPath));
         request.Content = form;
 
-        using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
