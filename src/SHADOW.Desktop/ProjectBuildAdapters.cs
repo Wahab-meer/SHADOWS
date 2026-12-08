@@ -74,9 +74,9 @@ internal static class ProjectBuildAdapters
 
     private static BuildPlan CreateNodePlan(string command, string directory)
     {
-        var manifest = Path.Combine(directory, "package.json");
-        if (!File.Exists(manifest))
-            throw new ArgumentException("Node adapter requires package.json in the selected project directory.");
+        var manifest = RequireFile(directory, "package.json", "Node adapter requires package.json in the selected project directory.");
+        if (new FileInfo(manifest).Length > 1024 * 1024)
+            throw new ArgumentException("package.json exceeds the 1 MB validation limit.");
         using var json = JsonDocument.Parse(File.ReadAllText(manifest));
         if (!json.RootElement.TryGetProperty("scripts", out var scripts) ||
             !scripts.TryGetProperty(command, out var script) ||
@@ -87,16 +87,14 @@ internal static class ProjectBuildAdapters
 
     private static BuildPlan CreateFlutterPlan(string command, string directory)
     {
-        if (!File.Exists(Path.Combine(directory, "pubspec.yaml")))
-            throw new ArgumentException("Flutter adapter requires pubspec.yaml in the selected project directory.");
+        _ = RequireFile(directory, "pubspec.yaml", "Flutter adapter requires pubspec.yaml in the selected project directory.");
         var args = command == "build" ? "flutter build apk" : "flutter test";
         return new BuildPlan("cmd.exe", ["/d", "/s", "/c", args], args);
     }
 
     private static BuildPlan CreateGradlePlan(string command, string directory)
     {
-        if (!File.Exists(Path.Combine(directory, "gradlew.bat")))
-            throw new ArgumentException("Gradle adapter requires the project's gradlew.bat wrapper.");
+        _ = RequireFile(directory, "gradlew.bat", "Gradle adapter requires the project's gradlew.bat wrapper.");
         var args = command == "build" ? "gradlew.bat assembleDebug" : "gradlew.bat test";
         return new BuildPlan("cmd.exe", ["/d", "/s", "/c", args], args);
     }
@@ -105,8 +103,7 @@ internal static class ProjectBuildAdapters
     {
         if (command == "build")
         {
-            if (!File.Exists(Path.Combine(directory, "pyproject.toml")))
-                throw new ArgumentException("Python build requires pyproject.toml.");
+            _ = RequireFile(directory, "pyproject.toml", "Python build requires pyproject.toml.");
             return new BuildPlan("python", ["-m", "build"], "python -m build");
         }
         return new BuildPlan("python", ["-m", "pytest"], "python -m pytest");
@@ -114,11 +111,20 @@ internal static class ProjectBuildAdapters
 
     private static BuildPlan CreateCargoPlan(string command, string directory)
     {
-        if (!File.Exists(Path.Combine(directory, "Cargo.toml")))
-            throw new ArgumentException("Rust adapter requires Cargo.toml in the selected project directory.");
+        _ = RequireFile(directory, "Cargo.toml", "Rust adapter requires Cargo.toml in the selected project directory.");
         return command == "build"
             ? new BuildPlan("cargo", ["build"], "cargo build")
             : new BuildPlan("cargo", ["test"], "cargo test");
+    }
+
+    private static string RequireFile(string directory, string fileName, string error)
+    {
+        var path = Path.Combine(directory, fileName);
+        if (!File.Exists(path))
+            throw new ArgumentException(error);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new ArgumentException("Build adapters cannot follow symbolic links or junctions for project manifests.");
+        return path;
     }
 
     private static async Task<string> ReadBoundedAsync(StreamReader reader, int limit)
