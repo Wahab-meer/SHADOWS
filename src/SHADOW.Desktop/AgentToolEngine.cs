@@ -200,7 +200,7 @@ internal sealed class AgentToolEngine
 
     private AgentToolResult BrowserNavigate(string url, string browser)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp) ||
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo))
             return AgentToolResult.Failure("Only public HTTP or HTTPS websites without embedded credentials are allowed.");
         var selectedBrowser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
