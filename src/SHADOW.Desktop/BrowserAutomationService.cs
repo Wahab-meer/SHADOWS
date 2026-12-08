@@ -92,16 +92,22 @@ internal sealed class BrowserAutomationService
                 throw new ArgumentException($"Selector must match exactly one field; it matched {count}.");
 
             var type = (await locator.GetAttributeAsync("type") ?? "text").Trim().ToLowerInvariant();
+            var tagName = await locator.EvaluateAsync<string>("el => el.tagName.toLowerCase()");
             var name = await locator.GetAttributeAsync("name") ?? string.Empty;
             var id = await locator.GetAttributeAsync("id") ?? string.Empty;
             var placeholder = await locator.GetAttributeAsync("placeholder") ?? string.Empty;
             var label = await locator.GetAttributeAsync("aria-label") ?? string.Empty;
-            var fieldDescription = string.Join(" ", type, name, id, placeholder, label);
-            if (type == "password" || type == "file" ||
-                type is "hidden" or "submit" or "reset" or "button" or "image" or "checkbox" or "radio")
-                throw new ArgumentException("This field type is not supported for automated filling.");
+            var autocomplete = await locator.GetAttributeAsync("autocomplete") ?? string.Empty;
+            var associatedLabels = await locator.EvaluateAsync<string>(
+                "el => el.labels ? Array.from(el.labels).map(label => label.innerText).join(' ') : ''");
+            var fieldDescription = string.Join(" ", type, name, id, placeholder, label, autocomplete, associatedLabels);
+            var isContentEditable = string.Equals(await locator.GetAttributeAsync("contenteditable"), "true", StringComparison.OrdinalIgnoreCase);
+            var supportedInputType = type is "text" or "email" or "search" or "tel" or "url" or "number";
+            if (!((tagName == "input" && supportedInputType) || tagName == "textarea" || isContentEditable))
+                throw new ArgumentException("Only ordinary text, email, search, telephone, URL, number, textarea, and contenteditable fields can be filled.");
             if (new[] { "password", "passcode", "secret", "otp", "one-time", "verification", "security code",
-                        "credit card", "card number", "cvv", "cvc", "bank account", "routing number", "social security", "ssn" }
+                        "credit card", "card number", "cc-number", "cc-csc", "cvv", "cvc", "bank account",
+                        "routing number", "social security", "ssn", "current-password", "new-password", "one-time-code" }
                 .Any(term => fieldDescription.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 throw new ArgumentException("This field appears to request a password, verification code, payment, or sensitive identity/banking detail. Enter it yourself.");
 
