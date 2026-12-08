@@ -757,9 +757,10 @@ try
           SpeechLanguageSupport.ResolveTranscriptionLanguage("fr-FR") == "fr",
         "cloud speech transcription follows the selected Windows recognition language");
     Check(SpeechLanguageSupport.ResolveVoiceCulture("auto", "السلام علیکم") == "ur-PK" &&
+          SpeechLanguageSupport.ResolveVoiceCulture("auto", "mera naam Wahab hai") == "ur-PK" &&
           SpeechLanguageSupport.ResolveVoiceCulture("auto", "Hello SHADOW") == "en-US" &&
           SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
-        "automatic speech voice selection follows Urdu script or English text while respecting explicit language choice");
+        "automatic speech voice selection detects Urdu script and common Roman Urdu while respecting explicit language choice");
     var urduConsent = SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("ur-PK");
     var englishConsent = SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("en-US");
     Check(urduConsent.Contains("Urdu (Pakistan)") && urduConsent.Contains("ur-PK") &&
