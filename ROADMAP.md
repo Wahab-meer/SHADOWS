@@ -70,7 +70,9 @@
 - [x] Deterministic project-request analyzer tool with bounded input and explicit platform constraints
 - [x] Read-only toolchain discovery for .NET, Java, Node/npm, Python/pip, Gradle, Flutter/Dart, Android adb, MSBuild, Unity/Unreal, Rust, CMake, Docker, Git, and Xcode (host-aware; no command execution or installation)
 - [ ] Safe, user-approved toolchain installation checks per project profile
-- [ ] Multi-language workspace editing, safe command runner, and build/test adapters (Gradle, Flutter, Xcode handoff, Node, Unity, Unreal, Python, .NET)
+- [x] Multi-language workspace file creation for common mobile, web, backend, systems, and data languages (bounded text; no overwrite; workspace confinement)
+- [x] Approval-gated, fixed-command build/test adapters for Node/npm, Flutter APK, Gradle wrapper, Python, Rust/Cargo, and .NET (bounded runtime/output; project scripts may execute code)
+- [ ] Unity/Unreal engine build adapters and macOS/Xcode build handoff
 - [ ] Platform packaging, artifact validation, and delivery report
 
 ## Milestone 9 — Browser and platform integrations (planned)
