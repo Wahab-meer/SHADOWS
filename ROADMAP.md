@@ -74,8 +74,10 @@
 - [x] Multi-language workspace file creation for common mobile, web, backend, systems, and data languages (bounded text; no overwrite; workspace confinement)
 - [x] Approval-gated, fixed-command build/test adapters for Node/npm, Flutter APK, Gradle wrapper, Python, Rust/Cargo, and .NET (bounded runtime/output; project scripts may execute code)
 - [x] Non-zero build exit codes fail the tool result; successful builds report only verified, workspace-confined artifact paths
-- [ ] Unity/Unreal engine build adapters and macOS/Xcode build handoff
-- [x] Bounded artifact discovery and file-existence verification for Node, Flutter APK, Gradle APK/bundles, Python distributions, and Cargo outputs (only after successful build; no artifact means explicitly reported)
+- [x] Approval-gated Unity Windows x64 player build adapter (batch mode; requires installed Editor and valid Unity project)
+- [x] Approval-gated Unreal Windows x64 packaging adapter (RunUAT BuildCookRun; requires installed engine and valid .uproject)
+- [ ] macOS/Xcode build handoff
+- [x] Bounded artifact discovery and file-existence verification for Node, Flutter APK, Gradle APK/bundles, Python distributions, Cargo outputs, Unity Windows players, and Unreal Windows packages (only after successful build; no artifact means explicitly reported)
 
 ## Milestone 9 — Browser and platform integrations (planned)
 - [ ] Chat-integrated tool/function calling and multi-step agent runtime
