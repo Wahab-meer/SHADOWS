@@ -222,6 +222,10 @@ try
         () => store.AddAsync("General", new string('x', 2001)),
         "oversized memory content is rejected");
 
+    await CheckThrowsAsync<ArgumentException>(
+        () => store.ListAsync(new string('x', 201)),
+        "oversized memory search terms are rejected");
+
     var sampleFolder = Path.Combine(tempDirectory, "files");
     Directory.CreateDirectory(sampleFolder);
     var sampleFile = Path.Combine(sampleFolder, "recover-me.txt");
