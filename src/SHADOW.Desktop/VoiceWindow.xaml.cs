@@ -13,7 +13,9 @@ public partial class VoiceWindow : Window
     private SpeechRecognitionEngine? _recognizer;
     private SpeechSynthesizer? _synthesizer;
     private MicrophoneAudioStream? _microphoneStream;
+    private CloudSpeechRecorder? _cloudRecorder;
     private bool _isListening;
+    private bool _isCloudTranscribing;
 
     private sealed record MicrophoneDevice(int DeviceNumber, string Name);
 
@@ -21,6 +23,8 @@ public partial class VoiceWindow : Window
     {
         InitializeComponent();
         RefreshMicrophones();
+        StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
+        StopCloudButton.IsEnabled = false;
 
         try
         {
@@ -85,6 +89,11 @@ public partial class VoiceWindow : Window
     private void Start_Click(object sender, RoutedEventArgs e)
     {
         if (_isListening) return;
+        if (_cloudRecorder is not null || _isCloudTranscribing)
+        {
+            StatusText.Text = "Stop the online recording first before starting local listening.";
+            return;
+        }
         if (MicrophoneChoice.SelectedItem is not MicrophoneDevice device)
         {
             StatusText.Text = "Select an available microphone first.";
@@ -127,6 +136,129 @@ public partial class VoiceWindow : Window
             StatusText.Text = "Could not start microphone or speech recognition: " + ex.Message;
             CleanupRecognitionInput();
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+        }
+    }
+
+
+    private void StartCloud_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isListening || _cloudRecorder is not null || _isCloudTranscribing)
+        {
+            StatusText.Text = "Stop the current voice operation before starting another recording.";
+            return;
+        }
+
+        var settings = AppSettingsStore.Load();
+        if (!settings.EnableCloudSpeechRecognition)
+        {
+            StatusText.Text = "Online speech recognition is disabled. Open Settings and explicitly enable it first.";
+            return;
+        }
+
+        if (MicrophoneChoice.SelectedItem is not MicrophoneDevice device)
+        {
+            StatusText.Text = "Select an available microphone first.";
+            return;
+        }
+
+        string? apiKey;
+        try { apiKey = WindowsCredentialStore.Read(); }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not read the saved provider key: " + ex.Message;
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            StatusText.Text = "Save your AI provider API key in Settings before using online transcription.";
+            return;
+        }
+
+        var consent = MessageBox.Show(
+            this,
+            "SHADOW will record from the selected microphone. When you press Stop & transcribe, the recording will be sent over HTTPS to the AI provider configured in Settings for Urdu transcription. The audio is not sent before you press Stop. Continue?",
+            "Permission to send voice recording",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (consent != MessageBoxResult.Yes)
+        {
+            StatusText.Text = "Online recording cancelled. No audio was recorded or uploaded.";
+            return;
+        }
+
+        try
+        {
+            _cloudRecorder = new CloudSpeechRecorder(device.DeviceNumber);
+            _cloudRecorder.Start();
+            MicrophoneChoice.IsEnabled = false;
+            StartButton.IsEnabled = false;
+            StartCloudButton.IsEnabled = false;
+            StopCloudButton.IsEnabled = true;
+            StatusText.Text = $"Recording Urdu audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
+            AppLog.Info("voice.cloud_recording.started", $"device={device.DeviceNumber}");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voice.cloud_recording.start_failed", ex);
+            _cloudRecorder?.Dispose();
+            _cloudRecorder = null;
+            MicrophoneChoice.IsEnabled = true;
+            StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+            StartCloudButton.IsEnabled = true;
+            StopCloudButton.IsEnabled = false;
+            StatusText.Text = "Could not start online recording: " + ex.Message;
+        }
+    }
+
+    private async void StopCloud_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cloudRecorder is null || _isCloudTranscribing) return;
+
+        var recorder = _cloudRecorder;
+        _cloudRecorder = null;
+        _isCloudTranscribing = true;
+        StopCloudButton.IsEnabled = false;
+        StatusText.Text = "Finishing recording…";
+
+        string? wavPath = null;
+        try
+        {
+            wavPath = await recorder.StopAsync();
+            recorder.Dispose();
+            var settings = AppSettingsStore.Load();
+            var apiKey = WindowsCredentialStore.Read();
+            if (string.IsNullOrWhiteSpace(apiKey))
+                throw new InvalidOperationException("The saved API key is missing. Add it again in Settings.");
+
+            StatusText.Text = "Sending the confirmed recording securely for Urdu transcription…";
+            var transcript = await new CloudSpeechTranscriptionService().TranscribeAsync(
+                wavPath,
+                settings.ApiBaseUrl,
+                apiKey,
+                settings.CloudSpeechModel);
+            TranscriptBox.AppendText(transcript + Environment.NewLine);
+            TranscriptBox.ScrollToEnd();
+            StatusText.Text = "Urdu transcription completed. Review the text before sending it to AI Chat.";
+            AppLog.Info("voice.cloud_transcription.completed", $"characters={transcript.Length}");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voice.cloud_transcription.failed", ex);
+            StatusText.Text = "Online transcription failed: " + ex.Message;
+        }
+        finally
+        {
+            recorder.Dispose();
+            if (wavPath is not null)
+            {
+                try { if (File.Exists(wavPath)) File.Delete(wavPath); }
+                catch (Exception ex) { AppLog.Warning("voice.cloud_recording.temp_cleanup_failed", ex); }
+            }
+            _isCloudTranscribing = false;
+            MicrophoneChoice.IsEnabled = true;
+            StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+            StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
+            StopCloudButton.IsEnabled = false;
         }
     }
 
@@ -252,6 +384,8 @@ public partial class VoiceWindow : Window
             _microphoneStream?.Complete();
             _recognizer?.RecognizeAsyncCancel();
             CleanupRecognitionInput();
+            _cloudRecorder?.Dispose();
+            _cloudRecorder = null;
             _synthesizer?.SpeakAsyncCancelAll();
             _synthesizer?.Dispose();
         }
