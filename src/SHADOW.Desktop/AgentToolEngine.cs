@@ -20,6 +20,8 @@ internal sealed class AgentToolEngine
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
     [
+        new("analyze_project_request", "Classify a software project request and recommend a platform-specific stack, SDKs, deliverables, and constraints. Analysis only; does not install tools or modify files.",
+            """{"type":"object","properties":{"request":{"type":"string","minLength":1,"maxLength":4000,"description":"Plain-language description of the software the user wants built"}},"required":["request"],"additionalProperties":false}"""),
         new("open_browser", "Open a validated HTTPS website in the default browser.",
             """{"type":"object","properties":{"url":{"type":"string","description":"HTTPS URL to open"}},"required":["url"],"additionalProperties":false}"""),
         new("launch_app", "Launch one of SHADOW's explicitly allow-listed Windows applications.",
@@ -78,6 +80,7 @@ internal sealed class AgentToolEngine
 
             return toolName switch
             {
+                "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
                 "open_browser" => OpenBrowser(ReadRequiredString(root, "url")),
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
