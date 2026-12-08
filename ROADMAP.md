@@ -22,6 +22,9 @@
 - [x] Bounded retry for HTTP 429 and 5xx responses
 
 ## Milestone 4 — Voice
+- [x] Urdu-first response policy: Urdu (Pakistan) in Urdu script by default; understand Urdu, Roman Urdu, and mixed Urdu-English commands; configurable English or automatic response language
+- [x] Configurable speech-recognition language with exact installed Windows recognizer selection and no silent Hindi/English fallback
+- [ ] Dedicated Urdu-capable online/offline speech-to-text engine and verified Urdu text-to-speech voice; Windows built-in recognizer availability varies by installed language components
 - [x] Local Windows speech-to-text and text-to-speech adapters
 - [x] Push-to-talk start/stop controls
 - [x] Microphone device selection with explicit input device selection and refresh
