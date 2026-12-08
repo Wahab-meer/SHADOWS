@@ -156,7 +156,8 @@ try
           availableTools.Any(tool => tool.Name == "browser_save_session") &&
           availableTools.Any(tool => tool.Name == "browser_restore_session") &&
           availableTools.Any(tool => tool.Name == "browser_delete_saved_session") &&
-          availableTools.Any(tool => tool.Name == "browser_saved_session_status"),
+          availableTools.Any(tool => tool.Name == "browser_saved_session_status") &&
+          availableTools.Any(tool => tool.Name == "browser_workflow"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
@@ -196,6 +197,12 @@ try
         "restoring saved browser cookies requires explicit approval");
     Check(!agentTools.Execute("browser_delete_saved_session", """{"browser":"chrome"}""").IsSuccess,
         "deleting saved browser sessions requires explicit approval");
+    Check(!agentTools.Execute("browser_workflow", """{"steps":[{"action":"navigate","url":"https://example.com"},{"action":"read"}]}""").IsSuccess,
+        "browser workflow stops when its first action is not approved");
+    Check(!agentTools.Execute("browser_workflow", """{"steps":[]}""").IsSuccess,
+        "browser workflow rejects an empty sequence");
+    Check(!agentTools.Execute("browser_workflow", """{"steps":[{"action":"submit"}]}""").IsSuccess,
+        "browser workflow rejects unsupported actions");
     var protectedSession = BrowserSessionVault.Protect("""{"cookies":[{"name":"session","value":"test-secret"}],"origins":[]}""");
     Check(!System.Text.Encoding.UTF8.GetString(protectedSession).Contains("test-secret", StringComparison.Ordinal),
         "DPAPI-encrypted browser session bytes do not expose plaintext cookie values");
