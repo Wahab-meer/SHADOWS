@@ -145,7 +145,8 @@ try
           availableTools.Any(tool => tool.Name == "run_dotnet_build") &&
           availableTools.Any(tool => tool.Name == "browser_navigate") &&
           availableTools.Any(tool => tool.Name == "browser_read_page") &&
-          availableTools.Any(tool => tool.Name == "browser_click"),
+          availableTools.Any(tool => tool.Name == "browser_click") &&
+          availableTools.Any(tool => tool.Name == "browser_fill"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
@@ -169,6 +170,8 @@ try
         "browser navigation cannot run without explicit user approval");
     Check(!agentTools.Execute("browser_click", """{"selector":"#submit"}""").IsSuccess,
         "browser clicks cannot run without explicit user approval");
+    Check(!agentTools.Execute("browser_fill", """{"selector":"#email","value":"user@example.com"}""").IsSuccess,
+        "browser form filling cannot run without explicit user approval");
     Check(!agentTools.Execute("read_text_file", """{"path":"C:\\Windows\\System32\\cmd.exe"}""").IsSuccess,
         "agent refuses executable files when asked to read text");
 
