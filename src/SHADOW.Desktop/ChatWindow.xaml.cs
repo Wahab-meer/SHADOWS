@@ -171,6 +171,26 @@ public partial class ChatWindow : Window
 
     private async void Send_Click(object sender, RoutedEventArgs e) => await SendMessageAsync();
 
+    private void VoiceInput_Click(object sender, RoutedEventArgs e)
+    {
+        if (_requestCts is not null)
+        {
+            StatusText.Text = "Wait for the current response to finish before starting voice input.";
+            return;
+        }
+
+        var voice = new VoiceWindow
+        {
+            Owner = this,
+            TranscriptSubmitted = transcript =>
+            {
+                PromptInput.Text = transcript;
+                _ = SendMessageAsync();
+            }
+        };
+        voice.ShowDialog();
+    }
+
     private async void PromptInput_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift)
