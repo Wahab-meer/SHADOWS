@@ -766,7 +766,10 @@ internal sealed class AgentToolEngine
         var content = ReadContentString(root, "content");
         if (content.Length > 128 * 1024)
             return AgentToolResult.Failure("New file content exceeds the 128 KB limit.");
-        var target = Path.GetFullPath(Path.Combine(AgentWorkspaceService.ResolveRoot(workspace), relativePath));
+        var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        var target = Path.GetFullPath(Path.Combine(rootPath, relativePath));
+        if (!CodingAgentRetryGuard.IsAllowedWorkspacePath(rootPath, target))
+            return AgentToolResult.Failure("The new file path is outside allowed workspace source paths or targets a protected file/folder.");
         if (!_requestApproval("Create new workspace file (no overwrite)", target))
         {
             WriteAudit("denied", "create_workspace_file", target);
@@ -787,7 +790,10 @@ internal sealed class AgentToolEngine
         var replacement = ReadContentString(root, "replacement_content");
         if (expected.Length > 128 * 1024 || replacement.Length > 128 * 1024)
             return AgentToolResult.Failure("File edit content exceeds the 128 KB limit.");
-        var target = Path.GetFullPath(Path.Combine(AgentWorkspaceService.ResolveRoot(workspace), relativePath));
+        var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        var target = Path.GetFullPath(Path.Combine(rootPath, relativePath));
+        if (!CodingAgentRetryGuard.IsAllowedWorkspacePath(rootPath, target))
+            return AgentToolResult.Failure("The edit path is outside allowed workspace source paths or targets a protected file/folder.");
         var preview = "File: " + target + Environment.NewLine +
             "Expected current content: " + expected.Length + " characters" + Environment.NewLine +
             "Replacement content: " + replacement.Length + " characters" + Environment.NewLine +
