@@ -94,27 +94,29 @@ internal sealed class SkillLibraryStore
     {
         task = Optional(task, 4000);
         limit = Math.Clamp(limit, 1, 10);
-        var terms = task.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Select(term => new string(term.Where(char.IsLetterOrDigit).ToArray()))
-            .Where(term => term.Length >= 4)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(12)
+        var terms = NormalizeSearchText(task).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(term => term.Length >= 3)
+            .Distinct(StringComparer.Ordinal)
+            .Take(16)
             .ToArray();
         if (terms.Length == 0) return Array.Empty<LearnedSkill>();
 
-        var matches = new Dictionary<long, LearnedSkill>();
-        foreach (var term in terms)
-        {
-            foreach (var skill in await SearchAsync(term, limit: limit))
-                matches.TryAdd(skill.Id, skill);
-        }
-
-        return matches.Values
-            .OrderByDescending(skill => terms.Count(term =>
-                (skill.Name + " " + skill.Category + " " + skill.Summary + " " + skill.Techniques + " " + skill.Examples)
-                .Contains(term, StringComparison.OrdinalIgnoreCase)))
-            .ThenByDescending(skill => skill.UpdatedUtc)
+        // Normalize both Urdu/Arabic letter variants and Unicode combining marks before
+        // comparing. SQLite's lower()/instr() does not provide reliable Urdu matching.
+        var candidates = await SearchAsync(limit: 100);
+        return candidates
+            .Select(skill =>
+            {
+                var searchable = NormalizeSearchText(string.Join(" ", skill.Name, skill.Category,
+                    skill.Summary, skill.Techniques, skill.Examples));
+                var score = terms.Count(term => searchable.Contains(term, StringComparison.Ordinal));
+                return (Skill: skill, Score: score);
+            })
+            .Where(match => match.Score > 0)
+            .OrderByDescending(match => match.Score)
+            .ThenByDescending(match => match.Skill.UpdatedUtc)
             .Take(limit)
+            .Select(match => match.Skill)
             .ToArray();
     }
 
@@ -168,6 +170,24 @@ internal sealed class SkillLibraryStore
         value = (value ?? "").Trim();
         if (value.Length > max) throw new ArgumentException("Text exceeds the " + max + " character limit.");
         return value;
+    }
+
+    private static string NormalizeSearchText(string value)
+    {
+        value = (value ?? "").Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant()
+            .Replace('ك', 'ک').Replace('ي', 'ی').Replace('ى', 'ی')
+            .Replace('ۀ', 'ہ').Replace('ة', 'ہ').Replace('\u0640', ' ');
+        var normalized = new System.Text.StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            var category = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(character);
+            if (category is System.Globalization.UnicodeCategory.NonSpacingMark or
+                System.Globalization.UnicodeCategory.SpacingCombiningMark or
+                System.Globalization.UnicodeCategory.EnclosingMark)
+                continue;
+            normalized.Append(char.IsLetterOrDigit(character) ? character : ' ');
+        }
+        return string.Join(" ", normalized.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static DateTime ParseDate(string value) =>
