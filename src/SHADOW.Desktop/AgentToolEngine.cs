@@ -13,11 +13,16 @@ internal sealed class AgentToolEngine
 {
     private readonly Func<string, string, bool> _requestApproval;
     private readonly CancellationToken _cancellationToken;
+    private readonly CodingAgentRetryGuard _codingRetryGuard;
 
-    public AgentToolEngine(Func<string, string, bool> requestApproval, CancellationToken cancellationToken = default)
+    public AgentToolEngine(
+        Func<string, string, bool> requestApproval,
+        CancellationToken cancellationToken = default,
+        CodingAgentRetryGuard? codingRetryGuard = null)
     {
         _requestApproval = requestApproval ?? throw new ArgumentNullException(nameof(requestApproval));
         _cancellationToken = cancellationToken;
+        _codingRetryGuard = codingRetryGuard ?? new CodingAgentRetryGuard();
     }
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
@@ -850,14 +855,24 @@ internal sealed class AgentToolEngine
         var testToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "test");
         if (testToolchainIssue is not null) return AgentToolResult.Failure(testToolchainIssue);
 
-        var editPreview = "File: " + target + Environment.NewLine +
-            "Replacement length: " + replacement.Length + " characters" + Environment.NewLine +
+        var proposalSummary = "Target: " + relativePath + Environment.NewLine +
+            "Project: " + projectPath + " (" + adapter + ")" + Environment.NewLine +
+            "Proposed replacement: " + Limit(replacement, 8000);
+        if (!_codingRetryGuard.TryCreateProposal(proposalSummary, out var proposal) || proposal is null)
+            return AgentToolResult.Failure("The repair task has reached its two-proposal limit, already has a pending proposal, or has been completed. No further repair was applied.");
+
+        var editPreview = "Repair proposal " + proposal.Attempt + " of " + CodingAgentRetryGuard.MaximumProposals +
+            Environment.NewLine + "Proposal ID: " + proposal.Id + Environment.NewLine +
+            "Diagnostic/change summary: " + proposal.DiagnosticSummary + Environment.NewLine +
+            "File: " + target + Environment.NewLine +
             "A recoverable backup will be created before the edit.";
-        if (!_requestApproval("Apply reviewed fix before verification", editPreview))
+        if (!_requestApproval("Review and approve coding repair proposal", editPreview))
         {
             WriteAudit("denied", "apply_fix_and_verify.edit", target);
-            return AgentToolResult.Failure("The user denied the source edit; no file was changed.");
+            return AgentToolResult.Failure("The user denied repair proposal " + proposal.Attempt + "; no file was changed.");
         }
+        if (!_codingRetryGuard.Approve(proposal.Id) || !_codingRetryGuard.TryConsumeApproval(proposal.Id))
+            return AgentToolResult.Failure("The repair proposal approval could not be validated; no file was changed.");
         if (!WriteAudit("approved", "apply_fix_and_verify.edit", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
 
@@ -888,7 +903,8 @@ internal sealed class AgentToolEngine
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(details, workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
-            return AgentToolResult.Failure("Reviewed edit applied; build failed. No test was run. Recoverable backup: " +
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied, but build failed. One reviewed retry may be proposed if available. No test was run. Recoverable backup: " +
                 edit.BackupPath + Environment.NewLine + diagnostics);
         }
 
@@ -909,7 +925,8 @@ internal sealed class AgentToolEngine
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.test", testTarget);
             var artifacts = ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter);
-            return AgentToolResult.Success("Reviewed edit applied. Build and tests both succeeded." + Environment.NewLine +
+            _codingRetryGuard.CompleteVerification(true);
+            return AgentToolResult.Success("Repair proposal " + proposal.Attempt + " applied. Build and tests both succeeded; this coding repair task is now complete." + Environment.NewLine +
                 "Updated file: " + edit.Path + Environment.NewLine + "Recoverable backup: " + edit.BackupPath +
                 Environment.NewLine + buildOutput + Environment.NewLine + testOutput +
                 (artifacts.Count > 0 ? Environment.NewLine + "Verified artifacts:" + Environment.NewLine + string.Join(Environment.NewLine, artifacts) : ""));
@@ -921,7 +938,8 @@ internal sealed class AgentToolEngine
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(Limit(ex.Message, 10000), workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
-            return AgentToolResult.Failure("Build succeeded, but tests failed. No automatic second edit was made. Recoverable backup: " +
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied; build succeeded but tests failed. One reviewed retry may be proposed if available. No automatic second edit was made. Recoverable backup: " +
                 edit.BackupPath + Environment.NewLine + diagnostics);
         }
     }
