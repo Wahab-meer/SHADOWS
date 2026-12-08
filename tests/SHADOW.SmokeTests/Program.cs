@@ -134,6 +134,28 @@ try
     await File.WriteAllTextAsync(Path.Combine(rustProject, "Cargo.toml"), "[package]");
     Check(ProjectBuildAdapters.CreatePlan("cargo", "test", rustProject).Arguments.SequenceEqual(["test"]),
         "Rust adapter selects cargo test");
+    var nodeDist = Path.Combine(nodeProject, "dist");
+    Directory.CreateDirectory(nodeDist);
+    await File.WriteAllTextAsync(Path.Combine(nodeDist, "index.html"), "<html>built</html>");
+    var nodeArtifacts = ProjectArtifactDiscovery.Discover(workspace, "node-project", "node");
+    Check(nodeArtifacts.Count == 1 && nodeArtifacts[0].EndsWith("index.html", StringComparison.OrdinalIgnoreCase) &&
+          File.Exists(nodeArtifacts[0]),
+        "artifact discovery verifies files in a Node dist output folder");
+    var flutterApkFolder = Path.Combine(flutterProject, "build", "app", "outputs", "flutter-apk");
+    Directory.CreateDirectory(flutterApkFolder);
+    await File.WriteAllBytesAsync(Path.Combine(flutterApkFolder, "app-release.apk"), [1, 2, 3]);
+    var flutterArtifacts = ProjectArtifactDiscovery.Discover(workspace, "flutter-project", "flutter");
+    Check(flutterArtifacts.Count == 1 && flutterArtifacts[0].EndsWith("app-release.apk", StringComparison.OrdinalIgnoreCase),
+        "artifact discovery locates the standard Flutter APK deliverable");
+    try
+    {
+        ProjectArtifactDiscovery.Discover(workspace, Path.Combine("..", "outside"), "node");
+        throw new InvalidOperationException("FAIL: artifact discovery must reject paths outside the workspace");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "artifact discovery blocks workspace path traversal");
+    }
     try
     {
         ProjectBuildAdapters.CreatePlan("node", "deploy", nodeProject);
