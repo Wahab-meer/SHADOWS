@@ -822,6 +822,8 @@ internal sealed class AgentToolEngine
         var projectDirectory = Path.GetFullPath(Path.Combine(rootPath, projectPath));
         var targetRelative = Path.GetRelativePath(rootPath, target);
         var projectRelative = Path.GetRelativePath(rootPath, projectDirectory);
+        if (!CodingAgentRetryGuard.IsAllowedWorkspacePath(rootPath, target))
+            return AgentToolResult.Failure("The repair target is outside the allowed workspace source paths or is a protected file/folder.");
         if (targetRelative == ".." || targetRelative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
             Path.IsPathRooted(targetRelative) || projectRelative == ".." ||
             projectRelative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
