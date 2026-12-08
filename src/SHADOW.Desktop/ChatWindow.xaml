@@ -39,12 +39,14 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBox x:Name="PromptInput" Grid.Column="0" MinHeight="48" MaxHeight="120" Padding="12" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#2A4563" FontSize="14" KeyDown="PromptInput_KeyDown"/>
             <Button x:Name="SendButton" Grid.Column="1" Content="Send  ➤" Width="92" Margin="10,0,0,0" Click="Send_Click" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" FontWeight="SemiBold"/>
             <Button x:Name="CancelButton" Grid.Column="2" Content="Stop" Width="70" Margin="8,0,0,0" Click="Cancel_Click" IsEnabled="False" Background="#512A35" Foreground="White" BorderBrush="#A85B6D"/>
             <Button x:Name="ExportButton" Grid.Column="3" Content="Export" Width="76" Margin="8,0,0,0" Click="Export_Click" Background="#203C4D" Foreground="#DDEBFA" BorderBrush="#47758E"/>
             <Button x:Name="ClearHistoryButton" Grid.Column="4" Content="Clear this chat" Width="105" Margin="8,0,0,0" Click="ClearHistory_Click" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A"/>
+            <Button x:Name="SpeakLatestReplyButton" Grid.Column="5" Content="Speak reply" Width="92" Margin="8,0,0,0" Click="SpeakLatestReply_Click" Background="#164A68" Foreground="White" BorderBrush="#42C8FF"/>
         </Grid>
         <TextBlock Grid.Row="4" x:Name="StatusText" Text="Loading local conversation history…" Foreground="#91A0B8" FontSize="11"/>
     </Grid>
