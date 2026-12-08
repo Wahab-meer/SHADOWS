@@ -118,11 +118,12 @@ internal static class AgentWorkspaceService
             return false;
         }
 
-        var restored = File.ReadAllText(backup);
+        var restoredBytes = File.ReadAllBytes(backup);
         var temporary = Path.Combine(Path.GetDirectoryName(target)!, "." + Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N") + ".rollback");
         try
         {
-            File.WriteAllText(temporary, restored, new UTF8Encoding(false));
+            // Restore the backup as bytes so its original BOM and encoding are preserved exactly.
+            File.WriteAllBytes(temporary, restoredBytes);
             EnsureNoReparseComponents(workspace, temporary);
             if (!string.Equals(File.ReadAllText(target), expectedCurrentContent, StringComparison.Ordinal))
             {
