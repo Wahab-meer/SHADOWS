@@ -169,6 +169,16 @@ internal static class BuildDiagnosticAnalyzer
 
     private static string? GetAdvice(string code)
     {
+        if (code.StartsWith("C", StringComparison.Ordinal) && code.Length == 5 && char.IsDigit(code[1]))
+            return code switch
+            {
+                "C2065" => "Check whether the identifier is declared, spelled correctly, visible in the current scope, and included through the correct header.",
+                "C2143" or "C2059" => "Inspect the token immediately before the reported location; check missing semicolons, braces, parentheses, and macro expansion.",
+                "C2440" or "C2679" => "Review the source and destination types; verify conversions, constructors, overloads, and explicit casts rather than forcing a cast blindly.",
+                "C2664" or "C2784" => "Check the function argument types, overload candidates, template deduction, const/reference qualifiers, and required headers.",
+                "C1083" => "Check the include or source path, file spelling, project include directories, and whether the file exists in the selected build configuration.",
+                _ => "Inspect the MSVC diagnostic and nearby C/C++ declarations; confirm the type or scope mismatch before editing."
+            };
         if (code.StartsWith("CS", StringComparison.Ordinal))
             return code switch
             {
