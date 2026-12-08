@@ -41,7 +41,9 @@ internal sealed class CloudSpeechTranscriptionService
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(model), "model");
-        form.Add(new StringContent("ur"), "language");
+        if (string.IsNullOrWhiteSpace(language) || language.Length != 2 || language.Any(character => !char.IsAsciiLetter(character)))
+            throw new ArgumentException("The transcription language must be a two-letter ISO language code.", nameof(language));
+        form.Add(new StringContent(language.ToLowerInvariant()), "language");
         await using var audioStream = File.OpenRead(wavPath);
         using var audioContent = new StreamContent(audioStream);
         audioContent.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
