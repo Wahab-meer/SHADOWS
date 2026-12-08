@@ -63,9 +63,9 @@ try
         "diagnostic inspection reads C and C++ source excerpts from GCC/Clang locations");
     var rustSource = Path.Combine(diagnosticWorkspace, "rust", "main.rs");
     Directory.CreateDirectory(Path.GetDirectoryName(rustSource)!);
-    await File.WriteAllTextAsync(rustSource, "fn main() {\\n    let value: u32 = \"text\";\\n    println!(\"{}\", value);\\n}");
+    await File.WriteAllTextAsync(rustSource, "fn main() {\n    let value: u32 = \"text\";\n    println!(\"{}\", value);\n}");
     var rustReport = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(
-        "error[E0308]: mismatched types\\n --> rust/main.rs:2:23\\n  |\\n2 |     let value: u32 = \"text\";\\n  |                       ^^^^^^",
+        "error[E0308]: mismatched types\n --> rust/main.rs:2:23\n  |\n2 |     let value: u32 = \"text\";\n  |                       ^^^^^^",
         diagnosticWorkspace);
     Check(rustReport.Contains("Source context from rust") && rustReport.Contains("2:     let value: u32 = \"text\";"),
         "diagnostic inspection follows Rust compiler source spans into workspace files");
