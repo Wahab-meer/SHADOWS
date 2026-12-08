@@ -64,7 +64,7 @@ public partial class SkillLibraryWindow : Window
         {
             var reviews = await new SkillPracticeStore().SearchAsync(skillId, 30);
             PracticeHistoryList.ItemsSource = reviews.Select(review =>
-                $"{review.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm} | {review.Outcome.ToUpperInvariant()} | {review.Rating}/5\\n{review.Task}\\n{review.Feedback}").ToArray();
+                $"{review.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm} | {review.Outcome.ToUpperInvariant()} | {review.Rating}/5\n{review.Task}\n{review.Feedback}").ToArray();
         }
         catch (Exception ex) { PracticeHistoryList.ItemsSource = new[] { "Could not load practice history: " + ex.Message }; }
     }
