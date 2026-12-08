@@ -40,6 +40,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}"""),
         new("apply_workspace_edit", "Apply an exact reviewed text replacement to an existing source/project file inside the selected workspace. Requires exact current file content, creates a recoverable backup, and requires user approval.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content read from the workspace"},"replacement_content":{"type":"string","description":"Complete proposed replacement file content"}},"required":["workspace","relative_path","expected_content","replacement_content"],"additionalProperties":false}"""),
+        new("apply_fix_and_verify", "Apply one exact reviewed source edit, create a recoverable backup, then separately request approval to run the fixed build and test adapters. Stops on first failure and returns bounded compiler diagnostics/source context; does not invent or auto-apply further fixes.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content"},"replacement_content":{"type":"string","description":"Complete reviewed replacement file content"},"project_path":{"type":"string","description":"Project directory relative to workspace"},"adapter":{"type":"string","enum":["node","flutter","gradle","android-native","python","cargo"]}},"required":["workspace","relative_path","expected_content","replacement_content","project_path","adapter"],"additionalProperties":false}"""),
         new("create_workspace_file", "Create a new source or project text file inside an existing selected workspace. Never overwrites existing files.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
         new("run_project_build", "Run a supported Node/npm, Flutter, generic Gradle, native Android Gradle, Python, Rust, Unity, or Unreal build adapter in an approved workspace. Game-engine builds package Windows x64 only; project scripts may execute code and require explicit approval.",
@@ -99,6 +101,7 @@ internal sealed class AgentToolEngine
                 "create_ios_build_handoff" => CreateIosBuildHandoff(root),
                 "open_project_in_ide" => OpenProjectInIde(root),
                 "apply_workspace_edit" => ApplyWorkspaceEdit(root),
+                "apply_fix_and_verify" => ApplyFixAndVerify(root),
                 "open_browser" => OpenBrowser(ReadRequiredString(root, "url")),
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
@@ -581,6 +584,99 @@ internal sealed class AgentToolEngine
         var result = AgentWorkspaceService.ReplaceFile(workspace, relativePath, expected, replacement);
         WriteAudit("completed", "apply_workspace_edit", target + "; backup=" + result.BackupPath);
         return AgentToolResult.Success("Updated file: " + result.Path + Environment.NewLine + "Backup: " + result.BackupPath);
+    }
+
+    private AgentToolResult ApplyFixAndVerify(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var relativePath = ReadRequiredString(root, "relative_path");
+        var expected = ReadContentString(root, "expected_content");
+        var replacement = ReadContentString(root, "replacement_content");
+        var projectPath = ReadRequiredString(root, "project_path");
+        var adapter = ReadRequiredString(root, "adapter");
+        if (expected.Length > 128 * 1024 || replacement.Length > 128 * 1024)
+            return AgentToolResult.Failure("File edit content exceeds the 128 KB limit.");
+
+        var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        var target = Path.GetFullPath(Path.Combine(rootPath, relativePath));
+        var projectDirectory = Path.GetFullPath(Path.Combine(rootPath, projectPath));
+        _ = ProjectBuildAdapters.CreatePlan(adapter, "build", projectDirectory);
+        _ = ProjectBuildAdapters.CreatePlan(adapter, "test", projectDirectory);
+        var buildToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "build");
+        if (buildToolchainIssue is not null) return AgentToolResult.Failure(buildToolchainIssue);
+        var testToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "test");
+        if (testToolchainIssue is not null) return AgentToolResult.Failure(testToolchainIssue);
+
+        var editPreview = "File: " + target + Environment.NewLine +
+            "Replacement length: " + replacement.Length + " characters" + Environment.NewLine +
+            "A recoverable backup will be created before the edit.";
+        if (!_requestApproval("Apply reviewed fix before verification", editPreview))
+        {
+            WriteAudit("denied", "apply_fix_and_verify.edit", target);
+            return AgentToolResult.Failure("The user denied the source edit; no file was changed.");
+        }
+        if (!WriteAudit("approved", "apply_fix_and_verify.edit", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+
+        var edit = AgentWorkspaceService.ReplaceFile(workspace, relativePath, expected, replacement);
+        WriteAudit("completed", "apply_fix_and_verify.edit", edit.Path + "; backup=" + edit.BackupPath);
+
+        var buildTarget = projectDirectory + " (" + adapter + " build)";
+        if (!_requestApproval("Build project after reviewed fix", buildTarget))
+        {
+            WriteAudit("denied", "apply_fix_and_verify.build", buildTarget);
+            return AgentToolResult.Failure("The reviewed edit was applied and backed up, but the user denied the build. Backup: " + edit.BackupPath);
+        }
+        if (!WriteAudit("approved", "apply_fix_and_verify.build", buildTarget))
+            return AgentToolResult.Failure("Edit was applied and backed up, but build was blocked because the audit log could not be written. Backup: " + edit.BackupPath);
+
+        string buildOutput;
+        try
+        {
+            buildOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "build", CancellationToken.None)
+                .GetAwaiter().GetResult();
+            WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            WriteAudit("failed", "apply_fix_and_verify.build", buildTarget);
+            var details = Limit(ex.Message, 10000);
+            string diagnostics;
+            try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(details, workspace); }
+            catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
+            { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
+            return AgentToolResult.Failure("Reviewed edit applied; build failed. No test was run. Recoverable backup: " +
+                edit.BackupPath + Environment.NewLine + diagnostics);
+        }
+
+        var testTarget = projectDirectory + " (" + adapter + " test)";
+        if (!_requestApproval("Run project tests after successful build", testTarget))
+        {
+            WriteAudit("denied", "apply_fix_and_verify.test", testTarget);
+            return AgentToolResult.Failure("Build succeeded, but the user denied the test run. Edit backup: " + edit.BackupPath +
+                Environment.NewLine + buildOutput);
+        }
+        if (!WriteAudit("approved", "apply_fix_and_verify.test", testTarget))
+            return AgentToolResult.Failure("Build succeeded, but tests were blocked because the audit log could not be written. Edit backup: " +
+                edit.BackupPath + Environment.NewLine + buildOutput);
+
+        try
+        {
+            var testOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "test", CancellationToken.None)
+                .GetAwaiter().GetResult();
+            WriteAudit("completed", "apply_fix_and_verify.test", testTarget);
+            var artifacts = ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter);
+            return AgentToolResult.Success("Reviewed edit applied. Build and tests both succeeded." + Environment.NewLine +
+                "Updated file: " + edit.Path + Environment.NewLine + "Recoverable backup: " + edit.BackupPath +
+                Environment.NewLine + buildOutput + Environment.NewLine + testOutput +
+                (artifacts.Count > 0 ? Environment.NewLine + "Verified artifacts:" + Environment.NewLine + string.Join(Environment.NewLine, artifacts) : ""));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            WriteAudit("failed", "apply_fix_and_verify.test", testTarget);
+            return AgentToolResult.Failure("Build succeeded, but tests failed. No automatic second edit was made. Recoverable backup: " +
+                edit.BackupPath + Environment.NewLine + BuildDiagnosticAnalyzer.Analyze(ex.Message));
+        }
     }
 
     private AgentToolResult OpenProjectInIde(JsonElement root)
