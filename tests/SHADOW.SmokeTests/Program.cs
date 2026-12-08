@@ -893,4 +893,41 @@ finally
         Directory.Delete(tempDirectory, recursive: true);
 }
 
+// Coding-agent repair guard: proposals are bounded, approval is scoped and one-shot.
+var retryGuard = new CodingAgentRetryGuard();
+Check(!retryGuard.TryCreateProposal("", out _), "coding repair guard refuses empty diagnostics");
+Check(retryGuard.TryCreateProposal("first build failure", out var firstRepair) && firstRepair!.Attempt == 1,
+    "coding repair guard creates the first bounded proposal");
+Check(!retryGuard.TryConsumeApproval(firstRepair!.Id), "repair cannot be applied before explicit approval");
+Check(retryGuard.Approve(firstRepair.Id), "approval is tied to the exact proposal identifier");
+Check(retryGuard.TryConsumeApproval(firstRepair.Id), "approved repair authorization can be consumed once");
+Check(!retryGuard.TryConsumeApproval(firstRepair.Id), "repair approval cannot be replayed");
+Check(retryGuard.CompleteVerification(false), "failed first verification opens one retry opportunity");
+Check(retryGuard.TryCreateProposal("second build failure", out var secondRepair) && secondRepair!.Attempt == 2,
+    "failed first repair allows exactly one retry proposal");
+Check(!retryGuard.TryCreateProposal("third build failure", out _), "repair guard blocks a third proposal");
+Check(retryGuard.Approve(secondRepair!.Id) && retryGuard.TryConsumeApproval(secondRepair.Id),
+    "second proposal requires and consumes its own approval");
+Check(retryGuard.CompleteVerification(false) && retryGuard.IsFinished,
+    "failed second verification terminates the repair task");
+var repairRoot = Path.Combine(Path.GetTempPath(), "SHADOW-REPAIR-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(repairRoot);
+try
+{
+    Check(CodingAgentRetryGuard.IsAllowedWorkspacePath(repairRoot, Path.Combine(repairRoot, "src", "Example.cs")),
+        "repair guard permits a normal source file inside the workspace");
+    Check(!CodingAgentRetryGuard.IsAllowedWorkspacePath(repairRoot, Path.Combine(repairRoot, ".git", "config")),
+        "repair guard blocks writes into git metadata");
+    Check(!CodingAgentRetryGuard.IsAllowedWorkspacePath(repairRoot, Path.Combine(repairRoot, "secrets", "token.txt")),
+        "repair guard blocks secret directories");
+    Check(!CodingAgentRetryGuard.IsAllowedWorkspacePath(repairRoot, Path.Combine(repairRoot, "appsettings.json")),
+        "repair guard blocks application configuration that may contain secrets");
+    Check(!CodingAgentRetryGuard.IsAllowedWorkspacePath(repairRoot, Path.Combine(repairRoot, "..", "outside.cs")),
+        "repair guard rejects workspace path traversal");
+}
+finally
+{
+    if (Directory.Exists(repairRoot)) Directory.Delete(repairRoot, recursive: true);
+}
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
