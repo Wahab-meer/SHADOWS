@@ -40,6 +40,12 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":200},"source_url":{"type":"string","minLength":1,"maxLength":2048},"platform":{"type":"string","minLength":1,"maxLength":40},"section":{"type":"string","maxLength":200},"transcript":{"type":"string","minLength":1,"maxLength":8000},"notes":{"type":"string","maxLength":4000},"start_seconds":{"type":"integer","minimum":0},"end_seconds":{"type":"integer","minimum":0,"maximum":86400}},"required":["title","source_url","platform","transcript","start_seconds","end_seconds"],"additionalProperties":false}"""),
         new("search_course_lessons", "Search saved course transcript excerpts and notes. Read-only.",
             """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
+        new("start_or_resume_course", "Create or resume a local study checkpoint for an HTTPS course or video URL. Requires approval; it records progress only and does not download or analyze the video.",
+            """{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":200},"source_url":{"type":"string","minLength":1,"maxLength":2048},"platform":{"type":"string","minLength":1,"maxLength":40}},"required":["title","source_url","platform"],"additionalProperties":false}"""),
+        new("update_course_progress", "Update one saved course checkpoint after reviewing completed material. Requires approval; progress never moves backwards.",
+            """{"type":"object","properties":{"id":{"type":"integer","minimum":1},"completed_seconds":{"type":"integer","minimum":0,"maximum":86400},"status":{"type":"string","enum":["active","paused","completed"]},"notes":{"type":"string","maxLength":1000}},"required":["id","completed_seconds","status"],"additionalProperties":false}"""),
+        new("search_course_progress", "List saved course study checkpoints and resume positions. Read-only.",
+            """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
         new("open_browser", "Open a validated HTTPS website in the default browser.",
             """{"type":"object","properties":{"url":{"type":"string","description":"HTTPS URL to open"}},"required":["url"],"additionalProperties":false}"""),
         new("launch_app", "Launch one of SHADOW's explicitly allow-listed Windows applications.",
@@ -113,6 +119,9 @@ internal sealed class AgentToolEngine
                 "delete_learned_skill" => DeleteLearnedSkill(root),
                 "save_course_lesson" => SaveCourseLesson(root),
                 "search_course_lessons" => SearchCourseLessons(root),
+                "start_or_resume_course" => StartOrResumeCourse(root),
+                "update_course_progress" => UpdateCourseProgress(root),
+                "search_course_progress" => SearchCourseProgress(root),
                 "create_ios_build_handoff" => CreateIosBuildHandoff(root),
                 "open_project_in_ide" => OpenProjectInIde(root),
                 "apply_workspace_edit" => ApplyWorkspaceEdit(root),
@@ -642,6 +651,54 @@ internal sealed class AgentToolEngine
         if (lessons.Count == 0) return AgentToolResult.Success("No saved course lesson excerpts matched the search.");
         return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, lessons.Select(lesson =>
             $"ID: {lesson.Id} | {lesson.Title} | {lesson.Platform} | {lesson.Section}\nSource: {lesson.SourceUrl}\nTime: {TimeSpan.FromSeconds(lesson.StartSeconds):hh\\:mm\\:ss}–{TimeSpan.FromSeconds(lesson.EndSeconds):hh\\:mm\\:ss}\nNotes: {lesson.Notes}\nTranscript: {lesson.Transcript}")));
+    }
+
+    private AgentToolResult StartOrResumeCourse(JsonElement root)
+    {
+        var title = ReadRequiredString(root, "title");
+        var url = ReadRequiredString(root, "source_url");
+        var platform = ReadRequiredString(root, "platform");
+        var target = title + " | " + url;
+        if (!_requestApproval("Create or resume course study checkpoint", target))
+        {
+            WriteAudit("denied", "start_or_resume_course", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "start_or_resume_course", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var study = new CourseLessonStore().StartOrResumeAsync(title, url, platform).GetAwaiter().GetResult();
+        WriteAudit("completed", "start_or_resume_course", "course_id=" + study.Id);
+        return AgentToolResult.Success($"Course checkpoint {(study.LastCompletedSeconds > 0 ? "resumed" : "created")}: ID {study.Id}; {study.Title}; position {TimeSpan.FromSeconds(study.LastCompletedSeconds):hh\\:mm\\:ss}; status {study.Status}. This stores progress only; it does not fetch or analyze the video.");
+    }
+
+    private AgentToolResult UpdateCourseProgress(JsonElement root)
+    {
+        var id = ReadRequiredInt(root, "id");
+        var seconds = ReadRequiredInt(root, "completed_seconds");
+        var status = ReadRequiredString(root, "status");
+        var notes = ReadOptionalString(root, "notes", 1000);
+        var target = $"Course ID {id}; checkpoint {seconds} seconds; status {status}";
+        if (!_requestApproval("Update course study checkpoint", target))
+        {
+            WriteAudit("denied", "update_course_progress", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "update_course_progress", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var study = new CourseLessonStore().UpdateProgressAsync(id, seconds, status, notes).GetAwaiter().GetResult();
+        WriteAudit("completed", "update_course_progress", "course_id=" + id);
+        return AgentToolResult.Success($"Course checkpoint saved: {study.Title}; position {TimeSpan.FromSeconds(study.LastCompletedSeconds):hh\\:mm\\:ss}; status {study.Status}.");
+    }
+
+    private AgentToolResult SearchCourseProgress(JsonElement root)
+    {
+        var query = ReadOptionalString(root, "query", 200);
+        var limit = root.TryGetProperty("limit", out var element) && element.ValueKind == JsonValueKind.Number
+            ? Math.Clamp(element.GetInt32(), 1, 50) : 20;
+        var studies = new CourseLessonStore().SearchStudiesAsync(query, limit).GetAwaiter().GetResult();
+        if (studies.Count == 0) return AgentToolResult.Success("No saved course checkpoints matched.");
+        return AgentToolResult.Success(string.Join(Environment.NewLine, studies.Select(study =>
+            $"ID: {study.Id} | {study.Title} | {study.Platform} | {study.Status} | Resume at {TimeSpan.FromSeconds(study.LastCompletedSeconds):hh\\:mm\\:ss} | {study.SourceUrl} | {study.Notes}")));
     }
 
     private AgentToolResult CreateWorkspaceFile(JsonElement root)
