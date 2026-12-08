@@ -104,6 +104,10 @@ try
     var createdSource = AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "class Sample {}");
     Check(File.Exists(createdSource) && await File.ReadAllTextAsync(createdSource) == "class Sample {}",
         "workspace agent creates a new source file inside the selected workspace");
+    var createdPython = AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "main.py"), "print(\u0022hello\u0022)");
+    Check(File.Exists(createdPython), "workspace agent can create Python source files");
+    var createdWeb = AgentWorkspaceService.CreateFile(workspace, Path.Combine("web", "app.tsx"), "export default function App() {}");
+    Check(File.Exists(createdWeb), "workspace agent can create TypeScript React source files");
     try
     {
         AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "overwrite");
