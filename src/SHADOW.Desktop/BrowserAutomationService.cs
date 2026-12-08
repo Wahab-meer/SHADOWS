@@ -75,6 +75,44 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
+    public async Task<string> FillAsync(string selector, string value)
+    {
+        if (string.IsNullOrWhiteSpace(selector) || selector.Length > 300)
+            throw new ArgumentException("Provide a CSS selector between 1 and 300 characters.");
+        if (value is null || value.Length > 2000)
+            throw new ArgumentException("Form value must be 2000 characters or fewer.");
+
+        await _gate.WaitAsync();
+        try
+        {
+            EnsureActivePage();
+            var locator = _page!.Locator(selector);
+            var count = await locator.CountAsync();
+            if (count != 1)
+                throw new ArgumentException($"Selector must match exactly one field; it matched {count}.");
+
+            var type = (await locator.GetAttributeAsync("type") ?? "text").Trim().ToLowerInvariant();
+            var name = await locator.GetAttributeAsync("name") ?? string.Empty;
+            var id = await locator.GetAttributeAsync("id") ?? string.Empty;
+            var placeholder = await locator.GetAttributeAsync("placeholder") ?? string.Empty;
+            var label = await locator.GetAttributeAsync("aria-label") ?? string.Empty;
+            var fieldDescription = string.Join(" ", type, name, id, placeholder, label);
+            if (type == "password" || type == "file" ||
+                type is "hidden" or "submit" or "reset" or "button" or "image" or "checkbox" or "radio")
+                throw new ArgumentException("This field type is not supported for automated filling.");
+            if (new[] { "password", "passcode", "secret", "otp", "one-time", "verification", "security code",
+                        "credit card", "card number", "cvv", "cvc", "bank account", "routing number", "social security", "ssn" }
+                .Any(term => fieldDescription.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("This field appears to request a password, verification code, payment, or sensitive identity/banking detail. Enter it yourself.");
+
+            if (!await locator.IsEditableAsync())
+                throw new ArgumentException("The selected field is not editable.");
+            await locator.FillAsync(value, new LocatorFillOptions { Timeout = 10000 });
+            return "Filled one approved text field. SHADOW did not submit the form; review it and approve a separate click if needed.";
+        }
+        finally { _gate.Release(); }
+    }
+
     private async Task EnsurePageAsync(string browser)
     {
         if (_page is { IsClosed: false } && string.Equals(_activeBrowser, browser, StringComparison.OrdinalIgnoreCase))
