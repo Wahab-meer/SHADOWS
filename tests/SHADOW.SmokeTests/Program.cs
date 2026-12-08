@@ -494,6 +494,34 @@ try
           buildDeniedResult.Message.Contains("Rollback succeeded", StringComparison.Ordinal),
         "denying the build after approving a repair restores the original source instead of leaving an unverified edit");
 
+    var cancellationProject = Path.Combine(workspace, "cancel-project");
+    Directory.CreateDirectory(cancellationProject);
+    await File.WriteAllTextAsync(Path.Combine(cancellationProject, "CancelProject.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>");
+    var cancellationSource = Path.Combine(workspace, "src", "CancellationRollback.cs");
+    const string cancellationOriginal = "class CancellationRollback { }";
+    const string cancellationReplacement = "class CancellationRollback { int Value => 9; }";
+    await File.WriteAllTextAsync(cancellationSource, cancellationOriginal);
+    using var cancelledBuildToken = new CancellationTokenSource();
+    cancelledBuildToken.Cancel();
+    var cancellationApprovalCount = 0;
+    var cancellationAgent = new AgentToolEngine((_, _) => ++cancellationApprovalCount <= 2, cancelledBuildToken.Token);
+    var cancelledBuildResult = cancellationAgent.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("src", "CancellationRollback.cs"),
+            expected_content = cancellationOriginal,
+            replacement_content = cancellationReplacement,
+            project_path = "cancel-project",
+            adapter = "dotnet"
+        }));
+    Check(!cancelledBuildResult.IsSuccess && cancellationApprovalCount == 2 &&
+          await File.ReadAllTextAsync(cancellationSource) == cancellationOriginal &&
+          cancelledBuildResult.Message.Contains("cancelled", StringComparison.OrdinalIgnoreCase) &&
+          cancelledBuildResult.Message.Contains("Rollback succeeded", StringComparison.Ordinal),
+        "cancelling an approved build rolls back the unverified edit and closes the repair attempt");
+
     try
     {
         AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "overwrite");
