@@ -200,6 +200,39 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
+    public async Task<string> GetSessionStatusAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var active = _context is not null && _browser is { IsConnected: true };
+            var tabs = active ? _context!.Pages.Count(page => !page.IsClosed) : 0;
+            return active
+                ? $"SHADOW browser session is active. Browser: {DisplayBrowser(_activeBrowser ?? "chromium")}. Open tabs: {tabs}. Session data is temporary and is not saved for reuse after the session ends."
+                : "No SHADOW browser session is active. No persistent browser profile is configured.";
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<string> EndSessionAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_context is null && _browser is null)
+                return "There is no active SHADOW browser session to end.";
+            try { if (_context is not null) await _context.CloseAsync(); } catch { }
+            try { if (_browser is not null) await _browser.CloseAsync(); } catch { }
+            _context = null;
+            _browser = null;
+            _page = null;
+            var endedBrowser = _activeBrowser;
+            _activeBrowser = null;
+            return $"Ended the SHADOW browser session{(endedBrowser is null ? "." : " (" + DisplayBrowser(endedBrowser) + ").")} Temporary session cookies and page state were discarded.";
+        }
+        finally { _gate.Release(); }
+    }
+
     private async Task EnsurePageAsync(string browser)
     {
         if (_page is { IsClosed: false } && string.Equals(_activeBrowser, browser, StringComparison.OrdinalIgnoreCase))
