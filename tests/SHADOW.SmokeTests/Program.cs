@@ -87,6 +87,18 @@ try
     SafeFileOperationService.Restore(recursiveHistory.Single(item => item.QuarantinedPath == nestedQuarantine.QuarantinedPath));
     Check(File.Exists(nestedFile), "recursive quarantine restore returns nested file to its original path");
 
+    var secondNestedFile = Path.Combine(nestedFolder, "second-recovery.txt");
+    await File.WriteAllTextAsync(secondNestedFile, "second recovery item");
+    var secondQuarantine = SafeFileOperationService.MoveToQuarantine(secondNestedFile);
+    var allRecoveryItems = SafeFileOperationService.ListQuarantinedFilesRecursive(sampleFolder);
+    Check(allRecoveryItems.Any(item => item.QuarantinedPath == conflict.QuarantinedPath) &&
+          allRecoveryItems.Any(item => item.QuarantinedPath == secondQuarantine.QuarantinedPath),
+        "recovery history lists multiple outstanding items across nested folders");
+    var chosenRecoveryItem = allRecoveryItems.Single(item => item.QuarantinedPath == secondQuarantine.QuarantinedPath);
+    SafeFileOperationService.Restore(chosenRecoveryItem);
+    Check(File.Exists(secondNestedFile) && File.Exists(conflict.QuarantinedPath),
+        "restoring one selected recovery item leaves other quarantined items untouched");
+
     Check(!ComputerControlPolicy.TryResolveExecutable("powershell.exe", out _, out _),
         "unapproved executable is rejected");
     Check(!ComputerControlPolicy.TryResolveExecutable(@"..\\notepad.exe", out _, out _),
