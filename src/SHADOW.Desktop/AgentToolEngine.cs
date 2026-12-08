@@ -226,7 +226,8 @@ internal sealed class AgentToolEngine
         var allowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             ".txt", ".md", ".json", ".xml", ".csv", ".log", ".cs", ".py",
-            ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config"
+            ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config", ".xaml", ".xml", ".csproj", ".sln",
+            ".props", ".targets", ".ts", ".tsx", ".jsx", ".kt", ".kts", ".java", ".swift", ".dart", ".rs", ".go", ".sql", ".toml"
         };
         var info = new FileInfo(path);
         if (!info.Exists || !allowedExtensions.Contains(info.Extension))
