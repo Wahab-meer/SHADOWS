@@ -234,6 +234,13 @@ try
         "memory search includes category names");
     Check((await store.ListAsync("no match")).Count == 0,
         "memory search returns an empty result for unmatched text");
+    await store.AddAsync("Work", "SHADOW project uses a dark interface and Urdu voice commands");
+    await store.AddAsync("Cooking", "Remember the recipe for lentil soup");
+    var relevantMemories = await store.SearchRelevantAsync("Please improve SHADOW Urdu voice commands");
+    Check(relevantMemories.Count == 1 && relevantMemories[0].Category == "Work",
+        "chat memory retrieval returns only task-relevant saved entries");
+    Check((await store.SearchRelevantAsync("xyz")).Count == 0,
+        "chat memory retrieval returns no unrelated entries when no useful terms exist");
 
     await store.DeleteAsync(id);
     Check((await store.ListAsync()).Count == 0, "memory delete removes the selected entry");
