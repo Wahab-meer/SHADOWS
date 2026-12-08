@@ -641,6 +641,9 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
+    Check(availableTools.Any(tool => tool.Name == "inspect_build_diagnostic_source" &&
+          tool.Description.Contains("MSVC", StringComparison.Ordinal)),
+        "agent tool registry advertises MSVC diagnostic inspection support");
     Check(!agentTools.Execute("apply_workspace_edit", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, relative_path = "sample.cs", expected_content = "old", replacement_content = "new" })).IsSuccess,
         "workspace edits require explicit user approval");
 
