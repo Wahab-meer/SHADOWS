@@ -1,0 +1,96 @@
+<Window x:Class="SHADOW.Desktop.CourseLibraryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SHADOW — Course Library" Height="760" Width="1120" MinHeight="620" MinWidth="850"
+        WindowStartupLocation="CenterOwner" Background="#0A101B" Foreground="#EDF5FF">
+    <Grid Margin="24">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="COURSE LIBRARY" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
+            <TextBlock Text="Continue learning where you stopped" FontSize="25" FontWeight="SemiBold" Margin="0,6,0,4"/>
+            <TextBlock Text="Browse saved course progress and transcript excerpts. SHADOW stores your checkpoints and source references locally; it does not claim to understand an entire video unless its transcript or captions have been processed." Foreground="#91A0B8" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Border Grid.Row="1" Background="#111D2E" BorderBrush="#263B55" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,16,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBox x:Name="SearchInput" Margin="0,0,8,0" Padding="9" Background="#0A1422" Foreground="#EDF5FF" BorderBrush="#344A66" ToolTip="Search course titles, notes, transcript, and sections"/>
+                <Button Grid.Column="1" Content="Search" Click="Search_Click" Padding="16,7" Margin="0,0,8,0" Background="#17658A" Foreground="White" BorderThickness="0"/>
+                <Button Grid.Column="2" Content="Show all" Click="ShowAll_Click" Padding="16,7" Background="#1A2B40" Foreground="#EDF5FF" BorderBrush="#344A66"/>
+            </Grid>
+        </Border>
+        <TabControl Grid.Row="2" Background="#0A101B" Foreground="#EDF5FF" BorderBrush="#263B55">
+            <TabItem Header="My courses">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                    <ListBox x:Name="StudyList" SelectionChanged="StudyList_SelectionChanged" Background="#0D1726" BorderBrush="#263B55" Foreground="#EDF5FF" Margin="0,0,12,0">
+                        <ListBox.ItemTemplate><DataTemplate>
+                            <Border Padding="10" BorderBrush="#263B55" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Platform}" Foreground="#63D8FF" FontSize="11" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding Status}" Foreground="#91A0B8" FontSize="11"/>
+                                    <TextBlock Text="{Binding LastCompletedSeconds, StringFormat=Checkpoint: {0} sec}" Foreground="#91A0B8" FontSize="10"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                    <Border Grid.Column="1" Background="#0D1726" BorderBrush="#263B55" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock x:Name="StudyTitle" Text="Select a course" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="StudyMeta" Foreground="#63D8FF" Margin="0,5,0,12"/>
+                                <TextBlock Text="SOURCE URL" Foreground="#91A0B8" FontSize="10" FontWeight="Bold"/>
+                                <TextBlock x:Name="StudyUrl" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                                <TextBlock Text="SAVED NOTES" Foreground="#91A0B8" FontSize="10" FontWeight="Bold"/>
+                                <TextBlock x:Name="StudyNotes" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                                <TextBlock Text="CHECKPOINT (SECONDS)" Foreground="#91A0B8" FontSize="10" FontWeight="Bold"/>
+                                <TextBox x:Name="CheckpointInput" Text="0" Padding="8" Background="#0A1422" Foreground="#EDF5FF" BorderBrush="#344A66" Margin="0,5,0,10"/>
+                                <WrapPanel>
+                                    <Button Content="Open course" Click="OpenCourse_Click" Padding="14,8" Margin="0,0,8,8" Background="#17658A" Foreground="White" BorderThickness="0"/>
+                                    <Button Content="Save checkpoint" Click="SaveCheckpoint_Click" Padding="14,8" Margin="0,0,8,8" Background="#1A2B40" Foreground="#EDF5FF" BorderBrush="#344A66"/>
+                                    <Button Content="Pause" Click="Pause_Click" Padding="14,8" Margin="0,0,8,8" Background="#1A2B40" Foreground="#EDF5FF" BorderBrush="#344A66"/>
+                                    <Button Content="Mark complete" Click="Complete_Click" Padding="14,8" Margin="0,0,8,8" Background="#244638" Foreground="#D8FFEA" BorderBrush="#39765B"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Lesson notebook">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                    <ListBox x:Name="LessonList" SelectionChanged="LessonList_SelectionChanged" Background="#0D1726" BorderBrush="#263B55" Foreground="#EDF5FF" Margin="0,0,12,0">
+                        <ListBox.ItemTemplate><DataTemplate>
+                            <Border Padding="10" BorderBrush="#263B55" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Section}" Foreground="#63D8FF" FontSize="11" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding StartSeconds, StringFormat=From {0} sec}" Foreground="#91A0B8" FontSize="10"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                    <Border Grid.Column="1" Background="#0D1726" BorderBrush="#263B55" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock x:Name="LessonTitle" Text="Select a saved lesson excerpt" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="LessonMeta" Foreground="#63D8FF" Margin="0,5,0,12"/>
+                                <TextBlock Text="SOURCE" Foreground="#91A0B8" FontSize="10" FontWeight="Bold"/>
+                                <TextBlock x:Name="LessonUrl" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                                <TextBlock Text="SECTION NOTES" Foreground="#91A0B8" FontSize="10" FontWeight="Bold"/>
+                                <TextBlock x:Name="LessonNotes" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                                <TextBlock Text="TRANSCRIPT EXCERPT" Foreground="#91A0B8" FontSize="10" FontWeight="Bold"/>
+                                <TextBlock x:Name="LessonTranscript" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                                <Button Content="Open source" Click="OpenLessonSource_Click" HorizontalAlignment="Left" Padding="14,8" Background="#17658A" Foreground="White" BorderThickness="0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+        <DockPanel Grid.Row="3" Margin="0,14,0,0">
+            <TextBlock x:Name="StatusText" Text="Ready" Foreground="#91A0B8" VerticalAlignment="Center"/>
+            <Button DockPanel.Dock="Right" Content="Refresh" Click="Refresh_Click" Padding="14,8" Background="#1A2B40" Foreground="#EDF5FF" BorderBrush="#344A66"/>
+        </DockPanel>
+    </Grid>
+</Window>
