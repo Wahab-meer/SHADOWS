@@ -35,14 +35,15 @@
 - [x] Memory search by category or content with parameterized, plain-text matching
 - [x] Optional, user-controlled memory inclusion in AI chat (off by default)
 - [x] Strict allow-list computer control for Calculator, Notepad, and File Explorer
-- [x] Per-action confirmation and local UTC audit log
+- [x] One-time, per-action scoped approval (no persistent grants) and local UTC audit log
 - [x] In-app read-only audit history viewer with refresh and bounded recent-entry display
 - [x] System-directory executable resolution
 - [x] Automated smoke tests for memory CRUD/search, validation, and computer-control path checks
 - [x] Confirmation-gated reversible file quarantine with one-step Undo while the Files window remains open; restore refuses overwrite
 - [x] Persistent JSON quarantine history and restart-safe restore across nested folders (reparse points skipped; no overwrite)
 - [x] Recovery history window to list all nested quarantined files and restore a selected item
-- [ ] Broader computer automation with scoped permissions, audit review, and rollback
+- [x] Reversible file-operation rollback through selected-item restore; app launches remain one-shot actions
+- [ ] Broader computer automation (keyboard/mouse, multi-step workflows, and app-specific control) — intentionally disabled until isolated permissions, reliable undo, and target-device testing exist
 - [ ] User-side practical verification on target PCs
 
 ## Milestone 6 — Packaging and release
