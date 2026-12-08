@@ -326,83 +326,137 @@ public partial class ChatWindow : Window
             requestMessages.AddRange(_history.TakeLast(40)
                 .Select(x => (object)new { role = x.Role, content = x.Content }));
 
-            var requestPayload = new
+            // Tool calls are processed as a bounded, non-streaming turn so the assistant
+            // can select a tool, receive its result, and then produce a final answer.
+            var toolEngine = new AgentToolEngine((action, target) =>
+                MessageBox.Show(this, $"Allow SHADOW to perform this action?\n\nAction: {action}\nTarget: {target}",
+                    "SHADOW permission required", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes);
+            var providerTools = toolEngine.GetTools().Select(tool => (object)new
             {
-                model,
-                messages = requestMessages,
-                temperature = 0.7,
-                stream = true
-            };
-
-            using var response = await SendWithRetryAsync(endpoint, apiKey, requestPayload, token);
-            if (!response.IsSuccessStatusCode)
-            {
-                AppLog.Warning("chat.provider.rejected", new HttpRequestException($"HTTP {(int)response.StatusCode}"));
-                var errorBody = await response.Content.ReadAsStringAsync(token);
-                RemoveLastUserMessage();
-                await SaveHistorySafelyAsync();
-                AddMessage("SHADOW", $"Provider error ({(int)response.StatusCode}): {Limit(errorBody, 700)}", false);
-                StatusText.Text = "The provider returned an error.";
-                return;
-            }
-
-            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
-            if (mediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase))
-            {
-                streamingBlock = AddStreamingMessage();
-                using var stream = await response.Content.ReadAsStreamAsync(token);
-                using var reader = new StreamReader(stream);
-
-                while (await reader.ReadLineAsync(token) is { } line)
+                type = "function",
+                function = new
                 {
-                    if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    var payload = line[5..].Trim();
-                    if (payload == "[DONE]")
-                        break;
-                    if (payload.Length == 0)
-                        continue;
-
-                    using var chunk = JsonDocument.Parse(payload);
-                    if (!chunk.RootElement.TryGetProperty("choices", out var choices) ||
-                        choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
-                        continue;
-
-                    var delta = choices[0].GetProperty("delta");
-                    if (delta.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
-                    {
-                        var piece = content.GetString();
-                        if (!string.IsNullOrEmpty(piece))
-                        {
-                            streamedText.Append(piece);
-                            streamingBlock.Text = streamedText.ToString();
-                            MessagesScroll.ScrollToEnd();
-                        }
-                    }
+                    name = tool.Name,
+                    description = tool.Description,
+                    parameters = JsonDocument.Parse(tool.ParametersJson).RootElement.Clone()
                 }
-            }
-            else
+            }).ToArray();
+
+            var completed = false;
+            var lastStatusCode = 200;
+            var toolCallCount = 0;
+            for (var turn = 0; turn < 5; turn++)
             {
+                StatusText.Text = turn == 0 ? "Connecting to AI provider…" : "SHADOW is processing a tool result…";
+                var requestPayload = new
+                {
+                    model,
+                    messages = requestMessages,
+                    tools = providerTools,
+                    tool_choice = "auto",
+                    temperature = 0.7,
+                    stream = false
+                };
+
+                using var response = await SendWithRetryAsync(endpoint, apiKey, requestPayload, token);
+                lastStatusCode = (int)response.StatusCode;
+                if (!response.IsSuccessStatusCode)
+                {
+                    AppLog.Warning("chat.provider.rejected", new HttpRequestException($"HTTP {lastStatusCode}"));
+                    var errorBody = await response.Content.ReadAsStringAsync(token);
+                    RemoveLastUserMessage();
+                    await SaveHistorySafelyAsync();
+                    AddMessage("SHADOW", $"Provider error ({lastStatusCode}): {Limit(errorBody, 700)}", false);
+                    StatusText.Text = "The provider returned an error.";
+                    return;
+                }
+
                 var body = await response.Content.ReadAsStringAsync(token);
                 using var json = JsonDocument.Parse(body);
-                var answer = json.RootElement.GetProperty("choices")[0]
-                    .GetProperty("message").GetProperty("content").GetString();
-                if (!string.IsNullOrWhiteSpace(answer))
+                var choices = json.RootElement.GetProperty("choices");
+                if (choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+                    throw new InvalidOperationException("The provider returned no choices.");
+
+                var assistantMessage = choices[0].GetProperty("message");
+                var contentText = assistantMessage.TryGetProperty("content", out var contentElement) &&
+                                  contentElement.ValueKind == JsonValueKind.String
+                    ? contentElement.GetString()
+                    : null;
+
+                if (!assistantMessage.TryGetProperty("tool_calls", out var calls) ||
+                    calls.ValueKind != JsonValueKind.Array || calls.GetArrayLength() == 0)
                 {
-                    streamedText.Append(answer);
-                    AddMessage("SHADOW", answer, false);
+                    if (!string.IsNullOrWhiteSpace(contentText))
+                    {
+                        streamedText.Append(contentText);
+                        AddMessage("SHADOW", contentText, false);
+                    }
+                    completed = true;
+                    break;
+                }
+
+                if (turn == 4)
+                    throw new InvalidOperationException("The agent reached its maximum tool-call depth.");
+
+                requestMessages.Add(new
+                {
+                    role = "assistant",
+                    content = contentText,
+                    tool_calls = calls.Clone()
+                });
+
+                foreach (var call in calls.EnumerateArray())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (++toolCallCount > 8)
+                        throw new InvalidOperationException("The agent exceeded the per-message tool-call limit.");
+
+                    var callId = call.TryGetProperty("id", out var idElement) &&
+                                 idElement.ValueKind == JsonValueKind.String
+                        ? idElement.GetString()
+                        : null;
+                    var function = call.TryGetProperty("function", out var functionElement)
+                        ? functionElement
+                        : default;
+                    var toolName = function.ValueKind == JsonValueKind.Object &&
+                                   function.TryGetProperty("name", out var nameElement)
+                        ? nameElement.GetString()
+                        : null;
+                    var arguments = function.ValueKind == JsonValueKind.Object &&
+                                    function.TryGetProperty("arguments", out var argumentsElement)
+                        ? argumentsElement.GetString()
+                        : null;
+
+                    AgentToolResult result;
+                    if (string.IsNullOrWhiteSpace(callId) || string.IsNullOrWhiteSpace(toolName) ||
+                        string.IsNullOrWhiteSpace(arguments))
+                    {
+                        result = AgentToolResult.Failure("The provider returned an incomplete tool call.");
+                    }
+                    else
+                    {
+                        AppLog.Info("agent.tool.requested", $"tool={toolName}");
+                        StatusText.Text = $"SHADOW is requesting permission for: {toolName}";
+                        result = toolEngine.Execute(toolName, arguments);
+                        AppLog.Info("agent.tool.completed", $"tool={toolName} success={result.IsSuccess}");
+                    }
+
+                    requestMessages.Add(new
+                    {
+                        role = "tool",
+                        tool_call_id = callId ?? "invalid-call",
+                        content = result.Message
+                    });
                 }
             }
 
-            if (streamedText.Length == 0)
-                throw new InvalidOperationException("The provider returned an empty response.");
-
+            if (!completed || streamedText.Length == 0)
+                throw new InvalidOperationException("The provider did not return a final text response.");
             _history.Add(new ChatMessage("assistant", streamedText.ToString()));
             TrimHistory();
             if (await SaveHistorySafelyAsync())
                 StatusText.Text = "Connected • Response received • Conversation saved on this PC.";
-            AppLog.Info("chat.request.completed", $"status={(int)response.StatusCode} chars={streamedText.Length}");
+            AppLog.Info("chat.request.completed", $"status={lastStatusCode} chars={streamedText.Length} toolCalls={toolCallCount}");
         }
         catch (OperationCanceledException) when (_requestCts?.IsCancellationRequested == true)
         {
