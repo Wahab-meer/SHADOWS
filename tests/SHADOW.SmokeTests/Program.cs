@@ -657,6 +657,11 @@ try
     Check(SpeechLanguageSupport.IsRecognizerAvailable("ur-PK", ["en-US", "ur-PK"]) &&
           !SpeechLanguageSupport.IsRecognizerAvailable("ur-PK", ["en-US", "hi-IN"]),
         "speech input availability requires an exact culture match and never treats Hindi as Urdu");
+    var settingsMarkup = File.ReadAllText(Path.Combine(
+        Directory.GetCurrentDirectory(), "src", "SHADOW.Desktop", "SettingsWindow.xaml"));
+    Check(settingsMarkup.Contains("Automatically detect speech language", StringComparison.Ordinal) &&
+          settingsMarkup.Contains("Tag=\"auto\"", StringComparison.Ordinal),
+        "speech settings expose automatic language detection for mixed Urdu and English speech");
     Check(SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US", "ur-PK"]) &&
           !SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US"]),
         "speech output availability requires an installed voice for the requested culture");
