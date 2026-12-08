@@ -142,8 +142,11 @@ try
           availableTools.Any(tool => tool.Name == "search_files") &&
           availableTools.Any(tool => tool.Name == "read_text_file") &&
           availableTools.Any(tool => tool.Name == "create_workspace_file") &&
-          availableTools.Any(tool => tool.Name == "run_dotnet_build"),
-        "agent tool registry exposes browser, application, file, and workspace build tools");
+          availableTools.Any(tool => tool.Name == "run_dotnet_build") &&
+          availableTools.Any(tool => tool.Name == "browser_navigate") &&
+          availableTools.Any(tool => tool.Name == "browser_read_page") &&
+          availableTools.Any(tool => tool.Name == "browser_click"),
+        "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
     Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
@@ -152,6 +155,12 @@ try
         "agent rejects an application outside the explicit allow-list");
     Check(!agentTools.Execute("search_files", """{"folder":"Z:\\missing","name_filter":"x"}""").IsSuccess,
         "agent refuses file searches against missing folders");
+    Check(!agentTools.Execute("browser_navigate", """{"url":"http://example.com"}""").IsSuccess,
+        "browser agent refuses non-HTTPS navigation");
+    Check(!agentTools.Execute("browser_navigate", """{"url":"https://example.com"}""").IsSuccess,
+        "browser navigation cannot run without explicit user approval");
+    Check(!agentTools.Execute("browser_click", """{"selector":"#submit"}""").IsSuccess,
+        "browser clicks cannot run without explicit user approval");
     Check(!agentTools.Execute("read_text_file", """{"path":"C:\\Windows\\System32\\cmd.exe"}""").IsSuccess,
         "agent refuses executable files when asked to read text");
 
