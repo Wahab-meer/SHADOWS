@@ -248,6 +248,7 @@ public partial class VoiceWindow : Window
         }
         finally
         {
+            wavPath ??= recorder.FilePath;
             recorder.Dispose();
             if (wavPath is not null)
             {
