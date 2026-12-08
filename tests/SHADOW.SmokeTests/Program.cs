@@ -99,13 +99,51 @@ try
     Check(File.Exists(secondNestedFile) && File.Exists(conflict.QuarantinedPath),
         "restoring one selected recovery item leaves other quarantined items untouched");
 
+    var workspace = Path.Combine(tempDirectory, "workspace");
+    Directory.CreateDirectory(workspace);
+    var createdSource = AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "class Sample {}");
+    Check(File.Exists(createdSource) && await File.ReadAllTextAsync(createdSource) == "class Sample {}",
+        "workspace agent creates a new source file inside the selected workspace");
+    try
+    {
+        AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "overwrite");
+        throw new InvalidOperationException("FAIL: workspace file creation must not overwrite");
+    }
+    catch (IOException)
+    {
+        Check(await File.ReadAllTextAsync(createdSource) == "class Sample {}",
+            "workspace agent refuses to overwrite existing files");
+    }
+    try
+    {
+        AgentWorkspaceService.CreateFile(workspace, Path.Combine("..", "outside.cs"), "blocked");
+        throw new InvalidOperationException("FAIL: workspace traversal must be rejected");
+    }
+    catch (ArgumentException)
+    {
+        Check(!File.Exists(Path.Combine(tempDirectory, "outside.cs")),
+            "workspace agent blocks paths that escape the selected folder");
+    }
+    try
+    {
+        AgentWorkspaceService.CreateFile(workspace, "payload.exe", "blocked");
+        throw new InvalidOperationException("FAIL: executable creation must be rejected");
+    }
+    catch (ArgumentException)
+    {
+        Check(!File.Exists(Path.Combine(workspace, "payload.exe")),
+            "workspace agent refuses executable file extensions");
+    }
+
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
     Check(availableTools.Any(tool => tool.Name == "open_browser") &&
           availableTools.Any(tool => tool.Name == "launch_app") &&
           availableTools.Any(tool => tool.Name == "search_files") &&
-          availableTools.Any(tool => tool.Name == "read_text_file"),
-        "agent tool registry exposes browser, application, file search, and text read tools");
+          availableTools.Any(tool => tool.Name == "read_text_file") &&
+          availableTools.Any(tool => tool.Name == "create_workspace_file") &&
+          availableTools.Any(tool => tool.Name == "run_dotnet_build"),
+        "agent tool registry exposes browser, application, file, and workspace build tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
     Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
