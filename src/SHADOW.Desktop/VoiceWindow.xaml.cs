@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Speech.AudioFormat;
 using System.Speech.Recognition;
 using System.Speech.Synthesis;
@@ -58,6 +59,24 @@ public partial class VoiceWindow : Window
             MicrophoneChoice.ItemsSource = null;
             StartButton.IsEnabled = false;
             StatusText.Text = "Could not list microphone devices: " + ex.Message;
+        }
+    }
+
+    private void OpenMicrophonePrivacy_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone")
+            {
+                UseShellExecute = true
+            });
+            StatusText.Text = "Windows microphone privacy settings opened. Enable microphone access and desktop-app access, then return and press Refresh.";
+            AppLog.Info("voice.microphone_privacy.settings_opened");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voice.microphone_privacy.settings_failed", ex);
+            StatusText.Text = "Could not open Windows microphone privacy settings. Open Settings > Privacy & security > Microphone manually.";
         }
     }
 
