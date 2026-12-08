@@ -61,7 +61,7 @@ internal sealed class AgentToolEngine
         new("browser_saved_session_status", "Check whether an encrypted saved SHADOW browser session exists for a selected browser; read-only.",
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
         new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
-            """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"additionalProperties":false}"""),
+            """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -261,7 +261,8 @@ internal sealed class AgentToolEngine
                     "fill" => BrowserFill(
                         ReadRequiredString(step, "selector"),
                         ReadContentString(step, "value")),
-                    _ => AgentToolResult.Failure("Unsupported workflow action. Use navigate, read, click, or fill.")
+                    "wait_for" => BrowserWaitFor(ReadRequiredString(step, "selector")),
+                    _ => AgentToolResult.Failure("Unsupported workflow action. Use navigate, read, click, fill, or wait_for.")
                 };
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
@@ -282,6 +283,20 @@ internal sealed class AgentToolEngine
 
         return AgentToolResult.Success("Browser workflow completed:" + Environment.NewLine +
                                        string.Join(Environment.NewLine, output));
+    }
+
+    private AgentToolResult BrowserWaitFor(string selector)
+    {
+        if (!_requestApproval("Wait for one browser element to become visible", selector))
+        {
+            WriteAudit("denied", "browser_wait_for", selector);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_wait_for", selector))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.WaitForSelectorAsync(selector).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_wait_for", selector);
+        return AgentToolResult.Success(result);
     }
 
     private AgentToolResult BrowserNavigate(string url, string browser)
