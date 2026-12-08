@@ -76,11 +76,10 @@ internal sealed class BrowserAutomationService
             var page = _page!;
             return await RunPageActionAsync(page, async () =>
             {
-                var title = Limit(await page.TitleAsync(), 200);
                 var uri = Uri.TryCreate(page.Url, UriKind.Absolute, out var currentUri)
                     ? currentUri.GetLeftPart(UriPartial.Authority)
                     : "the current browser page";
-                return $"SHADOW paused browser automation for {reasonLabel}. The visible {DisplayBrowser(_activeBrowser ?? "chromium")} window is ready for you to complete this step yourself. SHADOW will not read, enter, or submit sensitive values. Page: {uri} • {title}. When you finish, tell SHADOW to continue.";
+                return $"SHADOW paused browser automation for {reasonLabel}. The visible {DisplayBrowser(_activeBrowser ?? "chromium")} window is ready for you to complete this step yourself. SHADOW will not read, enter, or submit sensitive values. Page origin: {uri}. When you finish, tell SHADOW to continue.";
             }, cancellationToken);
         }
         finally { _gate.Release(); }
