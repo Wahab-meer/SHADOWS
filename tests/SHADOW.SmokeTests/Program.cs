@@ -649,6 +649,27 @@ try
     Check(!fixWorkflowDenied.IsSuccess && await File.ReadAllTextAsync(fixWorkflowOutside) == "keep outside unchanged",
         "fix-and-verify rejects source paths outside the workspace before editing");
 
+    var fixWorkflowSource = Path.Combine(workspace, "src", "Sample.cs");
+    var fixWorkflowCurrent = await File.ReadAllTextAsync(fixWorkflowSource);
+    var backupDirectory = Path.Combine(workspace, ".shadow-backups");
+    var backupsBeforeDeniedFix = Directory.Exists(backupDirectory)
+        ? Directory.GetFiles(backupDirectory, "*.bak").Length : 0;
+    var deniedFix = agentTools.Execute("apply_fix_and_verify", System.Text.Json.JsonSerializer.Serialize(new
+    {
+        workspace,
+        relative_path = Path.Combine("src", "Sample.cs"),
+        expected_content = fixWorkflowCurrent,
+        replacement_content = "class Sample { int Value => 43; }",
+        project_path = "node-project",
+        adapter = "node"
+    }));
+    var backupsAfterDeniedFix = Directory.Exists(backupDirectory)
+        ? Directory.GetFiles(backupDirectory, "*.bak").Length : 0;
+    Check(!deniedFix.IsSuccess &&
+          await File.ReadAllTextAsync(fixWorkflowSource) == fixWorkflowCurrent &&
+          backupsAfterDeniedFix == backupsBeforeDeniedFix,
+        "fix-and-verify denial leaves the source unchanged and creates no backup");
+
     Check(availableTools.Any(tool => tool.Name == "open_project_in_ide") &&
           availableTools.Any(tool => tool.Name == "create_ios_build_handoff") &&
           availableTools.Any(tool => tool.Name == "discover_toolchains") &&
