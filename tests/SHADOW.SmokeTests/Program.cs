@@ -17,6 +17,16 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
     throw new InvalidOperationException("FAIL: " + message);
 }
 
+Check(BrowserHumanHandoffPolicy.NormalizeReason(" CAPTCHA ") == "CAPTCHA or visual verification",
+    "browser handoff recognizes CAPTCHA as a human-only step");
+Check(BrowserHumanHandoffPolicy.NormalizeReason("OTP") == "one-time verification code",
+    "browser handoff recognizes one-time verification as a human-only step");
+Check(BrowserHumanHandoffPolicy.NormalizeReason("payment") == "payment or purchase confirmation",
+    "browser handoff recognizes payment confirmation as a human-only step");
+await CheckThrowsAsync<ArgumentException>(
+    () => Task.Run(() => BrowserHumanHandoffPolicy.NormalizeReason("arbitrary")),
+    "browser handoff rejects unsupported handoff reasons");
+
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
