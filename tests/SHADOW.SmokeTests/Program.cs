@@ -471,6 +471,7 @@ try
           availableTools.Any(tool => tool.Name == "search_files") &&
           availableTools.Any(tool => tool.Name == "read_text_file") &&
           availableTools.Any(tool => tool.Name == "apply_workspace_edit") &&
+          availableTools.Any(tool => tool.Name == "apply_fix_and_verify") &&
           availableTools.Any(tool => tool.Name == "create_workspace_file") &&
           availableTools.Any(tool => tool.Name == "run_dotnet_build") &&
           availableTools.Any(tool => tool.Name == "run_project_build") &&
