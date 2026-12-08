@@ -17,6 +17,9 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
     throw new InvalidOperationException("FAIL: " + message);
 }
 
+var handoffResult = AgentToolResult.Handoff("Please finish the step yourself.");
+Check(handoffResult.IsSuccess && handoffResult.RequiresUserAction,
+    "browser handoff result stops the current agent turn for user action");
 Check(BrowserHumanHandoffPolicy.NormalizeReason(" CAPTCHA ") == "CAPTCHA or visual verification",
     "browser handoff recognizes CAPTCHA as a human-only step");
 Check(BrowserHumanHandoffPolicy.NormalizeReason("OTP") == "one-time verification code",
