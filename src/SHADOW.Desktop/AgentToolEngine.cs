@@ -36,6 +36,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"folder":{"type":"string","description":"Absolute existing folder path to search"},"name_filter":{"type":"string","description":"Optional substring to match in file names"},"content_filter":{"type":"string","description":"Optional text to find inside supported text and document files"}},"required":["folder"],"additionalProperties":false}"""),
         new("read_text_file", "Read a user-approved small text or source-code file. Maximum 64 KB; executable and binary files are refused.",
             """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}"""),
+        new("apply_workspace_edit", "Apply an exact reviewed text replacement to an existing source/project file inside the selected workspace. Requires exact current file content, creates a recoverable backup, and requires user approval.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content read from the workspace"},"replacement_content":{"type":"string","description":"Complete proposed replacement file content"}},"required":["workspace","relative_path","expected_content","replacement_content"],"additionalProperties":false}"""),
         new("create_workspace_file", "Create a new source or project text file inside an existing selected workspace. Never overwrites existing files.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
         new("run_project_build", "Run a supported Node/npm, Flutter, generic Gradle, native Android Gradle, Python, Rust, Unity, or Unreal build adapter in an approved workspace. Game-engine builds package Windows x64 only; project scripts may execute code and require explicit approval.",
@@ -92,6 +94,7 @@ internal sealed class AgentToolEngine
                 "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
                 "create_ios_build_handoff" => CreateIosBuildHandoff(root),
                 "open_project_in_ide" => OpenProjectInIde(root),
+                "apply_workspace_edit" => ApplyWorkspaceEdit(root),
                 "open_browser" => OpenBrowser(ReadRequiredString(root, "url")),
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
@@ -548,6 +551,31 @@ internal sealed class AgentToolEngine
         var created = AgentWorkspaceService.CreateFile(workspace, relativePath, content);
         WriteAudit("completed", "create_workspace_file", created);
         return AgentToolResult.Success("Created new file: " + created);
+    }
+
+    private AgentToolResult ApplyWorkspaceEdit(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var relativePath = ReadRequiredString(root, "relative_path");
+        var expected = ReadContentString(root, "expected_content");
+        var replacement = ReadContentString(root, "replacement_content");
+        if (expected.Length > 128 * 1024 || replacement.Length > 128 * 1024)
+            return AgentToolResult.Failure("File edit content exceeds the 128 KB limit.");
+        var target = Path.GetFullPath(Path.Combine(AgentWorkspaceService.ResolveRoot(workspace), relativePath));
+        var preview = "File: " + target + Environment.NewLine +
+            "Expected current content: " + expected.Length + " characters" + Environment.NewLine +
+            "Replacement content: " + replacement.Length + " characters" + Environment.NewLine +
+            "A backup will be saved in .shadow-backups before replacement.";
+        if (!_requestApproval("Apply reviewed workspace file edit", preview))
+        {
+            WriteAudit("denied", "apply_workspace_edit", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "apply_workspace_edit", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = AgentWorkspaceService.ReplaceFile(workspace, relativePath, expected, replacement);
+        WriteAudit("completed", "apply_workspace_edit", target + "; backup=" + result.BackupPath);
+        return AgentToolResult.Success("Updated file: " + result.Path + Environment.NewLine + "Backup: " + result.BackupPath);
     }
 
     private AgentToolResult OpenProjectInIde(JsonElement root)
