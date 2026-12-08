@@ -109,6 +109,24 @@ try
         () => skillStore.SaveAsync("Invalid", "General", "", "summary", new string('x', 8001)),
         "skill library enforces bounded lesson technique storage");
 
+    var lessonStore = new CourseLessonStore(tempDirectory);
+    var lessonId = await lessonStore.SaveAsync("DaVinci Resolve Color Basics",
+        "https://www.youtube.com/watch?v=example", "YouTube", "Color wheels",
+        "Adjust lift, gamma, and gain independently.", "Use scopes to check exposure.", 125, 210);
+    var lessons = await lessonStore.SearchAsync("gamma");
+    Check(lessons.Count == 1 && lessons[0].Id == lessonId &&
+          lessons[0].StartSeconds == 125 && lessons[0].EndSeconds == 210 &&
+          lessons[0].SourceUrl.Contains("youtube.com"),
+        "course notebook stores searchable transcript excerpts with source URL and time range");
+    await CheckThrowsAsync<ArgumentException>(
+        () => lessonStore.SaveAsync("Unsafe source", "http://example.com", "Web", "",
+            "Transcript excerpt", "", 0, 10),
+        "course notebook rejects non-HTTPS lesson sources");
+    await CheckThrowsAsync<ArgumentOutOfRangeException>(
+        () => lessonStore.SaveAsync("Invalid time", "https://example.com/lesson", "Web", "",
+            "Transcript excerpt", "", 20, 10),
+        "course notebook rejects invalid transcript time ranges");
+
     var store = new MemoryStore(tempDirectory);
     Check((await store.ListAsync()).Count == 0, "new memory store starts empty");
 
