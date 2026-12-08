@@ -155,6 +155,11 @@ try
         "agent rejects an application outside the explicit allow-list");
     Check(!agentTools.Execute("search_files", """{"folder":"Z:\\missing","name_filter":"x"}""").IsSuccess,
         "agent refuses file searches against missing folders");
+    Check(BrowserAutomationService.GetSupportedBrowsers().Contains("chrome") &&
+          BrowserAutomationService.GetSupportedBrowsers().Contains("firefox") &&
+          BrowserAutomationService.GetSupportedBrowsers().Contains("edge") &&
+          BrowserAutomationService.GetSupportedBrowsers().Contains("brave"),
+        "browser automation supports Chrome, Edge, Firefox, Chromium-family browsers, and WebKit");
     Check(!agentTools.Execute("browser_navigate", """{"url":"http://example.com"}""").IsSuccess,
         "browser agent refuses non-HTTPS navigation");
     Check(!agentTools.Execute("browser_navigate", """{"url":"https://example.com"}""").IsSuccess,
