@@ -7,6 +7,8 @@ internal sealed class AppSettings
 {
     public string ApiBaseUrl { get; set; } = "https://api.openai.com/v1";
     public string Model { get; set; } = "gpt-4o-mini";
+    public string SpeechRecognitionCulture { get; set; } = "ur-PK";
+    public string ResponseLanguage { get; set; } = "ur-PK";
 }
 
 internal static class AppSettingsStore
