@@ -37,7 +37,9 @@ internal sealed class AgentToolEngine
         new("browser_read_page", "Read visible text from the current SHADOW browser page, up to 8000 characters, after user approval.",
             """{"type":"object","properties":{},"additionalProperties":false}"""),
         new("browser_click", "Click exactly one element selected by a CSS selector on the current SHADOW browser page after user approval. Do not use for payments, purchases, account deletion or other sensitive actions.",
-            """{"type":"object","properties":{"selector":{"type":"string","description":"CSS selector matching exactly one element"}},"required":["selector"],"additionalProperties":false}""")
+            """{"type":"object","properties":{"selector":{"type":"string","description":"CSS selector matching exactly one element"}},"required":["selector"],"additionalProperties":false}"""),
+        new("browser_fill", "Fill exactly one editable non-sensitive text field on the current browser page after user approval. Passwords, OTPs, payment, identity, and banking fields are blocked. Does not submit the form.",
+            """{"type":"object","properties":{"selector":{"type":"string","description":"CSS selector matching exactly one safe text field"},"value":{"type":"string","description":"Text to enter; max 2000 characters"}},"required":["selector","value"],"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -63,6 +65,7 @@ internal sealed class AgentToolEngine
                 "browser_navigate" => BrowserNavigate(ReadRequiredString(root, "url"), ReadOptionalString(root, "browser", 20)),
                 "browser_read_page" => BrowserReadPage(),
                 "browser_click" => BrowserClick(ReadRequiredString(root, "selector")),
+                "browser_fill" => BrowserFill(ReadRequiredString(root, "selector"), ReadContentString(root, "value")),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -244,6 +247,21 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
         var result = BrowserAutomationService.Shared.ClickAsync(selector).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_click", selector);
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserFill(string selector, string value)
+    {
+        var preview = value.Length > 120 ? value[..120] + "…" : value;
+        if (!_requestApproval("Fill one non-sensitive browser form field", selector + Environment.NewLine + "Value: " + preview))
+        {
+            WriteAudit("denied", "browser_fill", selector);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_fill", selector))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.FillAsync(selector, value).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_fill", selector);
         return AgentToolResult.Success(result);
     }
 
