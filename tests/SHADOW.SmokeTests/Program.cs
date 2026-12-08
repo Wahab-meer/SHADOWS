@@ -423,6 +423,18 @@ try
     Check(await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }" &&
           File.Exists(editResult.BackupPath) && await File.ReadAllTextAsync(editResult.BackupPath) == editedSource,
         "workspace edit applies exact content and creates a recoverable backup");
+    Check(AgentWorkspaceService.TryRestoreBackup(workspace, Path.Combine("src", "Sample.cs"),
+          "class Sample { int Value => 42; }", editResult.BackupPath, out var rollbackMessage) &&
+          await File.ReadAllTextAsync(createdSource) == editedSource &&
+          rollbackMessage.Contains("Rollback succeeded", StringComparison.Ordinal),
+        "failed coding-agent verification can safely restore the exact pre-edit backup");
+    var postRollbackEdit = AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "Sample.cs"),
+        editedSource, "class Sample { int Value => 42; }");
+    Check(!AgentWorkspaceService.TryRestoreBackup(workspace, Path.Combine("src", "Sample.cs"),
+          "different newer content", postRollbackEdit.BackupPath, out var conflictMessage) &&
+          await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }" &&
+          conflictMessage.Contains("newer content was preserved", StringComparison.Ordinal),
+        "coding-agent rollback refuses to overwrite source content changed after verification");
     try
     {
         AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "Sample.cs"), editedSource, "stale edit");
