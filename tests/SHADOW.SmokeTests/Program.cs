@@ -217,8 +217,8 @@ try
     }
     catch (IOException)
     {
-        Check(await File.ReadAllTextAsync(createdSource) == "class Sample {}",
-            "workspace agent refuses to overwrite existing files");
+        Check(await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }",
+            "workspace agent refuses to overwrite an edited file");
     }
     try
     {
