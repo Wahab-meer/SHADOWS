@@ -109,6 +109,18 @@ try
         () => skillStore.SaveAsync("Invalid", "General", "", "summary", new string('x', 8001)),
         "skill library enforces bounded lesson technique storage");
 
+    var practiceStore = new SkillPracticeStore(tempDirectory);
+    var practiceId = await practiceStore.SaveAsync(skillId, "Trim a video timeline", "success", 5,
+        "Used ripple delete and checked audio sync.");
+    var practiceReviews = await practiceStore.SearchAsync(skillId);
+    Check(practiceReviews.Count == 1 && practiceReviews[0].Id == practiceId &&
+          practiceReviews[0].Outcome == "success" && practiceReviews[0].Rating == 5,
+        "skill practice stores append-only outcome, rating, and actionable feedback");
+    await CheckThrowsAsync<ArgumentException>(() => practiceStore.SaveAsync(999999, "Unknown skill", "success", 5, "No skill"),
+        "skill practice refuses feedback for a missing skill");
+    await CheckThrowsAsync<ArgumentException>(() => practiceStore.SaveAsync(skillId, "Bad rating", "success", 6, "Invalid"),
+        "skill practice enforces a one-to-five rating");
+
     var lessonStore = new CourseLessonStore(tempDirectory);
     var lessonId = await lessonStore.SaveAsync("DaVinci Resolve Color Basics",
         "https://www.youtube.com/watch?v=example", "YouTube", "Color wheels",
