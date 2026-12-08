@@ -146,7 +146,11 @@ try
           availableTools.Any(tool => tool.Name == "browser_navigate") &&
           availableTools.Any(tool => tool.Name == "browser_read_page") &&
           availableTools.Any(tool => tool.Name == "browser_click") &&
-          availableTools.Any(tool => tool.Name == "browser_fill"),
+          availableTools.Any(tool => tool.Name == "browser_fill") &&
+          availableTools.Any(tool => tool.Name == "browser_new_tab") &&
+          availableTools.Any(tool => tool.Name == "browser_list_tabs") &&
+          availableTools.Any(tool => tool.Name == "browser_switch_tab") &&
+          availableTools.Any(tool => tool.Name == "browser_close_tab"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
@@ -172,6 +176,18 @@ try
         "browser clicks cannot run without explicit user approval");
     Check(!agentTools.Execute("browser_fill", """{"selector":"#email","value":"user@example.com"}""").IsSuccess,
         "browser form filling cannot run without explicit user approval");
+    Check(!agentTools.Execute("browser_new_tab", """{}""").IsSuccess,
+        "opening a browser tab cannot run without explicit user approval");
+    Check(!agentTools.Execute("browser_switch_tab", """{"index":1}""").IsSuccess,
+        "switching browser tabs cannot run without explicit user approval");
+    Check(!agentTools.Execute("browser_close_tab", """{"index":1}""").IsSuccess,
+        "closing browser tabs cannot run without explicit user approval");
+    await CheckThrowsAsync<ArgumentOutOfRangeException>(
+        () => BrowserAutomationService.Shared.SwitchTabAsync(1),
+        "browser service rejects switching to a tab when no tab exists");
+    await CheckThrowsAsync<ArgumentOutOfRangeException>(
+        () => BrowserAutomationService.Shared.CloseTabAsync(1),
+        "browser service rejects closing a tab when no tab exists");
     Check(!agentTools.Execute("read_text_file", """{"path":"C:\\Windows\\System32\\cmd.exe"}""").IsSuccess,
         "agent refuses executable files when asked to read text");
 
