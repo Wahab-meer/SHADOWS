@@ -1,4 +1,5 @@
 using System.Net;
+using System.IO;
 using System.Net.Sockets;
 using Microsoft.Playwright;
 
@@ -223,7 +224,7 @@ internal sealed class BrowserAutomationService
     internal static async Task<Uri> ValidatePublicWebAsync(string rawUrl)
     {
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
-            uri.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
             !string.IsNullOrEmpty(uri.UserInfo))
             throw new ArgumentException("Browser automation accepts only valid public HTTP or HTTPS URLs without embedded credentials.");
