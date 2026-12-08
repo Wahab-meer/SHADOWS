@@ -65,8 +65,8 @@ internal static class ToolchainDiscovery
         var results = Tools.Select(tool =>
         {
             var found = FindTool(tool, pathEntries);
-            return (tool.Id, Found: found is not null);
-        }).ToDictionary(item => item.Id, item => item.Found, StringComparer.OrdinalIgnoreCase);
+            return (tool.Id, Path: found);
+        }).ToDictionary(item => item.Id, item => item.Path, StringComparer.OrdinalIgnoreCase);
 
         var required = profileId.Equals("all", StringComparison.OrdinalIgnoreCase)
             ? Tools.Select(tool => tool.Id).ToArray()
@@ -79,14 +79,19 @@ internal static class ToolchainDiscovery
             "Project profile: " + profileId
         };
         foreach (var id in required)
-            lines.Add((results.TryGetValue(id, out var found) && found ? "[FOUND] " : "[MISSING] ") + id);
+        {
+            if (results.TryGetValue(id, out var found) && found is not null)
+                lines.Add("[FOUND] " + id + ": " + found);
+            else
+                lines.Add("[MISSING] " + id);
+        }
 
         if (profileId.Equals("ios-native", StringComparison.OrdinalIgnoreCase) && !OperatingSystem.IsMacOS())
             lines.Add("[BLOCKED] Official iOS builds require macOS with Xcode; this host cannot perform that build.");
         if (profileId.Equals("cross-platform-mobile", StringComparison.OrdinalIgnoreCase) && !OperatingSystem.IsMacOS())
             lines.Add("[LIMIT] Android builds may be possible here; official iOS builds require a separate macOS/Xcode build host.");
         if (profileId.Equals("android-native", StringComparison.OrdinalIgnoreCase) &&
-            !(results.TryGetValue("adb", out var adbFound) && adbFound))
+            !(results.TryGetValue("adb", out var adbFound) && adbFound is not null))
             lines.Add("[NOTE] ANDROID_HOME may be unset or Android platform-tools may not be on PATH; SDK installation needs separate validation.");
         lines.Add("Missing tools are not installed automatically. Installation and build execution require a separate explicit approval.");
         return string.Join(Environment.NewLine, lines);
@@ -111,6 +116,59 @@ internal static class ToolchainDiscovery
         return false;
     }
 
+    internal static string? FindKnownInstallation(string toolId, string programFiles, string localAppData)
+    {
+        var normalized = toolId?.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "unity" => FindVersionedExecutable(Path.Combine(programFiles, "Unity", "Hub", "Editor"),
+                Path.Combine("Editor", "Unity.exe")),
+            "unreal" => FindVersionedExecutable(Path.Combine(programFiles, "Epic Games"),
+                Path.Combine("Engine", "Binaries", "Win64", "UnrealEditor.exe")) ??
+                FindVersionedExecutable(Path.Combine(programFiles, "Epic Games"),
+                    Path.Combine("Engine", "Binaries", "DotNET", "UnrealBuildTool", "UnrealBuildTool.exe")),
+            "adb" => ExistingFile(Path.Combine(localAppData, "Android", "Sdk", "platform-tools", "adb.exe")),
+            _ => null
+        };
+    }
+
+    private static string? FindVersionedExecutable(string root, string relativeExecutable)
+    {
+        if (!Directory.Exists(root)) return null;
+        try
+        {
+            foreach (var directory in Directory.EnumerateDirectories(root)
+                         .OrderByDescending(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+                         .Take(20))
+            {
+                try
+                {
+                    if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
+                    var candidate = Path.Combine(directory, relativeExecutable);
+                    var found = ExistingFile(candidate);
+                    if (found is not null) return found;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    private static string? ExistingFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                return null;
+            return Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static string? FindTool(Tool tool, IEnumerable<string> pathEntries)
     {
         var candidates = new List<string>();
@@ -122,6 +180,17 @@ internal static class ToolchainDiscovery
                 if (tool.RootRelativePaths is null) candidates.Add(root);
                 else candidates.AddRange(tool.RootRelativePaths.Select(relative => Path.Combine(root, relative)));
             }
+        }
+
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var known = FindKnownInstallation(tool.Id, programFiles, localAppData);
+        if (known is not null) return known;
+        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        if (!string.Equals(programFiles, programFilesX86, StringComparison.OrdinalIgnoreCase))
+        {
+            known = FindKnownInstallation(tool.Id, programFilesX86, localAppData);
+            if (known is not null) return known;
         }
 
         foreach (var directory in pathEntries)
