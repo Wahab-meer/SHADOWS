@@ -449,7 +449,7 @@ internal sealed class AgentToolEngine
         var result = BrowserAutomationService.Shared
             .HandoffToUserAsync(reason, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_handoff_to_user", reasonLabel);
-        return AgentToolResult.Success(result);
+        return AgentToolResult.Handoff(result);
     }
 
     private AgentToolResult BrowserClick(string selector)
@@ -1158,8 +1158,9 @@ internal sealed class AgentToolEngine
 }
 
 internal sealed record AgentToolDefinition(string Name, string Description, string ParametersJson);
-internal sealed record AgentToolResult(bool IsSuccess, string Message)
+internal sealed record AgentToolResult(bool IsSuccess, string Message, bool RequiresUserAction = false)
 {
     public static AgentToolResult Success(string message) => new(true, message);
     public static AgentToolResult Failure(string message) => new(false, message);
+    public static AgentToolResult Handoff(string message) => new(true, message, RequiresUserAction: true);
 }
