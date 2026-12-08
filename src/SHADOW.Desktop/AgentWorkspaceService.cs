@@ -8,7 +8,10 @@ internal static class AgentWorkspaceService
 {
     private static readonly HashSet<string> WritableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".cs", ".csproj", ".sln", ".json", ".md", ".txt", ".xaml", ".xml", ".config", ".props", ".targets"
+        ".cs", ".csproj", ".sln", ".json", ".md", ".txt", ".xaml", ".xml", ".config", ".props", ".targets",
+        ".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".scss", ".dart", ".kt", ".kts",
+        ".java", ".swift", ".m", ".mm", ".rs", ".go", ".mod", ".sum", ".cpp", ".c", ".h", ".hpp",
+        ".sql", ".yaml", ".yml", ".toml", ".ini"
     };
 
     public static string ResolveRoot(string root)
