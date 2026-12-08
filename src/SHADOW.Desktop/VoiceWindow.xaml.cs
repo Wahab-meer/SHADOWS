@@ -17,6 +17,7 @@ public partial class VoiceWindow : Window
     private CloudSpeechRecorder? _cloudRecorder;
     private bool _isListening;
     private bool _isCloudTranscribing;
+    private CancellationTokenSource? _speechPlaybackCancellation;
 
     private sealed record MicrophoneDevice(int DeviceNumber, string Name);
 
@@ -325,7 +326,7 @@ public partial class VoiceWindow : Window
         _recognizer = null;
     }
 
-    private void Speak_Click(object sender, RoutedEventArgs e)
+    private async void Speak_Click(object sender, RoutedEventArgs e)
     {
         var text = TranscriptBox.Text.Trim();
         if (text.Length == 0)
@@ -334,33 +335,53 @@ public partial class VoiceWindow : Window
             return;
         }
 
-        if (_synthesizer is null)
+        var settings = AppSettingsStore.Load();
+        string? apiKey;
+        try { apiKey = WindowsCredentialStore.Read(); }
+        catch (Exception ex)
         {
-            StatusText.Text = "Text-to-speech is unavailable on this Windows installation.";
+            StatusText.Text = "Could not read the saved provider key: " + ex.Message;
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            StatusText.Text = "Save your provider API key in Settings to use the natural Urdu voice.";
             return;
         }
 
+        _speechPlaybackCancellation?.Cancel();
+        _speechPlaybackCancellation?.Dispose();
+        _speechPlaybackCancellation = new CancellationTokenSource();
+        var token = _speechPlaybackCancellation.Token;
         try
         {
-            var responseLanguage = AppSettingsStore.Load().ResponseLanguage;
-            var voiceCulture = SpeechLanguageSupport.ResolveVoiceCulture(responseLanguage, text);
-            var installedVoice = _synthesizer.GetInstalledVoices()
-                .FirstOrDefault(item => item.Enabled && string.Equals(item.VoiceInfo.Culture.Name, voiceCulture, StringComparison.OrdinalIgnoreCase));
-            if (installedVoice is null)
+            StatusText.Text = "Creating a natural spoken reply…";
+            var audio = await new CloudSpeechSynthesisService().SynthesizeAsync(
+                text, settings.ApiBaseUrl, apiKey,
+                settings.CloudSpeechSynthesisModel, settings.CloudSpeechVoice, token);
+            token.ThrowIfCancellationRequested();
+            StatusText.Text = "Playing natural voice…";
+            using var audioStream = new MemoryStream(audio, writable: false);
+            using var reader = new Mp3FileReader(audioStream);
+            using var output = new WaveOutEvent();
+            output.Init(reader);
+            output.Play();
+            while (output.PlaybackState == PlaybackState.Playing)
             {
-                StatusText.Text = $"No installed Windows speech voice matches {voiceCulture}. Text replies still work; install a matching voice in Windows language settings to speak them aloud.";
-                return;
+                token.ThrowIfCancellationRequested();
+                await Task.Delay(100, token);
             }
-            _synthesizer.SelectVoice(installedVoice.VoiceInfo.Name);
-            _synthesizer.SpeakAsyncCancelAll();
-            _synthesizer.SpeakAsync(text);
-            StatusText.Text = "Speaking transcript…";
-            AppLog.Info("voice.speech.started", $"characters={text.Length}");
+            StatusText.Text = "Voice playback completed.";
+            AppLog.Info("voice.cloud_speech.completed", $"characters={text.Length}; voice={settings.CloudSpeechVoice}");
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Voice playback stopped.";
         }
         catch (Exception ex)
         {
-            AppLog.Error("voice.speech.failed", ex);
-            StatusText.Text = "Text-to-speech error: " + ex.Message;
+            AppLog.Error("voice.cloud_speech.failed", ex);
+            StatusText.Text = "Natural voice failed: " + ex.Message;
         }
     }
 
@@ -388,6 +409,9 @@ public partial class VoiceWindow : Window
             CleanupRecognitionInput();
             _cloudRecorder?.Dispose();
             _cloudRecorder = null;
+            _speechPlaybackCancellation?.Cancel();
+            _speechPlaybackCancellation?.Dispose();
+            _speechPlaybackCancellation = null;
             _synthesizer?.SpeakAsyncCancelAll();
             _synthesizer?.Dispose();
         }
