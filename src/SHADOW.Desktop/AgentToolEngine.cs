@@ -34,6 +34,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}"""),
         new("create_workspace_file", "Create a new source or project text file inside an existing selected workspace. Never overwrites existing files.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
+        new("run_project_build", "Run a supported Node/npm, Flutter, Gradle wrapper, Python, or Rust build/test adapter in an approved workspace. Project scripts may execute code; requires explicit approval.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute workspace folder"},"project_path":{"type":"string","description":"Project directory relative to the workspace"},"adapter":{"type":"string","enum":["node","flutter","gradle","python","cargo"]},"command":{"type":"string","enum":["build","test"]}},"required":["workspace","project_path","adapter","command"],"additionalProperties":false}"""),
         new("run_dotnet_build", "Run dotnet build or dotnet test for an existing .csproj or .sln inside an approved workspace. Project build targets may execute code.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to the workspace folder"},"project_path":{"type":"string","description":"Relative .csproj or .sln path inside the workspace"},"command":{"type":"string","enum":["build","test"]}},"required":["workspace","project_path","command"],"additionalProperties":false}"""),
         new("browser_navigate", "Navigate a selected installed browser (Chrome, Edge, Firefox, Chromium, Brave, Opera, Vivaldi, or WebKit) to a public HTTP or HTTPS website after user approval (HTTP requires an insecure-connection warning).",
@@ -90,6 +92,7 @@ internal sealed class AgentToolEngine
                 "read_text_file" => ReadTextFile(ReadRequiredString(root, "path")),
                 "create_workspace_file" => CreateWorkspaceFile(root),
                 "run_dotnet_build" => RunDotnetBuild(root),
+                "run_project_build" => RunProjectBuild(root),
                 "browser_navigate" => BrowserNavigate(ReadRequiredString(root, "url"), ReadOptionalString(root, "browser", 20)),
                 "browser_read_page" => BrowserReadPage(),
                 "browser_click" => BrowserClick(ReadRequiredString(root, "selector")),
@@ -539,6 +542,32 @@ internal sealed class AgentToolEngine
         var created = AgentWorkspaceService.CreateFile(workspace, relativePath, content);
         WriteAudit("completed", "create_workspace_file", created);
         return AgentToolResult.Success("Created new file: " + created);
+    }
+
+    private AgentToolResult RunProjectBuild(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var projectPath = ReadRequiredString(root, "project_path");
+        var adapter = ReadRequiredString(root, "adapter");
+        var command = ReadRequiredString(root, "command");
+        if (command is not ("build" or "test"))
+            return AgentToolResult.Failure("Only build and test operations are supported.");
+        var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        var target = Path.GetFullPath(Path.Combine(rootPath, projectPath));
+        var action = $"Run {adapter} project {command}";
+        var warning = target + Environment.NewLine +
+            "Warning: build scripts, package hooks, tests, and project-defined tasks can execute code. SHADOW runs only fixed adapter commands after your approval.";
+        if (!_requestApproval(action, warning))
+        {
+            WriteAudit("denied", "run_project_build", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "run_project_build", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var output = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, CancellationToken.None)
+            .GetAwaiter().GetResult();
+        WriteAudit("completed", "run_project_build", target);
+        return AgentToolResult.Success(output);
     }
 
     private AgentToolResult RunDotnetBuild(JsonElement root)
