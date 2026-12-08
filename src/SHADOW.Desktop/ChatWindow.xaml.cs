@@ -18,6 +18,7 @@ public partial class ChatWindow : Window
     private readonly List<ChatMessage> _history = [];
     private readonly ChatHistoryStore _historyStore = new();
     private readonly MemoryStore _memoryStore = new();
+    private readonly CodingAgentRetryGuardStore _codingRetryGuards = new();
     private CancellationTokenSource? _requestCts;
     private IReadOnlyList<ChatConversation> _conversations = Array.Empty<ChatConversation>();
     private string _currentConversationId = "default";
@@ -126,6 +127,7 @@ public partial class ChatWindow : Window
             "Delete conversation", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
         await _historyStore.DeleteConversationAsync(current.Id);
+        _codingRetryGuards.Remove(current.Id);
         var remaining = await _historyStore.ListConversationsAsync();
         var nextId = remaining.Count == 0
             ? (await _historyStore.CreateConversationAsync()).Id
@@ -354,11 +356,9 @@ public partial class ChatWindow : Window
             requestMessages.AddRange(_history.TakeLast(40)
                 .Select(x => (object)new { role = x.Role, content = x.Content }));
 
-            // Tool calls are processed as a bounded, non-streaming turn so the assistant
-            // can select a tool, receive its result, and then produce a final answer.
-            // One repair guard lives for the complete user request, across all tool rounds.
-            // A new chat message starts a new coding task; individual tool calls cannot reset it.
-            var codingRetryGuard = new CodingAgentRetryGuard();
+            // AgentToolEngine is recreated for each user message. Keep repair limits in
+            // the conversation store so switching away and back cannot reset the two-proposal cap.
+            var codingRetryGuard = _codingRetryGuards.GetOrCreate(_currentConversationId);
             var toolEngine = new AgentToolEngine((action, target) =>
                 Dispatcher.Invoke(() =>
                     MessageBox.Show(this, $"Allow SHADOW to perform this action?\n\nAction: {action}\nTarget: {target}",
