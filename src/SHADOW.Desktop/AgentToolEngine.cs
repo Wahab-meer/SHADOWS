@@ -20,6 +20,8 @@ internal sealed class AgentToolEngine
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
     [
+        new("analyze_build_diagnostics", "Parse bounded .NET/MSBuild compiler and build diagnostics, summarize likely investigation areas, and suggest safe next checks. Analysis only; does not edit files or execute commands.",
+            """{"type":"object","properties":{"output":{"type":"string","minLength":1,"maxLength":12000,"description":"Build or test output containing compiler/MSBuild diagnostics"}},"required":["output"],"additionalProperties":false}"""),
         new("discover_toolchains", "Check whether known SDKs and build tools are present for a project profile. Read-only; does not execute programs or install anything.",
             """{"type":"object","properties":{"profile_id":{"type":"string","maxLength":80,"description":"Profile ID from project analysis, or all to inventory all known tools"}},"additionalProperties":false}"""),
         new("open_project_in_ide", "Open an existing project folder or solution inside the selected workspace using an installed Visual Studio, VS Code, or Android Studio. Launches the IDE only; does not automate its editor UI.",
@@ -90,6 +92,7 @@ internal sealed class AgentToolEngine
 
             return toolName switch
             {
+                "analyze_build_diagnostics" => AgentToolResult.Success(BuildDiagnosticAnalyzer.Analyze(ReadContentString(root, "output"))),
                 "discover_toolchains" => AgentToolResult.Success(ToolchainDiscovery.Discover(ReadOptionalString(root, "profile_id", 80))),
                 "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
                 "create_ios_build_handoff" => CreateIosBuildHandoff(root),
