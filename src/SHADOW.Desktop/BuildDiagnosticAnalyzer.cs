@@ -9,7 +9,7 @@ internal static class BuildDiagnosticAnalyzer
         @"^(?<file>.+?)\((?<line>\d+),(?<column>\d+)\):\s*(?<severity>error|warning)\s+(?<code>[A-Z]+\d+):\s*(?<message>.+?)(?:\s+\[.*\])?$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
     private static readonly Regex MsvcDiagnostic = new(
-        @"^(?<file>.+?)\((?<line>\d+)\):\s*(?<severity>error|warning)\s+(?<code>[A-Z]+\d+):\s*(?<message>.+)$",
+        @"^(?<file>.+?)\((?<line>\d+)\):\s*(?<severity>fatal error|error|warning)\s+(?<code>[A-Z]+\d+):\s*(?<message>.+)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
     private static readonly Regex GeneralDiagnostic = new(
         @"^(?<severity>error|warning)\s+(?<code>(?:CS|MSB|NU|NETSDK)\d+):\s*(?<message>.+)$",
@@ -40,7 +40,8 @@ internal static class BuildDiagnosticAnalyzer
         if (diagnostics.Count == 0)
             return "No structured compiler diagnostic was recognized. Supported formats include .NET/MSBuild, MSVC file(line), TypeScript-style file(line,column), GCC/Clang/Dart file:line:column, and Rust error codes. Share the first error and its surrounding lines (up to 12 KB). This analyzer does not infer a fix from an unstructured log.";
 
-        var errors = diagnostics.Count(x => x.Groups["severity"].Value.Equals("error", StringComparison.OrdinalIgnoreCase));
+        var errors = diagnostics.Count(x => x.Groups["severity"].Value.Equals("error", StringComparison.OrdinalIgnoreCase) ||
+            x.Groups["severity"].Value.Equals("fatal error", StringComparison.OrdinalIgnoreCase));
         var warnings = diagnostics.Count - errors;
         var report = new List<string> { $"Recognized diagnostics: {diagnostics.Count} (errors: {errors}, warnings: {warnings})." };
 
