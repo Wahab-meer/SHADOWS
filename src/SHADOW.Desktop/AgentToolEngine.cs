@@ -105,6 +105,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
         new("browser_saved_session_status", "Check whether an encrypted saved SHADOW browser session exists for a selected browser; read-only.",
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
+        new("browser_handoff_to_user", "Pause browser automation and hand the visible browser to the user so they can complete a CAPTCHA, one-time code, or payment confirmation themselves. Does not read, enter, click, or submit sensitive values. Wait for the user to say they are done before continuing.",
+            """{"type":"object","properties":{"reason":{"type":"string","enum":["captcha","otp","payment"]}},"required":["reason"],"additionalProperties":false}"""),
         new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
             """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"properties":{"start_at":{"type":"integer","minimum":1,"maximum":8,"description":"Resume at this 1-based step after reviewing the last checkpoint; earlier steps are skipped."}},"additionalProperties":false}"""),
     ];
@@ -163,6 +165,7 @@ internal sealed class AgentToolEngine
                 "browser_restore_session" => BrowserRestoreSession(ReadOptionalString(root, "browser", 20)),
                 "browser_delete_saved_session" => BrowserDeleteSavedSession(ReadOptionalString(root, "browser", 20)),
                 "browser_saved_session_status" => BrowserSavedSessionStatus(ReadOptionalString(root, "browser", 20)),
+                "browser_handoff_to_user" => BrowserHandoffToUser(ReadRequiredString(root, "reason")),
                 "browser_workflow" => BrowserWorkflow(root),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
@@ -434,6 +437,18 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
         var result = BrowserAutomationService.Shared.ReadPageTextAsync(_cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_read_page", "current tab");
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserHandoffToUser(string reason)
+    {
+        var reasonLabel = BrowserHumanHandoffPolicy.NormalizeReason(reason);
+        if (!WriteAudit("handoff", "browser_handoff_to_user", reasonLabel))
+            return AgentToolResult.Failure("Human handoff could not be recorded in the audit log; browser control remains paused.");
+
+        var result = BrowserAutomationService.Shared
+            .HandoffToUserAsync(reason, _cancellationToken).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_handoff_to_user", reasonLabel);
         return AgentToolResult.Success(result);
     }
 
