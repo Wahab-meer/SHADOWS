@@ -57,12 +57,15 @@ internal static class BuildDiagnosticAnalyzer
     {
         var report = Analyze(output);
         var root = AgentWorkspaceService.ResolveRoot(workspace);
-        var matches = LocatedDiagnostic.Matches(output);
+        var matches = LocatedDiagnostic.Matches(output).Cast<Match>()
+            .Concat(ColonDiagnostic.Matches(output).Cast<Match>())
+            .Take(10)
+            .ToList();
         if (matches.Count == 0)
-            return report + Environment.NewLine + "No workspace source location in a supported file(line,column) format was available to inspect.";
+            return report + Environment.NewLine + "No workspace source location in a supported file(line,column) or file:line:column format was available to inspect.";
 
         var snippets = new List<string>();
-        foreach (Match item in matches.Cast<Match>().Take(10))
+        foreach (Match item in matches)
         {
             var reportedPath = item.Groups["file"].Value.Trim();
             string fullPath;
@@ -84,7 +87,7 @@ internal static class BuildDiagnosticAnalyzer
             }
 
             var extension = Path.GetExtension(fullPath);
-            if (!new[] { ".cs", ".xaml", ".xml", ".csproj", ".props", ".targets", ".json", ".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".kt", ".swift", ".dart" }
+            if (!new[] { ".cs", ".xaml", ".xml", ".csproj", ".props", ".targets", ".json", ".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".kt", ".swift", ".dart", ".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".go", ".rs" }
                 .Contains(extension, StringComparer.OrdinalIgnoreCase))
             {
                 snippets.Add($"Source context skipped for unsupported file type: {relative}");
