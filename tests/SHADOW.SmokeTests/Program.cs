@@ -675,14 +675,27 @@ try
           conversationGuardA.TryConsumeApproval(conversationProposal.Id),
         "first message can consume its conversation-scoped repair approval");
     conversationGuardA.CompleteVerification(false);
-    var laterMessageGuard = conversationGuardStore.GetOrCreate("conversation-a");
-    Check(ReferenceEquals(conversationGuardA, laterMessageGuard) &&
+    var restartedGuardStore = new CodingAgentRetryGuardStore();
+    var laterMessageGuard = restartedGuardStore.GetOrCreate("conversation-a");
+    Check(laterMessageGuard.ProposalCount == 1 &&
           laterMessageGuard.TryCreateProposal("later message retry", out var laterProposal) &&
           laterProposal!.Attempt == 2,
-        "a later user message in the same conversation receives only the remaining retry");
-    Check(conversationGuardStore.Remove("conversation-a") &&
-          !ReferenceEquals(conversationGuardA, conversationGuardStore.GetOrCreate("conversation-a")),
-        "deleting a conversation releases its repair guard and a recreated conversation starts cleanly");
+        "conversation repair attempt count survives an application restart");
+
+    var interruptedGuard = restartedGuardStore.GetOrCreate("conversation-interrupted");
+    Check(interruptedGuard.TryCreateProposal("interrupted repair", out var interruptedProposal) &&
+          interruptedGuard.Approve(interruptedProposal!.Id) &&
+          interruptedGuard.TryConsumeApproval(interruptedProposal.Id),
+        "repair enters its approved verification phase before simulated restart");
+    var afterInterruptedRestart = new CodingAgentRetryGuardStore().GetOrCreate("conversation-interrupted");
+    Check(afterInterruptedRestart.IsFinished &&
+          !afterInterruptedRestart.TryCreateProposal("unsafe automatic retry", out _),
+        "an app restart during repair verification restores the conversation in a fail-closed state");
+
+    Check(restartedGuardStore.Remove("conversation-a") &&
+          !restartedGuardStore.GetOrCreate("conversation-a").IsFinished &&
+          restartedGuardStore.Remove("conversation-interrupted"),
+        "deleting a conversation clears its persisted repair guard state");
 
     Check(LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Urdu script", StringComparison.Ordinal) &&
           LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Roman Urdu", StringComparison.Ordinal) &&
