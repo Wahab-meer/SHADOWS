@@ -125,6 +125,8 @@ internal static class AgentWorkspaceService
         catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); } catch { }
+            if (cancellationToken.IsCancellationRequested)
+                throw;
             throw new TimeoutException("The .NET command exceeded the three-minute limit and was stopped.");
         }
         var output = (await stdout) + Environment.NewLine + (await stderr);

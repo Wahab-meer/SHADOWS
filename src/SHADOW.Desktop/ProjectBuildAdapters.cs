@@ -106,6 +106,8 @@ internal static class ProjectBuildAdapters
         catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); } catch { }
+            if (cancellationToken.IsCancellationRequested)
+                throw;
             throw new TimeoutException(adapter is "unity" or "unreal"
                 ? "The game-engine build exceeded the 30-minute limit and was stopped."
                 : "The project command exceeded the five-minute limit and was stopped.");

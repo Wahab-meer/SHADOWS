@@ -352,8 +352,10 @@ public partial class ChatWindow : Window
             // Tool calls are processed as a bounded, non-streaming turn so the assistant
             // can select a tool, receive its result, and then produce a final answer.
             var toolEngine = new AgentToolEngine((action, target) =>
-                MessageBox.Show(this, $"Allow SHADOW to perform this action?\n\nAction: {action}\nTarget: {target}",
-                    "SHADOW permission required", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes);
+                Dispatcher.Invoke(() =>
+                    MessageBox.Show(this, $"Allow SHADOW to perform this action?\n\nAction: {action}\nTarget: {target}",
+                        "SHADOW permission required", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes),
+                token);
             var providerTools = toolEngine.GetTools().Select(tool => (object)new
             {
                 type = "function",
@@ -459,8 +461,9 @@ public partial class ChatWindow : Window
                     else
                     {
                         AppLog.Info("agent.tool.requested", $"tool={toolName}");
-                        StatusText.Text = $"SHADOW is requesting permission for: {toolName}";
-                        result = toolEngine.Execute(toolName, arguments);
+                        StatusText.Text = $"SHADOW is working on: {toolName} • You can stop the request at any time.";
+                        result = await Task.Run(() => toolEngine.Execute(toolName, arguments), token);
+                        token.ThrowIfCancellationRequested();
                         AppLog.Info("agent.tool.completed", $"tool={toolName} success={result.IsSuccess}");
                     }
 

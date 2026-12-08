@@ -580,6 +580,23 @@ try
         Check(true, "universal project catalog bounds untrusted request size");
     }
 
+    using var cancelledToolRequest = new CancellationTokenSource();
+    cancelledToolRequest.Cancel();
+    var cancellableAgent = new AgentToolEngine((_, _) => true, cancelledToolRequest.Token);
+    try
+    {
+        cancellableAgent.Execute("search_files", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            folder = tempDirectory,
+            name_filter = "sample"
+        }));
+        throw new InvalidOperationException("FAIL: cancelled agent requests must stop file-search tools");
+    }
+    catch (OperationCanceledException)
+    {
+        Check(true, "agent tool cancellation reaches long-running file-search operations");
+    }
+
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
     Check(!agentTools.Execute("apply_workspace_edit", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, relative_path = "sample.cs", expected_content = "old", replacement_content = "new" })).IsSuccess,
