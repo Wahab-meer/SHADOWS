@@ -36,6 +36,10 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"category":{"type":"string","maxLength":60},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
         new("delete_learned_skill", "Delete one saved skill by its exact numeric ID after explicit user approval.",
             """{"type":"object","properties":{"id":{"type":"integer","minimum":1}},"required":["id"],"additionalProperties":false}"""),
+        new("record_skill_practice", "Record the outcome and user feedback from applying a saved skill. Requires explicit approval; this creates a review record and does not modify the saved skill automatically.",
+            """{"type":"object","properties":{"skill_id":{"type":"integer","minimum":1},"task":{"type":"string","minLength":1,"maxLength":1000},"outcome":{"type":"string","enum":["success","partial","failed"]},"rating":{"type":"integer","minimum":1,"maximum":5},"feedback":{"type":"string","minLength":1,"maxLength":3000}},"required":["skill_id","task","outcome","rating","feedback"],"additionalProperties":false}"""),
+        new("search_skill_practice", "Read recent practice and feedback records for a saved skill. Read-only.",
+            """{"type":"object","properties":{"skill_id":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["skill_id"],"additionalProperties":false}"""),
         new("save_course_lesson", "Save one reviewed transcript or caption excerpt with its HTTPS source, section, and time range into the local course notebook. Requires explicit approval; only the supplied excerpt is stored, not an entire video.",
             """{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":200},"source_url":{"type":"string","minLength":1,"maxLength":2048},"platform":{"type":"string","minLength":1,"maxLength":40},"section":{"type":"string","maxLength":200},"transcript":{"type":"string","minLength":1,"maxLength":8000},"notes":{"type":"string","maxLength":4000},"start_seconds":{"type":"integer","minimum":0},"end_seconds":{"type":"integer","minimum":0,"maximum":86400}},"required":["title","source_url","platform","transcript","start_seconds","end_seconds"],"additionalProperties":false}"""),
         new("search_course_lessons", "Search saved course transcript excerpts and notes. Read-only.",
@@ -117,6 +121,8 @@ internal sealed class AgentToolEngine
                 "save_learned_skill" => SaveLearnedSkill(root),
                 "search_learned_skills" => SearchLearnedSkills(root),
                 "delete_learned_skill" => DeleteLearnedSkill(root),
+                "record_skill_practice" => RecordSkillPractice(root),
+                "search_skill_practice" => SearchSkillPractice(root),
                 "save_course_lesson" => SaveCourseLesson(root),
                 "search_course_lessons" => SearchCourseLessons(root),
                 "start_or_resume_course" => StartOrResumeCourse(root),
@@ -615,6 +621,37 @@ internal sealed class AgentToolEngine
         new SkillLibraryStore().DeleteAsync(id).GetAwaiter().GetResult();
         WriteAudit("completed", "delete_learned_skill", target);
         return AgentToolResult.Success("Deleted " + target + " from the local skill library.");
+    }
+
+    private AgentToolResult RecordSkillPractice(JsonElement root)
+    {
+        var skillId = ReadRequiredInt(root, "skill_id");
+        var task = ReadRequiredString(root, "task");
+        var outcome = ReadRequiredString(root, "outcome");
+        var rating = ReadRequiredInt(root, "rating");
+        var feedback = ReadContentString(root, "feedback");
+        var target = $"Skill {skillId} | {outcome} | rating {rating}/5";
+        if (!_requestApproval("Record skill practice feedback", target))
+        {
+            WriteAudit("denied", "record_skill_practice", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "record_skill_practice", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var id = new SkillPracticeStore().SaveAsync(skillId, task, outcome, rating, feedback).GetAwaiter().GetResult();
+        WriteAudit("completed", "record_skill_practice", "practice_id=" + id);
+        return AgentToolResult.Success($"Recorded practice review {id} for skill {skillId}. Saved skill content was not changed.");
+    }
+
+    private AgentToolResult SearchSkillPractice(JsonElement root)
+    {
+        var skillId = ReadRequiredInt(root, "skill_id");
+        var limit = root.TryGetProperty("limit", out var element) && element.ValueKind == JsonValueKind.Number
+            ? Math.Clamp(element.GetInt32(), 1, 50) : 20;
+        var reviews = new SkillPracticeStore().SearchAsync(skillId, limit).GetAwaiter().GetResult();
+        if (reviews.Count == 0) return AgentToolResult.Success("No practice reviews were found for this skill.");
+        return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, reviews.Select(review =>
+            $"Review ID: {review.Id} | {review.Outcome} | Rating: {review.Rating}/5 | {review.CreatedUtc:O}\\nTask: {review.Task}\\nFeedback: {review.Feedback}")));
     }
 
     private AgentToolResult SaveCourseLesson(JsonElement root)
