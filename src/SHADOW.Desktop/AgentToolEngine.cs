@@ -554,6 +554,7 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("Only build and test operations are supported.");
         var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
         var target = Path.GetFullPath(Path.Combine(rootPath, projectPath));
+        _ = ProjectBuildAdapters.CreatePlan(adapter, command, target);
         var action = $"Run {adapter} project {command}";
         var warning = target + Environment.NewLine +
             "Warning: build scripts, package hooks, tests, and project-defined tasks can execute code. SHADOW runs only fixed adapter commands after your approval.";
