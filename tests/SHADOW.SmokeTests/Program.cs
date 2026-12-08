@@ -653,6 +653,15 @@ try
         () => BrowserAutomationService.Shared.ReadPageTextAsync(cancelledBrowserRequest.Token),
         "browser automation honors cancellation before waiting for its active-session gate");
 
+    Check(LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Urdu script", StringComparison.Ordinal) &&
+          LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Roman Urdu", StringComparison.Ordinal) &&
+          LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Devanagari", StringComparison.Ordinal),
+        "SHADOW language policy prioritizes Pakistani Urdu script and understands Roman Urdu without Hindi-script fallback");
+    Check(LanguagePolicy.BuildSystemInstruction("en-US").Contains("English", StringComparison.Ordinal),
+        "SHADOW language policy supports an explicitly selected English response language");
+    Check(LanguagePolicy.BuildSystemInstruction("auto").Contains("match the user's language", StringComparison.Ordinal),
+        "SHADOW language policy supports automatic response-language matching");
+
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
     Check(availableTools.Any(tool => tool.Name == "inspect_build_diagnostic_source" &&
