@@ -51,6 +51,7 @@
                         <Button Content="Open folder" Click="OpenFolder_Click" Padding="12,8" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A" Margin="0,0,6,6"/>
                         <Button Content="Open file" Click="OpenFile_Click" Padding="12,8" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" Margin="0,0,6,6"/>
                         <Button x:Name="QuarantineButton" Content="Move to SHADOW Bin" Click="Quarantine_Click" Padding="12,8" Background="#512A35" Foreground="White" BorderBrush="#A85B6D" Margin="0,0,6,6" IsEnabled="False"/>
+                        <Button Content="Recovery history…" Click="RecoveryHistory_Click" Padding="12,8" Background="#20513F" Foreground="White" BorderBrush="#4CBA8C" Margin="0,0,6,6"/>
                         <Button x:Name="UndoButton" Content="Restore from SHADOW Bin" Click="Undo_Click" Padding="12,8" Background="#20513F" Foreground="White" BorderBrush="#4CBA8C" Margin="0,0,0,6" IsEnabled="False"/>
                     </WrapPanel>
                 </Grid>
