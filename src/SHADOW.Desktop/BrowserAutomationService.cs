@@ -484,7 +484,7 @@ internal sealed class BrowserAutomationService
         {
             return await operation.WaitAsync(cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
             // Playwright page methods do not accept CancellationToken. Closing the context
             // interrupts the in-flight protocol command and prevents it becoming orphaned.
