@@ -19,6 +19,7 @@
                     <Button Content="  ⌘   Computer Control" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="  ▤   Files" Tag="Files" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="  ◷   Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ✦   Learned Skills" Tag="Skills" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="  ⚙   Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,20,0,0">
