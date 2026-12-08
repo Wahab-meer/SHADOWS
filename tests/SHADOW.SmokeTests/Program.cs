@@ -193,6 +193,23 @@ try
         Check(true, "project build adapters reject unapproved operations");
     }
 
+    var editedSource = await File.ReadAllTextAsync(createdSource);
+    var editResult = AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "Sample.cs"),
+        editedSource, "class Sample { int Value => 42; }");
+    Check(await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }" &&
+          File.Exists(editResult.BackupPath) && await File.ReadAllTextAsync(editResult.BackupPath) == editedSource,
+        "workspace edit applies exact content and creates a recoverable backup");
+    try
+    {
+        AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "Sample.cs"), editedSource, "stale edit");
+        throw new InvalidOperationException("FAIL: stale workspace edits must be rejected");
+    }
+    catch (IOException)
+    {
+        Check(await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }",
+            "workspace edit rejects stale source content without overwriting newer changes");
+    }
+
     try
     {
         AgentWorkspaceService.CreateFile(workspace, Path.Combine("src", "Sample.cs"), "overwrite");
@@ -375,6 +392,9 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
+    Check(!agentTools.Execute("apply_workspace_edit", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, relative_path = "sample.cs", expected_content = "old", replacement_content = "new" })).IsSuccess,
+        "workspace edits require explicit user approval");
+
     Check(availableTools.Any(tool => tool.Name == "open_project_in_ide") &&
           availableTools.Any(tool => tool.Name == "create_ios_build_handoff") &&
           availableTools.Any(tool => tool.Name == "discover_toolchains") &&
@@ -383,6 +403,7 @@ try
           availableTools.Any(tool => tool.Name == "launch_app") &&
           availableTools.Any(tool => tool.Name == "search_files") &&
           availableTools.Any(tool => tool.Name == "read_text_file") &&
+          availableTools.Any(tool => tool.Name == "apply_workspace_edit") &&
           availableTools.Any(tool => tool.Name == "create_workspace_file") &&
           availableTools.Any(tool => tool.Name == "run_dotnet_build") &&
           availableTools.Any(tool => tool.Name == "run_project_build") &&
