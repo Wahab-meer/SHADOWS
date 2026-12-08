@@ -34,3 +34,16 @@ Wake-word activation and a bundled offline model remain deferred until idle-reso
 - Computer control is limited to a strict application allow-list, resolves executables from the Windows system directory, requires per-action confirmation, and writes a local audit record before launch.
 - Broad shell, keyboard/mouse automation, administrative actions, permanent file deletion, and system-setting changes are not enabled.
 - Audit records avoid prompts, credentials, and private document contents.
+
+## Planned mobile and multi-device architecture
+
+The Windows application remains the trusted device agent. Each installed PC/laptop has its own identity and executes local actions only on that selected device. A paired Android client is a remote control surface, not an unrestricted tunnel into the desktop.
+
+- Pair devices with a short-lived QR code or one-time code; provide device listing and revocation.
+- Use authenticated TLS sessions with short-lived tokens, rotation, rate limits, replay protection, and expiry.
+- Prefer an outbound desktop connection to a relay rather than exposing inbound router ports.
+- Require explicit, scoped approval for consequential actions; show which PC will execute the request.
+- Report task state, progress, cancellation, and results; recover safely after reconnect.
+- Keep files, credentials, chats, and memory local by default. Optional sync must be explicitly enabled and encrypted; do not copy API keys to the phone by default.
+
+This remote service, pairing flow, phone client, and sync are not implemented in the current build. A phone cannot control a powered-off or disconnected PC. See [Mobile and multi-device plan](MULTI-DEVICE-PLAN.md).
