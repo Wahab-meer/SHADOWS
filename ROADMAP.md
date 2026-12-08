@@ -72,8 +72,9 @@
 - [ ] Safe, user-approved toolchain installation checks per project profile
 - [x] Multi-language workspace file creation for common mobile, web, backend, systems, and data languages (bounded text; no overwrite; workspace confinement)
 - [x] Approval-gated, fixed-command build/test adapters for Node/npm, Flutter APK, Gradle wrapper, Python, Rust/Cargo, and .NET (bounded runtime/output; project scripts may execute code)
+- [x] Non-zero build exit codes fail the tool result; successful builds report only verified, workspace-confined artifact paths
 - [ ] Unity/Unreal engine build adapters and macOS/Xcode build handoff
-- [ ] Platform packaging, artifact validation, and delivery report
+- [x] Bounded artifact discovery and file-existence verification for Node, Flutter APK, Gradle APK/bundles, Python distributions, and Cargo outputs (only after successful build; no artifact means explicitly reported)
 
 ## Milestone 9 — Browser and platform integrations (planned)
 - [ ] Chat-integrated tool/function calling and multi-step agent runtime
