@@ -99,7 +99,7 @@ public partial class VoiceWindow : Window
             if (installedRecognizer is null)
             {
                 StatusText.Text = $"Windows does not have the {speechCulture} speech recognizer installed. Install that Windows speech language component or choose another installed language in SHADOW Settings. SHADOW will not silently interpret Urdu as Hindi or English.";
-                AppLog.Warning("voice.recognition.language_unavailable", speechCulture);
+                AppLog.Info("voice.recognition.language_unavailable", speechCulture);
                 return;
             }
 
