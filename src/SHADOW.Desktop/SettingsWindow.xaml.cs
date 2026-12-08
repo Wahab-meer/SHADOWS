@@ -106,7 +106,7 @@ public partial class SettingsWindow : Window
                 SpeechRecognitionCultureInput.SelectedValue?.ToString() ?? "ur-PK",
                 ResponseLanguageInput.SelectedValue?.ToString() ?? "ur-PK");
             AppLog.Info("settings.saved", "provider and language configuration updated");
-            StatusText.Text = "Settings saved. Online speech recognition is " + (EnableCloudSpeechInput.IsChecked == true ? "enabled (audio is sent only after recording and confirmation)." : "disabled.") + " Close and reopen AI Chat to use other provider changes."
+            StatusText.Text = "Settings saved. Online speech recognition is " + (EnableCloudSpeechInput.IsChecked == true ? "enabled (audio is sent only after recording and confirmation)." : "disabled.") + " Close and reopen AI Chat to use other provider changes.";
         }
         catch (Exception ex)
         {
