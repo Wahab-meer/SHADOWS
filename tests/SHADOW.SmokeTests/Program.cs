@@ -467,13 +467,23 @@ try
         "AI tool registry exposes read-only toolchain discovery");
     try
     {
-        ProjectBuildAdapters.ValidateToolchain("not-an-adapter");
+        ProjectBuildAdapters.GetRequiredTools("not-an-adapter", "build");
         throw new InvalidOperationException("FAIL: unknown build adapters must be rejected by preflight");
     }
     catch (ArgumentException)
     {
         Check(true, "build preflight rejects unsupported adapter identifiers");
     }
+    Check(ProjectBuildAdapters.GetRequiredTools("flutter", "test").SequenceEqual(["flutter"]),
+        "Flutter test preflight does not require Android SDK or Java");
+    Check(ProjectBuildAdapters.GetRequiredTools("flutter", "build").SequenceEqual(["flutter", "java"]),
+        "Flutter APK build preflight requires Flutter and Java");
+    Check(ProjectBuildAdapters.GetRequiredTools("android-native", "test").SequenceEqual(["java"]),
+        "Native Android unit-test preflight does not require an attached device or adb");
+    Check(ProjectBuildAdapters.GetRequiredTools("android-native", "build").SequenceEqual(["java"]),
+        "Native Android debug build preflight checks Java and the project wrapper");
+    Check(ProjectBuildAdapters.GetRequiredTools("python", "test").SequenceEqual(["python"]),
+        "Python test preflight checks only the Python runtime");
     try
     {
         ToolchainDiscovery.FindToolExecutable("not-a-tool");
