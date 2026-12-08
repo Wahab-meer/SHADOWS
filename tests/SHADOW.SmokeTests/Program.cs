@@ -19,6 +19,9 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
+var msvcDiagnostic = BuildDiagnosticAnalyzer.Analyze(@"src\native.cpp(42): error C2065: 'unknownName': undeclared identifier");
+Check(msvcDiagnostic.Contains("C2065") && msvcDiagnostic.Contains(@"src\native.cpp(42)"),
+    "build diagnostic analyzer recognizes MSVC file-line diagnostics without a column");
 Check(BuildDiagnosticAnalyzer.Analyze("Build succeeded.").Contains("No structured"),
     "build diagnostic analyzer safely handles logs without structured diagnostics");
 Check(BuildDiagnosticAnalyzer.Analyze("src/App.ts(4,9): error TS2304: Cannot find name 'missingValue'.").Contains("TS2304") &&
@@ -68,6 +71,12 @@ try
         diagnosticWorkspace);
     Check(nativeReport.Contains("Source context from native" ) && nativeReport.Contains("2: int value = unknownName;"),
         "diagnostic inspection reads C and C++ source excerpts from GCC/Clang locations");
+    var msvcSource = Path.Combine(diagnosticWorkspace, "native", "msvc.cpp");
+    await File.WriteAllTextAsync(msvcSource, "line one\nint value = unknownName;\nline three");
+    var msvcReport = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(
+        "native/msvc.cpp(2): error C2065: 'unknownName': undeclared identifier", diagnosticWorkspace);
+    Check(msvcReport.Contains("Source context from native") && msvcReport.Contains("2: int value = unknownName;"),
+        "diagnostic inspection reads MSVC source excerpts from file-line diagnostics");
     var rustSource = Path.Combine(diagnosticWorkspace, "rust", "main.rs");
     Directory.CreateDirectory(Path.GetDirectoryName(rustSource)!);
     await File.WriteAllTextAsync(rustSource, "fn main() {\n    let value: u32 = \"text\";\n    println!(\"{}\", value);\n}");
