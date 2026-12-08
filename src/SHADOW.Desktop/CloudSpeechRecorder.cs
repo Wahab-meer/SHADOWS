@@ -1,0 +1,101 @@
+using NAudio.Wave;
+
+namespace SHADOW.Desktop;
+
+internal sealed class CloudSpeechRecorder : IDisposable
+{
+    private readonly object _gate = new();
+    private readonly WaveInEvent _capture;
+    private readonly WaveFileWriter _writer;
+    private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _disposed;
+    private bool _started;
+
+    public string FilePath { get; }
+
+    public CloudSpeechRecorder(int deviceNumber)
+    {
+        FilePath = Path.Combine(Path.GetTempPath(), $"shadow-voice-{Guid.NewGuid():N}.wav");
+        _capture = new WaveInEvent
+        {
+            DeviceNumber = deviceNumber,
+            WaveFormat = new WaveFormat(16000, 16, 1),
+            BufferMilliseconds = 100,
+            NumberOfBuffers = 3
+        };
+        _writer = new WaveFileWriter(FilePath, _capture.WaveFormat);
+        _capture.DataAvailable += Capture_DataAvailable;
+        _capture.RecordingStopped += Capture_RecordingStopped;
+    }
+
+    public void Start()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _capture.StartRecording();
+        _started = true;
+    }
+
+    private void Capture_DataAvailable(object? sender, WaveInEventArgs e)
+    {
+        lock (_gate)
+        {
+            if (_disposed || e.BytesRecorded <= 0) return;
+            _writer.Write(e.Buffer, 0, e.BytesRecorded);
+            _writer.Flush();
+        }
+    }
+
+    private void Capture_RecordingStopped(object? sender, StoppedEventArgs e)
+    {
+        lock (_gate)
+        {
+            if (!_disposed) _writer.Flush();
+            _stopped.TrySetResult();
+        }
+    }
+
+    public async Task<string> StopAsync(CancellationToken cancellationToken = default)
+    {
+        if (_started && !_stopped.Task.IsCompleted)
+        {
+            _capture.StopRecording();
+            await _stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        }
+        lock (_gate)
+        {
+            _writer.Flush();
+            _writer.Dispose();
+            _disposed = true;
+        }
+        _capture.DataAvailable -= Capture_DataAvailable;
+        _capture.RecordingStopped -= Capture_RecordingStopped;
+        _capture.Dispose();
+        return FilePath;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        try
+        {
+            if (_started && !_stopped.Task.IsCompleted)
+            {
+                _capture.StopRecording();
+                _stopped.Task.Wait(TimeSpan.FromSeconds(2));
+            }
+        }
+        catch (InvalidOperationException) { }
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                _writer.Dispose();
+                _disposed = true;
+            }
+        }
+        _capture.DataAvailable -= Capture_DataAvailable;
+        _capture.RecordingStopped -= Capture_RecordingStopped;
+        _capture.Dispose();
+        try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
+    }
+}
