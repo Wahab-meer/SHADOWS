@@ -10,7 +10,7 @@ internal static class TranscriptImportService
 {
     private sealed record Cue(int Start, int End, string Text);
     private static readonly Regex TimestampLine = new(
-        @"(?<start>(?:\\d{2}:)?\\d{2}:\\d{2}[.,]\\d{3})\\s*-->\\s*(?<end>(?:\\d{2}:)?\\d{2}:\\d{2}[.,]\\d{3})",
+        @"(?<start>(?:\d{2}:)?\d{2}:\d{2}[.,]\d{3})\s*-->\s*(?<end>(?:\d{2}:)?\d{2}:\d{2}[.,]\d{3})",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex Markup = new(@"<[^>]*>", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -51,7 +51,7 @@ internal static class TranscriptImportService
                 line.StartsWith("NOTE", StringComparison.OrdinalIgnoreCase) ||
                 line.StartsWith("STYLE", StringComparison.OrdinalIgnoreCase) ||
                 line.StartsWith("REGION", StringComparison.OrdinalIgnoreCase) ||
-                Regex.IsMatch(line, @"^\\d+$"))
+                Regex.IsMatch(line, @"^\d+$"))
                 continue;
             text.Add(line);
         }
@@ -101,7 +101,7 @@ internal static class TranscriptImportService
     {
         value = Markup.Replace(value, " ");
         value = WebUtility.HtmlDecode(value);
-        return Regex.Replace(value, @"\\s+", " ").Trim();
+        return Regex.Replace(value, @"\s+", " ").Trim();
     }
 
     private static string Format(int seconds) => $"{seconds / 3600:00}:{seconds % 3600 / 60:00}:{seconds % 60:00}";
