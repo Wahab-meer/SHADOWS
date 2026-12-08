@@ -31,7 +31,7 @@
                 <StackPanel x:Name="Messages"/>
             </ScrollViewer>
         </Border>
-        <CheckBox x:Name="UseMemoriesCheckBox" Grid.Row="2" Content="Include my saved memories in this chat (only when checked)" Foreground="#A9C5DD" Margin="2,10,0,0" ToolTip="When enabled, selected local memory entries are sent to your configured AI provider as chat context."/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="2,10,0,0"><CheckBox x:Name="UseMemoriesCheckBox" Content="Include saved memories" Foreground="#A9C5DD" ToolTip="When enabled, selected local memory entries are sent to your configured AI provider as chat context."/><CheckBox x:Name="SpeakRepliesCheckBox" Content="Speak SHADOW replies aloud" Foreground="#A9C5DD" Margin="22,0,0,0" ToolTip="When enabled, SHADOW will speak each completed reply using the voice selected in Settings."/></StackPanel>
         <Grid Grid.Row="3" Margin="0,10,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
