@@ -22,6 +22,7 @@ internal static class ProjectArtifactDiscovery
         {
             "flutter" => new[] { Path.Combine("build", "app", "outputs", "flutter-apk"), Path.Combine("build", "app", "outputs", "bundle") },
             "gradle" => new[] { Path.Combine("app", "build", "outputs", "apk"), Path.Combine("app", "build", "outputs", "bundle"), Path.Combine("build", "outputs", "apk") },
+            "android-native" => new[] { Path.Combine("app", "build", "outputs", "apk"), Path.Combine("app", "build", "outputs", "bundle") },
             "node" => new[] { "dist", "build", "out" },
             "python" => new[] { "dist" },
             "cargo" => new[] { Path.Combine("target", "release"), Path.Combine("target", "debug") },
