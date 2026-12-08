@@ -897,17 +897,34 @@ internal sealed class AgentToolEngine
         }
         WriteAudit("completed", "apply_fix_and_verify.edit", edit.Path + "; backup=" + edit.BackupPath);
 
+        string RestoreUnverifiedEdit()
+        {
+            try
+            {
+                AgentWorkspaceService.TryRestoreBackup(workspace, relativePath, replacement, edit.BackupPath, out var message);
+                return message;
+            }
+            catch (Exception rollbackError) when (rollbackError is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                return "Rollback could not complete safely: " + Limit(rollbackError.Message, 300);
+            }
+        }
+
         var buildTarget = projectDirectory + " (" + adapter + " build)";
         if (!_requestApproval("Build project after reviewed fix", buildTarget))
         {
             WriteAudit("denied", "apply_fix_and_verify.build", buildTarget);
+            var rollback = RestoreUnverifiedEdit();
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("The reviewed edit was applied and backed up, but the user denied the build. This repair attempt is closed. Backup: " + edit.BackupPath);
+            return AgentToolResult.Failure("The user denied the build, so the unverified edit was rolled back. This repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback);
         }
         if (!WriteAudit("approved", "apply_fix_and_verify.build", buildTarget))
         {
+            var rollback = RestoreUnverifiedEdit();
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Edit was applied and backed up, but build was blocked because the audit log could not be written. This repair attempt is closed. Backup: " + edit.BackupPath);
+            return AgentToolResult.Failure("Build was blocked because the audit log could not be written; the unverified edit was rolled back. This repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback);
         }
 
         string buildOutput;
@@ -917,6 +934,14 @@ internal sealed class AgentToolEngine
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
         }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "apply_fix_and_verify.build", buildTarget);
+            var rollback = RestoreUnverifiedEdit();
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Build was cancelled; the unverified edit was rolled back and this repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback);
+        }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
         {
             WriteAudit("failed", "apply_fix_and_verify.build", buildTarget);
@@ -925,24 +950,27 @@ internal sealed class AgentToolEngine
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(details, workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
+            var rollback = RestoreUnverifiedEdit();
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied, but build failed. One reviewed retry may be proposed if available. No test was run. Recoverable backup: " +
-                edit.BackupPath + Environment.NewLine + diagnostics);
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied, but build failed. One reviewed retry may be proposed if available. No test was run. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + diagnostics);
         }
 
         var testTarget = projectDirectory + " (" + adapter + " test)";
         if (!_requestApproval("Run project tests after successful build", testTarget))
         {
             WriteAudit("denied", "apply_fix_and_verify.test", testTarget);
+            var rollback = RestoreUnverifiedEdit();
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Build succeeded, but the user denied the test run. This repair attempt is closed. Edit backup: " + edit.BackupPath +
-                Environment.NewLine + buildOutput);
+            return AgentToolResult.Failure("Build succeeded, but the user denied tests; the unverified edit was rolled back. This repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + buildOutput);
         }
         if (!WriteAudit("approved", "apply_fix_and_verify.test", testTarget))
         {
+            var rollback = RestoreUnverifiedEdit();
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Build succeeded, but tests were blocked because the audit log could not be written. This repair attempt is closed. Edit backup: " +
-                edit.BackupPath + Environment.NewLine + buildOutput);
+            return AgentToolResult.Failure("Tests were blocked because the audit log could not be written; the unverified edit was rolled back. This repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + buildOutput);
         }
 
         try
@@ -957,6 +985,14 @@ internal sealed class AgentToolEngine
                 Environment.NewLine + buildOutput + Environment.NewLine + testOutput +
                 (artifacts.Count > 0 ? Environment.NewLine + "Verified artifacts:" + Environment.NewLine + string.Join(Environment.NewLine, artifacts) : ""));
         }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "apply_fix_and_verify.test", testTarget);
+            var rollback = RestoreUnverifiedEdit();
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Tests were cancelled after the build succeeded; the unverified edit was rolled back and this repair attempt is closed. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + buildOutput);
+        }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
         {
             WriteAudit("failed", "apply_fix_and_verify.test", testTarget);
@@ -964,9 +1000,10 @@ internal sealed class AgentToolEngine
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(Limit(ex.Message, 10000), workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
+            var rollback = RestoreUnverifiedEdit();
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied; build succeeded but tests failed. One reviewed retry may be proposed if available. No automatic second edit was made. Recoverable backup: " +
-                edit.BackupPath + Environment.NewLine + diagnostics);
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied; build succeeded but tests failed. One reviewed retry may be proposed if available. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + diagnostics);
         }
     }
 

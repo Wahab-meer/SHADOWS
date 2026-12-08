@@ -3,7 +3,7 @@ name: Windows release packages
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, feature/coding-agent-safe-rollback ]
     tags:
       - "v*"
 
@@ -56,6 +56,11 @@ jobs:
           if ("${{ matrix.arch }}" -eq "x64") { $compilerArgs += "/DIS_X64" }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" @compilerArgs installer/SHADOW.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installerPath = "installer/output/${{ matrix.installer }}.exe"
+          $publishedExe = "publish/${{ matrix.rid }}/SHADOW.exe"
+          if (-not (Test-Path $publishedExe)) { throw "Published SHADOW.exe was not found: $publishedExe" }
+          if (-not (Test-Path $installerPath)) { throw "Installer output was not found: $installerPath" }
+          if ((Get-Item $installerPath).Length -le 0) { throw "Installer output is empty." }
 
       - name: Upload publish folder
         uses: actions/upload-artifact@v4

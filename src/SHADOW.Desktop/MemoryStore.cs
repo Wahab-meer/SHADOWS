@@ -62,6 +62,35 @@ internal sealed class MemoryStore
         return entries;
     }
 
+    public async Task<IReadOnlyList<MemoryEntry>> SearchRelevantAsync(string task, int limit = 5)
+    {
+        task = (task ?? string.Empty).Trim();
+        if (task.Length > 4000)
+            throw new ArgumentException("Memory relevance query must be 4,000 characters or fewer.", nameof(task));
+        limit = Math.Clamp(limit, 1, 20);
+        var terms = task.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(term => new string(term.Where(char.IsLetterOrDigit).ToArray()))
+            .Where(term => term.Length >= 4)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(12)
+            .ToArray();
+        if (terms.Length == 0) return Array.Empty<MemoryEntry>();
+
+        var matches = new Dictionary<long, MemoryEntry>();
+        foreach (var term in terms)
+        {
+            foreach (var entry in await ListAsync(term))
+                matches.TryAdd(entry.Id, entry);
+        }
+
+        return matches.Values
+            .OrderByDescending(entry => terms.Count(term =>
+                (entry.Category + " " + entry.Content).Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .ThenByDescending(entry => entry.CreatedUtc)
+            .Take(limit)
+            .ToArray();
+    }
+
     public async Task<long> AddAsync(string category, string content)
     {
         category = string.IsNullOrWhiteSpace(category) ? "General" : category.Trim();

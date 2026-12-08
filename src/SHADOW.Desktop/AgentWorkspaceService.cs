@@ -88,6 +88,58 @@ internal static class AgentWorkspaceService
         return (fullPath, backupPath);
     }
 
+    public static bool TryRestoreBackup(string root, string relativePath, string expectedCurrentContent, string backupPath, out string message)
+    {
+        message = "Rollback was not performed.";
+        var workspace = ResolveRoot(root);
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathFullyQualified(relativePath))
+            throw new ArgumentException("A relative file path inside the workspace is required.");
+        if (expectedCurrentContent.Length > 128 * 1024)
+            throw new ArgumentException("Expected current content exceeds the 128 KB rollback limit.");
+
+        var target = Path.GetFullPath(Path.Combine(workspace, relativePath));
+        EnsureInside(workspace, target);
+        if (!WritableExtensions.Contains(Path.GetExtension(target)) || !File.Exists(target))
+            throw new ArgumentException("Rollback target must be an existing approved source or project file.");
+        EnsureNoReparseComponents(workspace, target);
+
+        var backupRoot = Path.GetFullPath(Path.Combine(workspace, ".shadow-backups"));
+        var backup = Path.GetFullPath(backupPath);
+        EnsureInside(workspace, backup);
+        if (!backup.StartsWith(backupRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(backup) || new FileInfo(backup).Length > 128 * 1024)
+            throw new ArgumentException("Backup must be a small existing file inside the workspace .shadow-backups folder.");
+        EnsureNoReparseComponents(workspace, backup);
+
+        var current = File.ReadAllText(target);
+        if (!string.Equals(current, expectedCurrentContent, StringComparison.Ordinal))
+        {
+            message = "Rollback skipped: the source file changed after verification began; newer content was preserved.";
+            return false;
+        }
+
+        var restoredBytes = File.ReadAllBytes(backup);
+        var temporary = Path.Combine(Path.GetDirectoryName(target)!, "." + Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N") + ".rollback");
+        try
+        {
+            // Restore the backup as bytes so its original BOM and encoding are preserved exactly.
+            File.WriteAllBytes(temporary, restoredBytes);
+            EnsureNoReparseComponents(workspace, temporary);
+            if (!string.Equals(File.ReadAllText(target), expectedCurrentContent, StringComparison.Ordinal))
+            {
+                message = "Rollback skipped: the source file changed during recovery; newer content was preserved.";
+                return false;
+            }
+            File.Move(temporary, target, overwrite: true);
+            message = "Rollback succeeded: the failed edit was replaced with its verified pre-edit backup.";
+            return true;
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
     public static async Task<string> RunDotnetAsync(string root, string projectPath, bool test, CancellationToken cancellationToken)
     {
         var workspace = ResolveRoot(root);

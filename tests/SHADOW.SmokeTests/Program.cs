@@ -124,6 +124,15 @@ try
     var relevantSkills = await skillStore.SearchRelevantAsync("Please edit my video timeline in DaVinci Resolve and trim clips");
     Check(relevantSkills.Count == 1 && relevantSkills[0].Id == skillId,
         "task-aware skill retrieval finds matching saved techniques for a later request");
+    var urduSkillId = await skillStore.SaveAsync("اردو آواز کی مہارت", "زبان",
+        "صارف کی منظوری سے محفوظ سبق", "اردو میں گفتگو اور آواز کو سمجھنا",
+        "صارف کی بات سنیں؛ اردو رسم الخط میں جواب دیں۔");
+    var urduMatches = await skillStore.SearchRelevantAsync("اردو ميں آواز سمجھنا");
+    Check(urduMatches.Any(skill => skill.Id == urduSkillId),
+        "task-aware skill retrieval matches Urdu text and normalizes Arabic/Urdu Yeh variants");
+    var romanUrduMatches = await skillStore.SearchRelevantAsync("urdu mein awaz samajhna");
+    Check(romanUrduMatches.Any(skill => skill.Id == urduSkillId),
+        "task-aware skill retrieval bridges common Roman Urdu search terms to saved Urdu skills");
     var savedSkills = await skillStore.SearchAsync("timeline");
     Check(savedSkills.Count == 1 && savedSkills[0].Id == skillId &&
           savedSkills[0].Category == "Video Editing" && savedSkills[0].Source.Contains("lesson"),
@@ -158,6 +167,7 @@ try
         "skill practice enforces a one-to-five rating");
 
     await skillStore.DeleteAsync(skillId);
+    await skillStore.DeleteAsync(urduSkillId);
     Check((await skillStore.SearchAsync()).Count == 0,
         "skill library deletes the selected skill by ID");
 
@@ -234,12 +244,23 @@ try
         "memory search includes category names");
     Check((await store.ListAsync("no match")).Count == 0,
         "memory search returns an empty result for unmatched text");
+    await store.AddAsync("Work", "SHADOW project uses a dark interface and Urdu voice commands");
+    await store.AddAsync("Cooking", "Remember the recipe for lentil soup");
+    var relevantMemories = await store.SearchRelevantAsync("Please improve SHADOW Urdu voice commands");
+    Check(relevantMemories.Count == 1 && relevantMemories[0].Category == "Work",
+        "chat memory retrieval returns only task-relevant saved entries");
+    Check((await store.SearchRelevantAsync("xyz")).Count == 0,
+        "chat memory retrieval returns no unrelated entries when no useful terms exist");
 
     await store.DeleteAsync(id);
-    Check((await store.ListAsync()).Count == 0, "memory delete removes the selected entry");
+    Check((await store.ListAsync()).All(entry => entry.Id != id) &&
+          (await store.ListAsync()).Count == 2,
+        "memory delete removes only the selected entry and preserves other saved memories");
 
     await store.AddAsync("", "General category fallback");
-    Check((await store.ListAsync()).Single().Category == "General", "blank category defaults to General");
+    Check((await store.ListAsync()).Any(entry =>
+            entry.Content == "General category fallback" && entry.Category == "General"),
+        "blank category defaults to General while preserving other saved memories");
 
     await CheckThrowsAsync<ArgumentException>(
         () => store.AddAsync("General", new string('x', 2001)),
@@ -423,6 +444,29 @@ try
     Check(await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }" &&
           File.Exists(editResult.BackupPath) && await File.ReadAllTextAsync(editResult.BackupPath) == editedSource,
         "workspace edit applies exact content and creates a recoverable backup");
+    Check(AgentWorkspaceService.TryRestoreBackup(workspace, Path.Combine("src", "Sample.cs"),
+          "class Sample { int Value => 42; }", editResult.BackupPath, out var rollbackMessage) &&
+          await File.ReadAllTextAsync(createdSource) == editedSource &&
+          rollbackMessage.Contains("Rollback succeeded", StringComparison.Ordinal),
+        "failed coding-agent verification can safely restore the exact pre-edit backup");
+    var postRollbackEdit = AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "Sample.cs"),
+        editedSource, "class Sample { int Value => 42; }");
+    Check(!AgentWorkspaceService.TryRestoreBackup(workspace, Path.Combine("src", "Sample.cs"),
+          "different newer content", postRollbackEdit.BackupPath, out var conflictMessage) &&
+          await File.ReadAllTextAsync(createdSource) == "class Sample { int Value => 42; }" &&
+          conflictMessage.Contains("newer content was preserved", StringComparison.Ordinal),
+        "coding-agent rollback refuses to overwrite source content changed after verification");
+
+    var encodingSample = Path.Combine(workspace, "src", "EncodingSample.cs");
+    var originalEncodingBytes = new byte[] { 0xEF, 0xBB, 0xBF }
+        .Concat(System.Text.Encoding.UTF8.GetBytes("class EncodingSample { }")).ToArray();
+    await File.WriteAllBytesAsync(encodingSample, originalEncodingBytes);
+    var encodingEdit = AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "EncodingSample.cs"),
+        "class EncodingSample { }", "class EncodingSample { int Value => 1; }");
+    Check(AgentWorkspaceService.TryRestoreBackup(workspace, Path.Combine("src", "EncodingSample.cs"),
+          "class EncodingSample { int Value => 1; }", encodingEdit.BackupPath, out _) &&
+          (await File.ReadAllBytesAsync(encodingSample)).SequenceEqual(originalEncodingBytes),
+        "coding-agent rollback preserves the original source-file bytes and UTF-8 BOM");
     try
     {
         AgentWorkspaceService.ReplaceFile(workspace, Path.Combine("src", "Sample.cs"), editedSource, "stale edit");
@@ -449,6 +493,55 @@ try
           await File.ReadAllTextAsync(createdSource) == contentBeforeDeniedEdit &&
           Directory.GetFiles(Path.Combine(workspace, ".shadow-backups")).Length == backupsBeforeDeniedEdit,
         "agent edit approval denial leaves source and backup history unchanged");
+
+    var approvalRollbackSource = Path.Combine(workspace, "src", "ApprovalRollback.cs");
+    const string approvalRollbackOriginal = "class ApprovalRollback { }";
+    const string approvalRollbackReplacement = "class ApprovalRollback { int Value => 7; }";
+    await File.WriteAllTextAsync(approvalRollbackSource, approvalRollbackOriginal);
+    var approvalCount = 0;
+    var buildDeniedAgent = new AgentToolEngine((_, _) => ++approvalCount == 1);
+    var buildDeniedResult = buildDeniedAgent.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("src", "ApprovalRollback.cs"),
+            expected_content = approvalRollbackOriginal,
+            replacement_content = approvalRollbackReplacement,
+            project_path = "dotnet-project",
+            adapter = "dotnet"
+        }));
+    Check(!buildDeniedResult.IsSuccess && approvalCount == 2 &&
+          await File.ReadAllTextAsync(approvalRollbackSource) == approvalRollbackOriginal &&
+          buildDeniedResult.Message.Contains("Rollback succeeded", StringComparison.Ordinal),
+        "denying the build after approving a repair restores the original source instead of leaving an unverified edit");
+
+    var cancellationProject = Path.Combine(workspace, "cancel-project");
+    Directory.CreateDirectory(cancellationProject);
+    await File.WriteAllTextAsync(Path.Combine(cancellationProject, "CancelProject.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>");
+    var cancellationSource = Path.Combine(workspace, "src", "CancellationRollback.cs");
+    const string cancellationOriginal = "class CancellationRollback { }";
+    const string cancellationReplacement = "class CancellationRollback { int Value => 9; }";
+    await File.WriteAllTextAsync(cancellationSource, cancellationOriginal);
+    using var cancelledBuildToken = new CancellationTokenSource();
+    cancelledBuildToken.Cancel();
+    var cancellationApprovalCount = 0;
+    var cancellationAgent = new AgentToolEngine((_, _) => ++cancellationApprovalCount <= 2, cancelledBuildToken.Token);
+    var cancelledBuildResult = cancellationAgent.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("src", "CancellationRollback.cs"),
+            expected_content = cancellationOriginal,
+            replacement_content = cancellationReplacement,
+            project_path = "cancel-project",
+            adapter = "dotnet"
+        }));
+    Check(!cancelledBuildResult.IsSuccess && cancellationApprovalCount == 2 &&
+          await File.ReadAllTextAsync(cancellationSource) == cancellationOriginal &&
+          cancelledBuildResult.Message.Contains("cancelled", StringComparison.OrdinalIgnoreCase) &&
+          cancelledBuildResult.Message.Contains("Rollback succeeded", StringComparison.Ordinal),
+        "cancelling an approved build rolls back the unverified edit and closes the repair attempt");
 
     try
     {
@@ -659,10 +752,24 @@ try
     Check(SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US", "ur-PK"]) &&
           !SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US"]),
         "speech output availability requires an installed voice for the requested culture");
+    Check(SpeechLanguageSupport.ResolveTranscriptionLanguage("ur-PK") == "ur" &&
+          SpeechLanguageSupport.ResolveTranscriptionLanguage("en-US") == "en" &&
+          SpeechLanguageSupport.ResolveTranscriptionLanguage("fr-FR") == "fr",
+        "cloud speech transcription follows the selected Windows recognition language");
     Check(SpeechLanguageSupport.ResolveVoiceCulture("auto", "السلام علیکم") == "ur-PK" &&
+          SpeechLanguageSupport.ResolveVoiceCulture("auto", "mera naam Wahab hai") == "ur-PK" &&
           SpeechLanguageSupport.ResolveVoiceCulture("auto", "Hello SHADOW") == "en-US" &&
           SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
-        "automatic speech voice selection follows Urdu script or English text while respecting explicit language choice");
+        "automatic speech voice selection detects Urdu script and common Roman Urdu while respecting explicit language choice");
+    var urduConsent = SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("ur-PK");
+    var englishConsent = SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("en-US");
+    Check(urduConsent.Contains("Urdu (Pakistan)") && urduConsent.Contains("ur-PK") &&
+          englishConsent.Contains("English (United States)") && englishConsent.Contains("en-US") &&
+          !englishConsent.Contains("Urdu transcription", StringComparison.OrdinalIgnoreCase),
+        "cloud recording consent accurately names the selected transcription language");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => SpeechLanguageSupport.BuildCloudTranscriptionConsentMessage("")),
+        "cloud recording consent rejects a missing recognition language");
 
     var guardStatePath = Path.Combine(tempDirectory, "coding-repair-guards.json");
     var conversationGuardStore = new CodingAgentRetryGuardStore(guardStatePath);
@@ -706,6 +813,14 @@ try
         "SHADOW language policy supports an explicitly selected English response language");
     Check(LanguagePolicy.BuildSystemInstruction("auto").Contains("match the user's language", StringComparison.Ordinal),
         "SHADOW language policy supports automatic response-language matching");
+    var learningPolicy = LanguagePolicy.BuildSystemInstruction("ur-PK");
+    Check(learningPolicy.Contains("save_learned_skill", StringComparison.Ordinal) &&
+          learningPolicy.Contains("record_skill_practice", StringComparison.Ordinal) &&
+          learningPolicy.Contains("search_learned_skills", StringComparison.Ordinal),
+        "SHADOW learning policy guides approved skill saving, reuse, and user-reviewed practice");
+    Check(learningPolicy.Contains("transcript or caption excerpt", StringComparison.Ordinal) &&
+          learningPolicy.Contains("entire video", StringComparison.Ordinal),
+        "SHADOW course policy distinguishes sourced excerpts from full-video analysis");
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
