@@ -122,6 +122,8 @@ internal static class ProjectBuildAdapters
             .ToArray();
         if (projects.Length != 1)
             throw new ArgumentException("The .NET adapter requires exactly one top-level .csproj or .sln in the selected project directory.");
+        if ((File.GetAttributes(projects[0]) & FileAttributes.ReparsePoint) != 0)
+            throw new ArgumentException(".NET project and solution files cannot be symbolic links or junctions.");
         var projectFile = Path.GetFileName(projects[0]);
         return new BuildPlan("dotnet", [command, projectFile],
             command == "build" ? "Build the selected .NET project or solution" : "Run tests for the selected .NET project or solution");
