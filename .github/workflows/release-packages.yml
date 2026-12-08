@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: shadow-release-packages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   package:
