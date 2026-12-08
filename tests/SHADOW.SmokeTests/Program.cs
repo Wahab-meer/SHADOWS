@@ -160,8 +160,11 @@ try
           BrowserAutomationService.GetSupportedBrowsers().Contains("edge") &&
           BrowserAutomationService.GetSupportedBrowsers().Contains("brave"),
         "browser automation supports Chrome, Edge, Firefox, Chromium-family browsers, and WebKit");
+    await CheckThrowsAsync<ArgumentException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("http://127.0.0.1"),
+        "browser request policy blocks loopback HTTP destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"http://127.0.0.1"}""").IsSuccess,
-        "browser agent refuses loopback HTTP destinations");
+        "browser navigation still requires explicit approval for HTTP destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"https://example.com"}""").IsSuccess,
         "browser navigation cannot run without explicit user approval");
     Check(!agentTools.Execute("browser_click", """{"selector":"#submit"}""").IsSuccess,
