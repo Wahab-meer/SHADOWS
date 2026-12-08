@@ -51,6 +51,96 @@ internal static class BuildDiagnosticAnalyzer
         return string.Join(Environment.NewLine, report);
     }
 
+    public static string AnalyzeWithWorkspace(string output, string workspace)
+    {
+        var report = Analyze(output);
+        var root = AgentWorkspaceService.ResolveRoot(workspace);
+        var matches = LocatedDiagnostic.Matches(output);
+        if (matches.Count == 0)
+            return report + Environment.NewLine + "No source location was available to inspect.";
+
+        var snippets = new List<string>();
+        foreach (Match item in matches.Cast<Match>().Take(10))
+        {
+            var reportedPath = item.Groups["file"].Value.Trim();
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(Path.IsPathFullyQualified(reportedPath)
+                    ? reportedPath
+                    : Path.Combine(root, reportedPath));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                snippets.Add($"Source context skipped for invalid path: {reportedPath}");
+                continue;
+            }
+
+            var relative = Path.GetRelativePath(root, fullPath);
+            if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+                Path.IsPathRooted(relative))
+            {
+                snippets.Add($"Source context skipped because diagnostic path is outside the selected workspace: {reportedPath}");
+                continue;
+            }
+
+            var extension = Path.GetExtension(fullPath);
+            if (!new[] { ".cs", ".xaml", ".xml", ".csproj", ".props", ".targets", ".json", ".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".kt", ".swift", ".dart" }
+                .Contains(extension, StringComparer.OrdinalIgnoreCase))
+            {
+                snippets.Add($"Source context skipped for unsupported file type: {relative}");
+                continue;
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                snippets.Add($"Source file not found in workspace: {relative}");
+                continue;
+            }
+
+            var current = root;
+            var safe = true;
+            foreach (var part in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            {
+                current = Path.Combine(current, part);
+                if (!File.Exists(current) && !Directory.Exists(current)) continue;
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) == 0) continue;
+                safe = false;
+                break;
+            }
+            if (!safe)
+            {
+                snippets.Add($"Source context skipped because a symbolic link or junction was encountered: {relative}");
+                continue;
+            }
+
+            var info = new FileInfo(fullPath);
+            if (info.Length > 64 * 1024)
+            {
+                snippets.Add($"Source context skipped because the file exceeds 64 KB: {relative}");
+                continue;
+            }
+
+            var lines = File.ReadAllLines(fullPath);
+            if (!int.TryParse(item.Groups["line"].Value, out var lineNumber) || lineNumber < 1 || lineNumber > lines.Length)
+            {
+                snippets.Add($"Source context skipped because line {item.Groups["line"].Value} is outside the current file: {relative}");
+                continue;
+            }
+
+            var first = Math.Max(1, lineNumber - 3);
+            var last = Math.Min(lines.Length, lineNumber + 3);
+            var excerpt = Enumerable.Range(first, last - first + 1)
+                .Select(number => $"{number}: {lines[number - 1]}");
+            snippets.Add($"Source context from {relative}, lines {first}-{last}:{Environment.NewLine}{string.Join(Environment.NewLine, excerpt)}");
+        }
+
+        return report + Environment.NewLine + Environment.NewLine +
+            "Bounded workspace source inspection (up to 10 diagnostics, 7 lines each):" +
+            Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, snippets) +
+            Environment.NewLine + "Source inspection only: no files were changed. Review context before proposing an edit.";
+    }
+
     private static string? GetAdvice(string code)
     {
         if (code.StartsWith("CS", StringComparison.Ordinal))
