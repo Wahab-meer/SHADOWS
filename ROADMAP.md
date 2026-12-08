@@ -65,7 +65,14 @@
 - [ ] Multi-PC routing and conflict handling
 - [ ] Security and real-device network tests
 
-## Milestone 8 — Browser, development, and platform agents\n- [x] Universal project capability catalog: Android, iOS, cross-platform mobile, web, Windows desktop, cross-platform desktop, Unity/Unreal games, backend APIs, AI/data, and database projects\n- [x] Deterministic project-request analyzer tool with bounded input and explicit platform constraints\n- [ ] Toolchain discovery and installation checks per project profile\n- [ ] Multi-language workspace editing, safe command runner, and build/test adapters (Gradle, Flutter, Xcode handoff, Node, Unity, Unreal, Python, .NET)\n- [ ] Platform packaging, artifact validation, and delivery report\n\n## Milestone 9 — Browser and platform integrations (planned)
+## Milestone 8 — Browser, development, and platform agents
+- [x] Universal project capability catalog: Android, iOS, cross-platform mobile, web, Windows desktop, cross-platform desktop, Unity/Unreal games, backend APIs, AI/data, and database projects
+- [x] Deterministic project-request analyzer tool with bounded input and explicit platform constraints
+- [ ] Toolchain discovery and installation checks per project profile
+- [ ] Multi-language workspace editing, safe command runner, and build/test adapters (Gradle, Flutter, Xcode handoff, Node, Unity, Unreal, Python, .NET)
+- [ ] Platform packaging, artifact validation, and delivery report
+
+## Milestone 9 — Browser and platform integrations (planned)
 - [ ] Chat-integrated tool/function calling and multi-step agent runtime
 - [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
 - [ ] Visual Studio/software-development agent with scoped workspace and command approvals
