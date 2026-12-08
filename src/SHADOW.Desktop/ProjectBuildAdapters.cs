@@ -18,6 +18,7 @@ internal static class ProjectBuildAdapters
 
         return adapter switch
         {
+            "dotnet" => CreateDotnetPlan(command, projectDirectory),
             "node" => CreateNodePlan(command, projectDirectory),
             "flutter" => CreateFlutterPlan(command, projectDirectory),
             "gradle" => CreateGradlePlan(command, projectDirectory),
@@ -37,6 +38,7 @@ internal static class ProjectBuildAdapters
 
         return adapter switch
         {
+            "dotnet" => ["dotnet"],
             "node" => ["node", "npm"],
             "flutter" when command == "test" => ["flutter"],
             "flutter" => ["flutter", "java"],
@@ -111,6 +113,18 @@ internal static class ProjectBuildAdapters
         if (process.ExitCode != 0)
             throw new InvalidOperationException($"{plan.Description} failed with exit code {process.ExitCode}.{Environment.NewLine}{output}");
         return $"{plan.Description} exit code: 0{Environment.NewLine}{output}";
+    }
+
+    private static BuildPlan CreateDotnetPlan(string command, string directory)
+    {
+        var projects = Directory.EnumerateFiles(directory, "*.csproj", SearchOption.TopDirectoryOnly)
+            .Concat(Directory.EnumerateFiles(directory, "*.sln", SearchOption.TopDirectoryOnly))
+            .ToArray();
+        if (projects.Length != 1)
+            throw new ArgumentException("The .NET adapter requires exactly one top-level .csproj or .sln in the selected project directory.");
+        var projectFile = Path.GetFileName(projects[0]);
+        return new BuildPlan("dotnet", [command, projectFile],
+            command == "build" ? "Build the selected .NET project or solution" : "Run tests for the selected .NET project or solution");
     }
 
     private static BuildPlan CreateNodePlan(string command, string directory)
