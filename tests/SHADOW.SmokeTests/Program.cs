@@ -320,6 +320,33 @@ try
     Check(UniversalProjectCatalog.Analyze("Build a Swift iPhone app").Contains("Apple iOS application", StringComparison.Ordinal),
         "universal project catalog identifies native iOS projects");
 
+    var ideDirectory = Path.Combine(tempDirectory, "fake-vscode");
+    Directory.CreateDirectory(ideDirectory);
+    await File.WriteAllTextAsync(Path.Combine(ideDirectory, "Code.exe"), "fake executable");
+    var foundIde = IdeIntegrationService.FindExecutable("vs-code", [ideDirectory]);
+    Check(foundIde is not null && foundIde.EndsWith("Code.exe", StringComparison.OrdinalIgnoreCase),
+        "IDE discovery resolves an allow-listed VS Code executable");
+    Check(IdeIntegrationService.ValidateProjectTarget(tempDirectory, ".") == Path.GetFullPath(tempDirectory),
+        "IDE integration accepts an existing project folder inside the workspace");
+    try
+    {
+        IdeIntegrationService.ValidateProjectTarget(tempDirectory, "..");
+        throw new InvalidOperationException("FAIL: IDE target traversal must be rejected");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "IDE integration rejects project paths outside the workspace");
+    }
+    try
+    {
+        IdeIntegrationService.FindExecutable("unknown-ide", [ideDirectory]);
+        throw new InvalidOperationException("FAIL: unsupported IDE identifiers must be rejected");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "IDE discovery rejects unknown IDE identifiers");
+    }
+
     var iosHandoff = IosBuildHandoff.CreateMarkdown(tempDirectory, false, false);
     Check(iosHandoff.Contains("macOS with a compatible macOS release", StringComparison.Ordinal) &&
           iosHandoff.Contains("xcodebuild -list", StringComparison.Ordinal) &&
@@ -348,7 +375,8 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
-    Check(availableTools.Any(tool => tool.Name == "create_ios_build_handoff") &&
+    Check(availableTools.Any(tool => tool.Name == "open_project_in_ide") &&
+          availableTools.Any(tool => tool.Name == "create_ios_build_handoff") &&
           availableTools.Any(tool => tool.Name == "discover_toolchains") &&
           availableTools.Any(tool => tool.Name == "analyze_project_request") &&
           availableTools.Any(tool => tool.Name == "open_browser") &&
@@ -396,6 +424,8 @@ try
     }
     Check(!agentTools.Execute("discover_toolchains", """{"profile_id":"not-a-profile"}""").IsSuccess,
         "toolchain discovery rejects unsupported project profiles");
+    Check(!agentTools.Execute("open_project_in_ide", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, project_path = ".", ide = "vs-code" })).IsSuccess,
+        "opening projects in an IDE requires explicit user approval");
     Check(!agentTools.Execute("create_ios_build_handoff", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, project_path = "." })).IsSuccess,
         "iOS handoff file creation requires explicit user approval");
     Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
