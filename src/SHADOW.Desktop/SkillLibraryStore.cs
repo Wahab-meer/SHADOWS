@@ -90,6 +90,34 @@ internal sealed class SkillLibraryStore
         return items;
     }
 
+    internal async Task<IReadOnlyList<LearnedSkill>> SearchRelevantAsync(string task, int limit = 5)
+    {
+        task = Optional(task, 4000);
+        limit = Math.Clamp(limit, 1, 10);
+        var terms = task.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(term => new string(term.Where(char.IsLetterOrDigit).ToArray()))
+            .Where(term => term.Length >= 4)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(12)
+            .ToArray();
+        if (terms.Length == 0) return Array.Empty<LearnedSkill>();
+
+        var matches = new Dictionary<long, LearnedSkill>();
+        foreach (var term in terms)
+        {
+            foreach (var skill in await SearchAsync(term, limit: limit))
+                matches.TryAdd(skill.Id, skill);
+        }
+
+        return matches.Values
+            .OrderByDescending(skill => terms.Count(term =>
+                (skill.Name + " " + skill.Category + " " + skill.Summary + " " + skill.Techniques + " " + skill.Examples)
+                .Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .ThenByDescending(skill => skill.UpdatedUtc)
+            .Take(limit)
+            .ToArray();
+    }
+
     internal async Task DeleteAsync(long id)
     {
         if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
