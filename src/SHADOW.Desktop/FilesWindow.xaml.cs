@@ -102,7 +102,7 @@ public partial class FilesWindow : Window
         try
         {
             UndoButton.IsEnabled = Directory.Exists(RootFolderInput.Text) &&
-                SafeFileOperationService.ListQuarantinedFiles(RootFolderInput.Text).Count > 0;
+                SafeFileOperationService.ListQuarantinedFilesRecursive(RootFolderInput.Text).Count > 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -198,17 +198,17 @@ public partial class FilesWindow : Window
     {
         try
         {
-            var item = _lastQuarantinedFile ?? SafeFileOperationService.ListQuarantinedFiles(RootFolderInput.Text.Trim()).FirstOrDefault();
+            var item = _lastQuarantinedFile ?? SafeFileOperationService.ListQuarantinedFilesRecursive(RootFolderInput.Text.Trim()).FirstOrDefault();
             if (item is null)
             {
-                StatusText.Text = "No recoverable SHADOW history was found directly inside the selected folder.";
+                StatusText.Text = "No recoverable SHADOW history was found in the selected folder or its subfolders.";
                 UndoButton.IsEnabled = false;
                 return;
             }
             SafeFileOperationService.Restore(item);
             _lastQuarantinedFile = null;
-            UndoButton.IsEnabled = SafeFileOperationService.ListQuarantinedFiles(RootFolderInput.Text.Trim()).Count > 0;
-            StatusText.Text = "File restored to its original location.";
+            UndoButton.IsEnabled = SafeFileOperationService.ListQuarantinedFilesRecursive(RootFolderInput.Text.Trim()).Count > 0;
+            StatusText.Text = "File restored to its original location. Nested folder history was searched.";
             AppLog.Info("files.quarantine.undo_completed");
             Search_Click(sender, e);
         }
