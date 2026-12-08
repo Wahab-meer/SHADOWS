@@ -356,11 +356,14 @@ public partial class ChatWindow : Window
 
             // Tool calls are processed as a bounded, non-streaming turn so the assistant
             // can select a tool, receive its result, and then produce a final answer.
+            // One repair guard lives for the complete user request, across all tool rounds.
+            // A new chat message starts a new coding task; individual tool calls cannot reset it.
+            var codingRetryGuard = new CodingAgentRetryGuard();
             var toolEngine = new AgentToolEngine((action, target) =>
                 Dispatcher.Invoke(() =>
                     MessageBox.Show(this, $"Allow SHADOW to perform this action?\n\nAction: {action}\nTarget: {target}",
                         "SHADOW permission required", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes),
-                token);
+                token, codingRetryGuard);
             var providerTools = toolEngine.GetTools().Select(tool => (object)new
             {
                 type = "function",
