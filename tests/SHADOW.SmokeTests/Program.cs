@@ -240,6 +240,17 @@ try
     await File.WriteAllTextAsync(Path.Combine(rustProject, "Cargo.toml"), "[package]");
     Check(ProjectBuildAdapters.CreatePlan("cargo", "test", rustProject).Arguments.SequenceEqual(["test"]),
         "Rust adapter selects cargo test");
+    var goProject = Path.Combine(workspace, "go-project");
+    Directory.CreateDirectory(goProject);
+    await File.WriteAllTextAsync(Path.Combine(goProject, "go.mod"), "module example.com/sample\\n\\ngo 1.22\\n");
+    var goBuildPlan = ProjectBuildAdapters.CreatePlan("go", "build", goProject);
+    var goTestPlan = ProjectBuildAdapters.CreatePlan("go", "test", goProject);
+    Check(goBuildPlan.Executable == "go" && goBuildPlan.Arguments.SequenceEqual(["build", "./..."]) &&
+          goTestPlan.Arguments.SequenceEqual(["test", "./..."]),
+        "Go adapter selects fixed go build and go test commands for module packages");
+    Check(ProjectBuildAdapters.GetRequiredTools("go", "build").SequenceEqual(["go"]) &&
+          ProjectBuildAdapters.GetRequiredTools("go", "test").SequenceEqual(["go"]),
+        "Go build and test preflight require the Go toolchain");
     var nodeDist = Path.Combine(nodeProject, "dist");
     Directory.CreateDirectory(nodeDist);
     await File.WriteAllTextAsync(Path.Combine(nodeDist, "index.html"), "<html>built</html>");
