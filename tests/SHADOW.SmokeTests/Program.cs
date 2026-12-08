@@ -124,6 +124,12 @@ try
     var relevantSkills = await skillStore.SearchRelevantAsync("Please edit my video timeline in DaVinci Resolve and trim clips");
     Check(relevantSkills.Count == 1 && relevantSkills[0].Id == skillId,
         "task-aware skill retrieval finds matching saved techniques for a later request");
+    var urduSkillId = await skillStore.SaveAsync("اردو آواز کی مہارت", "زبان",
+        "صارف کی منظوری سے محفوظ سبق", "اردو میں گفتگو اور آواز کو سمجھنا",
+        "صارف کی بات سنیں؛ اردو رسم الخط میں جواب دیں۔");
+    var urduMatches = await skillStore.SearchRelevantAsync("اردو ميں آواز سمجھنا");
+    Check(urduMatches.Any(skill => skill.Id == urduSkillId),
+        "task-aware skill retrieval matches Urdu text and normalizes Arabic/Urdu Yeh variants");
     var savedSkills = await skillStore.SearchAsync("timeline");
     Check(savedSkills.Count == 1 && savedSkills[0].Id == skillId &&
           savedSkills[0].Category == "Video Editing" && savedSkills[0].Source.Contains("lesson"),
