@@ -40,6 +40,8 @@
                         <ComboBoxItem Content="English" Tag="en-US"/>
                         <ComboBoxItem Content="Automatically match my language" Tag="auto"/>
                     </ComboBox>
+                    <TextBlock x:Name="SpeechInputAvailabilityText" Foreground="#91A0B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,5"/>
+                    <TextBlock x:Name="SpeechOutputAvailabilityText" Foreground="#91A0B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock Text="Note: offline speech recognition requires a matching Windows speech recognizer to be installed. SHADOW will not silently switch Urdu speech to Hindi or English if Urdu recognition is unavailable." Foreground="#E8B96A" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,16"/>
                     <TextBlock Text="API KEY" Foreground="#91A0B8" FontSize="11" FontWeight="Bold"/>
                     <PasswordBox x:Name="ApiKeyInput" Margin="0,7,0,6" Padding="10" Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#2A4563" FontSize="14"/>
