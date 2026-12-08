@@ -55,11 +55,56 @@ public partial class SkillLibraryWindow : Window
         DetailTechniques.Text = skill.Techniques;
         DetailExamples.Text = string.IsNullOrWhiteSpace(skill.Examples) ? "No examples saved" : skill.Examples;
         DetailDates.Text = $"Created (UTC): {skill.CreatedUtc:yyyy-MM-dd HH:mm}\nUpdated (UTC): {skill.UpdatedUtc:yyyy-MM-dd HH:mm}\nSkill ID: {skill.Id}";
+        _ = LoadPracticeHistoryAsync(skill.Id);
+    }
+
+    private async Task LoadPracticeHistoryAsync(long skillId)
+    {
+        try
+        {
+            var reviews = await new SkillPracticeStore().SearchAsync(skillId, 30);
+            PracticeHistoryList.ItemsSource = reviews.Select(review =>
+                $"{review.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm} | {review.Outcome.ToUpperInvariant()} | {review.Rating}/5\\n{review.Task}\\n{review.Feedback}").ToArray();
+        }
+        catch (Exception ex) { PracticeHistoryList.ItemsSource = new[] { "Could not load practice history: " + ex.Message }; }
+    }
+
+    private async void SavePractice_Click(object sender, RoutedEventArgs e)
+    {
+        if (SkillList.SelectedItem is not LearnedSkill skill)
+        {
+            StatusText.Text = "Select a skill before recording practice.";
+            return;
+        }
+        var task = PracticeTaskInput.Text.Trim();
+        var feedback = PracticeFeedbackInput.Text.Trim();
+        if (task.Length == 0 || feedback.Length == 0)
+        {
+            StatusText.Text = "Enter both the task and feedback.";
+            return;
+        }
+        var outcome = (PracticeOutcomeInput.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "success";
+        var ratingText = (PracticeRatingInput.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "5";
+        if (!int.TryParse(ratingText, out var rating))
+        {
+            StatusText.Text = "Choose a rating from 1 to 5.";
+            return;
+        }
+        try
+        {
+            await new SkillPracticeStore().SaveAsync(skill.Id, task, outcome, rating, feedback);
+            PracticeTaskInput.Clear();
+            PracticeFeedbackInput.Clear();
+            await LoadPracticeHistoryAsync(skill.Id);
+            StatusText.Text = "Practice review saved. The original skill was not modified.";
+        }
+        catch (Exception ex) { StatusText.Text = "Could not save practice review: " + ex.Message; }
     }
 
     private void ClearDetails()
     {
         DetailName.Text = "Select a skill";
+        PracticeHistoryList.ItemsSource = null;
         DetailCategory.Text = DetailSource.Text = DetailSummary.Text = DetailTechniques.Text = DetailExamples.Text = DetailDates.Text = "";
     }
 
