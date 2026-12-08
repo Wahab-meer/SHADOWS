@@ -10,12 +10,14 @@ namespace SHADOW.Desktop;
 internal sealed class CodingAgentRetryGuardStore
 {
     private readonly Dictionary<string, CodingAgentRetryGuard> _guards = new(StringComparer.Ordinal);
-    private readonly string _statePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "SHADOW", "coding-repair-guards.json");
+    private readonly string _statePath;
 
-    public CodingAgentRetryGuardStore()
+    public CodingAgentRetryGuardStore(string? statePath = null)
     {
+        _statePath = string.IsNullOrWhiteSpace(statePath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "SHADOW", "coding-repair-guards.json")
+            : Path.GetFullPath(statePath);
         try
         {
             if (!File.Exists(_statePath)) return;
@@ -27,7 +29,7 @@ internal sealed class CodingAgentRetryGuardStore
             {
                 if (string.IsNullOrWhiteSpace(conversationId) || state is null) continue;
                 var guard = new CodingAgentRetryGuard(state);
-                Attach(conversationId, guard);
+                Attach(guard);
                 _guards[conversationId] = guard;
             }
         }
@@ -60,7 +62,7 @@ internal sealed class CodingAgentRetryGuardStore
         return true;
     }
 
-    private void Attach(string conversationId, CodingAgentRetryGuard guard) =>
+    private void Attach(CodingAgentRetryGuard guard) =>
         guard.StateChanged = SaveSafely;
 
     private void SaveSafely()
