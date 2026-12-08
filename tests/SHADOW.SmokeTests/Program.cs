@@ -124,6 +124,33 @@ try
     await File.WriteAllTextAsync(Path.Combine(gradleProject, "gradlew.bat"), "@echo off");
     Check(ProjectBuildAdapters.CreatePlan("gradle", "test", gradleProject).Arguments.Contains("gradlew.bat test"),
         "Gradle adapter uses the project wrapper for tests");
+    var nativeAndroidProject = Path.Combine(workspace, "native-android-project");
+    Directory.CreateDirectory(Path.Combine(nativeAndroidProject, "app", "src", "main"));
+    await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "gradlew.bat"), "@echo off");
+    await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "settings.gradle.kts"), "include(\":app\")");
+    await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "app", "build.gradle.kts"), "plugins { id(\\"com.android.application\\") }");
+    await File.WriteAllTextAsync(Path.Combine(nativeAndroidProject, "app", "src", "main", "AndroidManifest.xml"), "<manifest />");
+    var androidBuildPlan = ProjectBuildAdapters.CreatePlan("android-native", "build", nativeAndroidProject);
+    Check(androidBuildPlan.Arguments.Contains("gradlew.bat assembleDebug"),
+        "native Android adapter selects the project wrapper APK build task");
+    var androidTestPlan = ProjectBuildAdapters.CreatePlan("android-native", "test", nativeAndroidProject);
+    Check(androidTestPlan.Arguments.Contains("gradlew.bat testDebugUnitTest"),
+        "native Android adapter selects the debug unit-test task");
+    var androidApkFolder = Path.Combine(nativeAndroidProject, "app", "build", "outputs", "apk", "debug");
+    Directory.CreateDirectory(androidApkFolder);
+    await File.WriteAllBytesAsync(Path.Combine(androidApkFolder, "app-debug.apk"), [1, 2, 3]);
+    var androidArtifacts = ProjectArtifactDiscovery.Discover(workspace, "native-android-project", "android-native");
+    Check(androidArtifacts.Count == 1 && androidArtifacts[0].EndsWith("app-debug.apk", StringComparison.OrdinalIgnoreCase),
+        "native Android artifact discovery finds the generated debug APK");
+    try
+    {
+        ProjectBuildAdapters.CreatePlan("android-native", "build", gradleProject);
+        throw new InvalidOperationException("FAIL: generic Gradle project must not be treated as Android");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "native Android adapter validates the Android app module structure");
+    }
     var pythonProject = Path.Combine(workspace, "python-project");
     Directory.CreateDirectory(pythonProject);
     await File.WriteAllTextAsync(Path.Combine(pythonProject, "pyproject.toml"), "[build-system]");
