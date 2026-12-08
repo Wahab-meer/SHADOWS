@@ -48,6 +48,10 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"index":{"type":"integer","minimum":1}},"required":["index"],"additionalProperties":false}"""),
         new("browser_close_tab", "Close one SHADOW browser tab by its 1-based tab number. Requires approval; the final tab cannot be closed.",
             """{"type":"object","properties":{"index":{"type":"integer","minimum":1}},"required":["index"],"additionalProperties":false}"""),
+        new("browser_session_status", "Report whether a temporary SHADOW browser session is active and how many tabs are open; read-only.",
+            """{"type":"object","properties":{},"additionalProperties":false}"""),
+        new("browser_end_session", "End the active SHADOW browser session and discard its temporary cookies and page state. Requires approval.",
+            """{"type":"object","properties":{},"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -78,6 +82,8 @@ internal sealed class AgentToolEngine
                 "browser_list_tabs" => BrowserListTabs(),
                 "browser_switch_tab" => BrowserSwitchTab(ReadRequiredInt(root, "index")),
                 "browser_close_tab" => BrowserCloseTab(ReadRequiredInt(root, "index")),
+                "browser_session_status" => BrowserSessionStatus(),
+                "browser_end_session" => BrowserEndSession(),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -303,6 +309,27 @@ internal sealed class AgentToolEngine
     {
         var result = BrowserAutomationService.Shared.ListTabsAsync().GetAwaiter().GetResult();
         WriteAudit("completed", "browser_list_tabs", "current browser session");
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserSessionStatus()
+    {
+        var result = BrowserAutomationService.Shared.GetSessionStatusAsync().GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_session_status", "current browser session");
+        return AgentToolResult.Success(result);
+    }
+
+    private AgentToolResult BrowserEndSession()
+    {
+        if (!_requestApproval("End SHADOW browser session and discard temporary cookies/page state", "Active SHADOW browser session"))
+        {
+            WriteAudit("denied", "browser_end_session", "current browser session");
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "browser_end_session", "current browser session"))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        var result = BrowserAutomationService.Shared.EndSessionAsync().GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_end_session", "current browser session");
         return AgentToolResult.Success(result);
     }
 
