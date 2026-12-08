@@ -152,6 +152,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (destination == "Courses")
+        {
+            var courses = new CourseLibraryWindow { Owner = this };
+            courses.ShowDialog();
+            FooterStatus.Text = "Course library closed. Course checkpoints and lesson excerpts are stored locally.";
+            return;
+        }
+
         if (destination == "Skills")
         {
             var skills = new SkillLibraryWindow { Owner = this };
