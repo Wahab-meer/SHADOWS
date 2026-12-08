@@ -68,7 +68,8 @@
 ## Milestone 8 — Browser, development, and platform agents
 - [x] Universal project capability catalog: Android, iOS, cross-platform mobile, web, Windows desktop, cross-platform desktop, Unity/Unreal games, backend APIs, AI/data, and database projects
 - [x] Deterministic project-request analyzer tool with bounded input and explicit platform constraints
-- [ ] Toolchain discovery and installation checks per project profile
+- [x] Read-only toolchain discovery for .NET, Java, Node/npm, Python/pip, Gradle, Flutter/Dart, Android adb, MSBuild, Unity/Unreal, Rust, CMake, Docker, Git, and Xcode (host-aware; no command execution or installation)
+- [ ] Safe, user-approved toolchain installation checks per project profile
 - [ ] Multi-language workspace editing, safe command runner, and build/test adapters (Gradle, Flutter, Xcode handoff, Node, Unity, Unreal, Python, .NET)
 - [ ] Platform packaging, artifact validation, and delivery report
 
