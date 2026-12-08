@@ -29,6 +29,30 @@ internal static class ProjectBuildAdapters
         };
     }
 
+    internal static string? ValidateToolchain(string adapter)
+    {
+        string[] required = adapter switch
+        {
+            "node" => ["node", "npm"],
+            "flutter" => ["flutter", "java", "adb"],
+            "gradle" => ["java"],
+            "python" => ["python"],
+            "cargo" => ["cargo"],
+            "unity" => [],
+            "unreal" => ["msbuild"],
+            _ => throw new ArgumentException("Unsupported build adapter.")
+        };
+        var missing = required.Where(id => ToolchainDiscovery.FindToolExecutable(id) is null).ToArray();
+        if (missing.Length > 0)
+            return "Build preflight failed. Missing required tool(s): " + string.Join(", ", missing) +
+                ". Install or configure the required SDK/toolchain, then retry. SHADOW does not install tools automatically.";
+        if (adapter is "unity" or "unreal" && ToolchainDiscovery.FindBuildExecutable(adapter) is null)
+            return adapter == "unity"
+                ? "Build preflight failed: Unity Editor was not found in the standard Unity Hub installation directories."
+                : "Build preflight failed: Unreal Engine RunUAT.bat was not found in the detected Epic Games installation.";
+        return null;
+    }
+
     public static async Task<string> RunAsync(string workspace, string projectPath, string adapter,
         string command, CancellationToken cancellationToken)
     {
@@ -68,7 +92,7 @@ internal static class ProjectBuildAdapters
         catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException("The project command exceeded the five-minute limit and was stopped.");
+            throw new TimeoutException(adapter is "unity" or "unreal"\n                ? "The game-engine build exceeded the 30-minute limit and was stopped."\n                : "The project command exceeded the five-minute limit and was stopped.");
         }
 
         var output = (await stdout) + Environment.NewLine + (await stderr);
