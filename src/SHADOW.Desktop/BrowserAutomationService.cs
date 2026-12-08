@@ -66,6 +66,26 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
+    public async Task<string> HandoffToUserAsync(string reason, CancellationToken cancellationToken = default)
+    {
+        var reasonLabel = BrowserHumanHandoffPolicy.NormalizeReason(reason);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            EnsureActivePage();
+            var page = _page!;
+            return await RunPageActionAsync(page, async () =>
+            {
+                var title = Limit(await page.TitleAsync(), 200);
+                var uri = Uri.TryCreate(page.Url, UriKind.Absolute, out var currentUri)
+                    ? currentUri.GetLeftPart(UriPartial.Authority)
+                    : "the current browser page";
+                return $"SHADOW paused browser automation for {reasonLabel}. The visible {DisplayBrowser(_activeBrowser ?? "chromium")} window is ready for you to complete this step yourself. SHADOW will not read, enter, or submit sensitive values. Page: {uri} • {title}. When you finish, tell SHADOW to continue.";
+            }, cancellationToken);
+        }
+        finally { _gate.Release(); }
+    }
+
     public async Task<string> ClickAsync(string selector, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(selector) || selector.Length > 300)
