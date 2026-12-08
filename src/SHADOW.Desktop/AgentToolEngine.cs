@@ -925,9 +925,13 @@ internal sealed class AgentToolEngine
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(details, workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
+            string rollback;
+            try { AgentWorkspaceService.TryRestoreBackup(workspace, relativePath, replacement, edit.BackupPath, out rollback); }
+            catch (Exception rollbackError) when (rollbackError is ArgumentException or IOException or UnauthorizedAccessException)
+            { rollback = "Rollback could not complete safely: " + Limit(rollbackError.Message, 300); }
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied, but build failed. One reviewed retry may be proposed if available. No test was run. Recoverable backup: " +
-                edit.BackupPath + Environment.NewLine + diagnostics);
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied, but build failed. One reviewed retry may be proposed if available. No test was run. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + diagnostics);
         }
 
         var testTarget = projectDirectory + " (" + adapter + " test)";
@@ -964,9 +968,13 @@ internal sealed class AgentToolEngine
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(Limit(ex.Message, 10000), workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
+            string rollback;
+            try { AgentWorkspaceService.TryRestoreBackup(workspace, relativePath, replacement, edit.BackupPath, out rollback); }
+            catch (Exception rollbackError) when (rollbackError is ArgumentException or IOException or UnauthorizedAccessException)
+            { rollback = "Rollback could not complete safely: " + Limit(rollbackError.Message, 300); }
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied; build succeeded but tests failed. One reviewed retry may be proposed if available. No automatic second edit was made. Recoverable backup: " +
-                edit.BackupPath + Environment.NewLine + diagnostics);
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied; build succeeded but tests failed. One reviewed retry may be proposed if available. Backup: " +
+                edit.BackupPath + Environment.NewLine + rollback + Environment.NewLine + diagnostics);
         }
     }
 
