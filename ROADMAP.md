@@ -82,7 +82,8 @@
 
 ## Milestone 9 — Browser and platform integrations (planned)
 - [x] Chat-integrated tool/function calling with bounded 8-round / 16-call runtime and per-action approvals
-- [ ] Full IDE-aware coding agent: orchestrate diagnostic analysis, reviewed edits, builds/tests, and verified retry loop
+- [ ] Full IDE-aware coding agent: autonomous diagnostic analysis, propose targeted fixes, and bounded verified retry loop
+- [x] Approval-gated single-fix verification cycle: apply exact reviewed edit with backup, separately approve build and test, stop on failure, and return bounded diagnostics/source context; no autonomous second edit
 - [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
 - [x] Approval-gated exact source-file edits with expected-content conflict checks and automatic recoverable backups
