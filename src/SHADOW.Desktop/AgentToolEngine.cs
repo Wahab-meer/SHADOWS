@@ -609,6 +609,14 @@ internal sealed class AgentToolEngine
             projectRelative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
             Path.IsPathRooted(projectRelative) || !Directory.Exists(projectDirectory))
             return AgentToolResult.Failure("Source file and project directory must exist inside the selected workspace.");
+        var currentProjectPath = rootPath;
+        foreach (var part in projectRelative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            currentProjectPath = Path.Combine(currentProjectPath, part);
+            if ((File.Exists(currentProjectPath) || Directory.Exists(currentProjectPath)) &&
+                (File.GetAttributes(currentProjectPath) & FileAttributes.ReparsePoint) != 0)
+                return AgentToolResult.Failure("Project paths cannot follow symbolic links or junctions.");
+        }
         _ = ProjectBuildAdapters.CreatePlan(adapter, "build", projectDirectory);
         _ = ProjectBuildAdapters.CreatePlan(adapter, "test", projectDirectory);
         var buildToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "build");
