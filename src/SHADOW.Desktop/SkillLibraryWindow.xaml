@@ -51,7 +51,8 @@
                         </Grid>
                         <TextBlock Text="Feedback / improvement notes" Foreground="#91A0B8" FontSize="10"/>
                         <TextBox x:Name="PracticeFeedbackInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Margin="0,4,0,8" Padding="8" Background="#0A1422" Foreground="#EDF5FF" BorderBrush="#344A66"/>
-                        <Button Content="Save practice review" Click="SavePractice_Click" HorizontalAlignment="Left" Padding="14,8" Background="#17658A" Foreground="White" BorderThickness="0"/>
+                        <StackPanel Orientation="Horizontal"><Button Content="Create practice plan" Click="CreatePracticePlan_Click" Padding="14,8" Background="#263B55" Foreground="White" BorderThickness="0" Margin="0,0,8,0"/><Button Content="Save practice review" Click="SavePractice_Click" Padding="14,8" Background="#17658A" Foreground="White" BorderThickness="0"/></StackPanel>
+                        <TextBox x:Name="PracticePlanOutput" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" Margin="0,8,0,0" Padding="8" Background="#0A1422" Foreground="#EDF5FF" BorderBrush="#263B55"/>
                         <ListBox x:Name="PracticeHistoryList" Margin="0,10,0,0" Background="#0A1422" BorderBrush="#263B55" Foreground="#EDF5FF" MaxHeight="180"/>
                     </StackPanel>
                 </ScrollViewer>
