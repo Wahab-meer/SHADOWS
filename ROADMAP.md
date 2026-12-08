@@ -93,7 +93,7 @@
 - [ ] YouTube and Meta platform workflows using supported APIs
 - [ ] End-to-end workflow tests with verification and recovery
 
-## Platform support
+## Milestone 10 — Teachable skills and creative agent (in progress)\n- [x] Persistent SQLite skill library primitive with bounded fields, source attribution, search, timestamps, and delete\n- [ ] Skill create/review/search UI and chat tool integration\n- [ ] Course/video intake with transcript or captions, chunked analysis, source/time references, and resumable progress\n- [ ] User-approved skill capture from lessons and practical demonstrations\n- [ ] Skill retrieval in task planning and cross-session application\n- [ ] Practice tasks, quality criteria, feedback, and reviewed skill version updates\n- [ ] Graphic design, video editing, and content creation adapters with export verification\n- [ ] Supported YouTube/Meta publishing workflows with final confirmation and status checks\n\n## Platform support
 - [x] Document current .NET 8 platform boundary
 - [ ] Verify Windows 10 x64/x86 and Windows 11 x64 on real devices
 - [ ] Evaluate a separate legacy branch only if XP/Vista/7/8 support remains a requirement
