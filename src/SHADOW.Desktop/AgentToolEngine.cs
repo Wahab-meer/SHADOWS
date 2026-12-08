@@ -22,7 +22,11 @@ internal sealed class AgentToolEngine
         new("open_browser", "Open a validated HTTPS website in the default browser.",
             """{"type":"object","properties":{"url":{"type":"string","description":"HTTPS URL to open"}},"required":["url"],"additionalProperties":false}"""),
         new("launch_app", "Launch one of SHADOW's explicitly allow-listed Windows applications.",
-            """{"type":"object","properties":{"app":{"type":"string","enum":["calc.exe","notepad.exe","explorer.exe"]}},"required":["app"],"additionalProperties":false}""")
+            """{"type":"object","properties":{"app":{"type":"string","enum":["calc.exe","notepad.exe","explorer.exe"]}},"required":["app"],"additionalProperties":false}"""),
+        new("search_files", "Search a user-approved folder for file names and optional text content. Read-only; returns at most 15 matching paths.",
+            """{"type":"object","properties":{"folder":{"type":"string","description":"Absolute existing folder path to search"},"name_filter":{"type":"string","description":"Optional substring to match in file names"},"content_filter":{"type":"string","description":"Optional text to find inside supported text and document files"}},"required":["folder"],"additionalProperties":false}"""),
+        new("read_text_file", "Read a user-approved small text or source-code file. Maximum 64 KB; executable and binary files are refused.",
+            """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}""")
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -41,6 +45,8 @@ internal sealed class AgentToolEngine
             {
                 "open_browser" => OpenBrowser(ReadRequiredString(root, "url")),
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
+                "search_files" => SearchFiles(root),
+                "read_text_file" => ReadTextFile(ReadRequiredString(root, "path")),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -100,6 +106,90 @@ internal sealed class AgentToolEngine
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         WriteAudit("launched", "launch_app", displayName);
         return AgentToolResult.Success(displayName + " launch was requested.");
+    }
+
+
+    private AgentToolResult SearchFiles(JsonElement root)
+    {
+        var folder = ReadRequiredString(root, "folder");
+        if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
+            return AgentToolResult.Failure("Choose an existing absolute folder path.");
+
+        var canonical = Path.GetFullPath(folder);
+        var attributes = File.GetAttributes(canonical);
+        if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0)
+            return AgentToolResult.Failure("The search root must be a normal folder, not a link.");
+
+        var nameFilter = ReadOptionalString(root, "name_filter", 120);
+        var contentFilter = ReadOptionalString(root, "content_filter", 200);
+        if (nameFilter.Length == 0 && contentFilter.Length == 0)
+            return AgentToolResult.Failure("Provide a file-name filter or a content filter.");
+
+        if (!_requestApproval("Search files (read-only)", canonical))
+        {
+            WriteAudit("denied", "search_files", canonical);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+
+        if (!WriteAudit("approved", "search_files", canonical))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+
+        var results = new FileSearchService()
+            .SearchAsync(canonical, nameFilter, contentFilter, CancellationToken.None, 15)
+            .GetAwaiter().GetResult();
+
+        WriteAudit("completed", "search_files", $"folder={canonical}; results={results.Count}");
+        if (results.Count == 0)
+            return AgentToolResult.Success("No matching files were found.");
+
+        var summary = string.Join(Environment.NewLine, results.Select(item =>
+            $"{item.Name} | {item.FullPath} | {item.SizeBytes} bytes"));
+        return AgentToolResult.Success($"Found {results.Count} matching file(s):{Environment.NewLine}{summary}");
+    }
+
+    private AgentToolResult ReadTextFile(string rawPath)
+    {
+        if (!Path.IsPathFullyQualified(rawPath))
+            return AgentToolResult.Failure("An absolute file path is required.");
+
+        var path = Path.GetFullPath(rawPath);
+        var allowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".txt", ".md", ".json", ".xml", ".csv", ".log", ".cs", ".py",
+            ".html", ".htm", ".css", ".js", ".yml", ".yaml", ".ini", ".config"
+        };
+        var info = new FileInfo(path);
+        if (!info.Exists || !allowedExtensions.Contains(info.Extension))
+            return AgentToolResult.Failure("This file type is not supported for agent reading.");
+        if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+            return AgentToolResult.Failure("Linked files cannot be read by this tool.");
+        if (info.Length > 64 * 1024)
+            return AgentToolResult.Failure("The file is larger than the 64 KB read limit.");
+
+        if (!_requestApproval("Read text file", path))
+        {
+            WriteAudit("denied", "read_text_file", path);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+
+        if (!WriteAudit("approved", "read_text_file", path))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+
+        var content = File.ReadAllText(path);
+        WriteAudit("completed", "read_text_file", path);
+        return AgentToolResult.Success($"File: {path}{Environment.NewLine}{content}");
+    }
+
+    private static string ReadOptionalString(JsonElement root, string property, int maxLength)
+    {
+        if (!root.TryGetProperty(property, out var value))
+            return string.Empty;
+        if (value.ValueKind != JsonValueKind.String)
+            throw new ArgumentException("Invalid argument: " + property);
+        var result = value.GetString()?.Trim() ?? string.Empty;
+        if (result.Length > maxLength)
+            throw new ArgumentException("Argument is too long: " + property);
+        return result;
     }
 
     private static string ReadRequiredString(JsonElement root, string property)
