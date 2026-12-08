@@ -664,6 +664,26 @@ try
           SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
         "automatic speech voice selection follows Urdu script or English text while respecting explicit language choice");
 
+    var conversationGuardStore = new CodingAgentRetryGuardStore();
+    var conversationGuardA = conversationGuardStore.GetOrCreate("conversation-a");
+    Check(ReferenceEquals(conversationGuardA, conversationGuardStore.GetOrCreate("conversation-a")),
+        "coding repair guard is reused across messages in the same conversation");
+    Check(!ReferenceEquals(conversationGuardA, conversationGuardStore.GetOrCreate("conversation-b")),
+        "separate conversations receive independent coding repair guards");
+    Check(conversationGuardA.TryCreateProposal("first message proposal", out var conversationProposal) &&
+          conversationGuardA.Approve(conversationProposal!.Id) &&
+          conversationGuardA.TryConsumeApproval(conversationProposal.Id),
+        "first message can consume its conversation-scoped repair approval");
+    conversationGuardA.CompleteVerification(false);
+    var laterMessageGuard = conversationGuardStore.GetOrCreate("conversation-a");
+    Check(ReferenceEquals(conversationGuardA, laterMessageGuard) &&
+          laterMessageGuard.TryCreateProposal("later message retry", out var laterProposal) &&
+          laterProposal!.Attempt == 2,
+        "a later user message in the same conversation receives only the remaining retry");
+    Check(conversationGuardStore.Remove("conversation-a") &&
+          !ReferenceEquals(conversationGuardA, conversationGuardStore.GetOrCreate("conversation-a")),
+        "deleting a conversation releases its repair guard and a recreated conversation starts cleanly");
+
     Check(LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Urdu script", StringComparison.Ordinal) &&
           LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Roman Urdu", StringComparison.Ordinal) &&
           LanguagePolicy.BuildSystemInstruction("ur-PK").Contains("Devanagari", StringComparison.Ordinal),
