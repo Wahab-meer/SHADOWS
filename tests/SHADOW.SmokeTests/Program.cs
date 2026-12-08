@@ -36,7 +36,7 @@ Directory.CreateDirectory(diagnosticWorkspace);
 try
 {
     var diagnosticSource = Path.Combine(diagnosticWorkspace, "Sample.cs");
-    await File.WriteAllTextAsync(diagnosticSource, "line 1\\nline 2\\nline 3\\nint broken = missingValue;\\nline 5\\nline 6\\nline 7");
+    await File.WriteAllTextAsync(diagnosticSource, "line 1\nline 2\nline 3\nint broken = missingValue;\nline 5\nline 6\nline 7");
     var sourceReport = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(
         $"{diagnosticSource}(4,13): error CS0103: The name 'missingValue' does not exist in the current context",
         diagnosticWorkspace);
