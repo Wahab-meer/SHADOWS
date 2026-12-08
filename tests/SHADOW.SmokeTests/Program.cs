@@ -253,7 +253,7 @@ try
         "AI tool registry exposes universal project analysis");
     Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,
         "universal project analysis rejects an empty request");
-    Check(!agentTools.Execute("run_project_build", JsonSerializer.Serialize(new { workspace, project_path = "node-project", adapter = "node", command = "build" })).IsSuccess,
+    Check(!agentTools.Execute("run_project_build", System.Text.Json.JsonSerializer.Serialize(new { workspace, project_path = "node-project", adapter = "node", command = "build" })).IsSuccess,
         "multi-language project builds require explicit user approval");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
