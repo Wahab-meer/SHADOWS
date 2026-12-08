@@ -85,7 +85,7 @@ internal sealed class AgentToolEngine
     private AgentToolResult OpenBrowser(string rawUrl)
     {
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
-            uri.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
             !string.IsNullOrEmpty(uri.UserInfo))
             return AgentToolResult.Failure("Only valid HTTPS URLs without embedded credentials can be opened.");
