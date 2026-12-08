@@ -126,10 +126,13 @@ internal static class ProjectBuildAdapters
     {
         if (command != "build")
             throw new ArgumentException("Unity currently supports Windows player builds only; automated test execution is not enabled.");
-        _ = RequireFile(directory, Path.Combine("ProjectSettings", "ProjectVersion.txt"),
+        var versionFile = RequireFile(directory, Path.Combine("ProjectSettings", "ProjectVersion.txt"),
             "Unity adapter requires ProjectSettings/ProjectVersion.txt.");
-        if (!Directory.Exists(Path.Combine(directory, "Assets")))
+        EnsureNoReparseComponents(directory, versionFile);
+        var assetsDirectory = Path.Combine(directory, "Assets");
+        if (!Directory.Exists(assetsDirectory))
             throw new ArgumentException("Unity adapter requires an Assets directory.");
+        EnsureNoReparseComponents(directory, assetsDirectory);
         var unity = engineExecutable ?? ToolchainDiscovery.FindBuildExecutable("unity");
         if (string.IsNullOrWhiteSpace(unity) || !File.Exists(unity) ||
             (File.GetAttributes(unity) & FileAttributes.ReparsePoint) != 0)
@@ -156,7 +159,14 @@ internal static class ProjectBuildAdapters
             (File.GetAttributes(runUat) & FileAttributes.ReparsePoint) != 0)
             throw new ArgumentException("Unreal Automation Tool (RunUAT.bat) was not found in the detected Unreal Engine installation.");
         var output = Path.Combine(directory, "Build", "Packaged", "Windows");
-        var commandLine = $"\"\"{Path.GetFullPath(runUat)}\" BuildCookRun -project=\"{Path.GetFullPath(project)}\" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=\"{output}\"\"";
+        var fullRunUat = Path.GetFullPath(runUat);
+        var fullProject = Path.GetFullPath(project);
+        foreach (var pathPart in new[] { fullRunUat, fullProject, output })
+        {
+            if (pathPart.Contains('%') || pathPart.Contains('"') || pathPart.Contains('\r') || pathPart.Contains('\n'))
+                throw new ArgumentException("Unreal build paths cannot contain command-interpreter expansion or quote characters.");
+        }
+        var commandLine = $"\"\"{fullRunUat}\" BuildCookRun -project=\"{fullProject}\" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=\"{output}\"\"";
         return new BuildPlan("cmd.exe", ["/d", "/s", "/c", commandLine], "Unreal Engine Windows x64 package");
     }
 
@@ -171,6 +181,7 @@ internal static class ProjectBuildAdapters
         if (relative is null) return;
         var output = Path.GetFullPath(Path.Combine(directory, relative));
         EnsureInside(directory, output);
+        EnsureNoReparseComponents(directory, output);
         Directory.CreateDirectory(output);
         EnsureNoReparseComponents(directory, output);
     }
