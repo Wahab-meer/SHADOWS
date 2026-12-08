@@ -11,6 +11,12 @@ internal static class BuildDiagnosticAnalyzer
     private static readonly Regex GeneralDiagnostic = new(
         @"^(?<severity>error|warning)\s+(?<code>(?:CS|MSB|NU|NETSDK)\d+):\s*(?<message>.+)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    private static readonly Regex ColonDiagnostic = new(
+        @"^(?<file>.+?):(?<line>\d+):(?<column>\d+):\s*(?<severity>error|warning)(?:\[(?<code>[A-Za-z][A-Za-z0-9_-]*)\])?:\s*(?<message>.+)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    private static readonly Regex RustDiagnostic = new(
+        @"^(?<severity>error|warning)(?:\[(?<code>E\d{4})\])?:\s*(?<message>.+)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
     public static string Analyze(string output)
     {
@@ -19,35 +25,30 @@ internal static class BuildDiagnosticAnalyzer
         if (output.Length > 12000)
             throw new ArgumentException("Build output exceeds the 12 KB analysis limit.");
 
-        var matches = LocatedDiagnostic.Matches(output);
-        var diagnostics = matches.Cast<Match>().ToList();
-        if (diagnostics.Count == 0)
-            diagnostics = GeneralDiagnostic.Matches(output).Cast<Match>().ToList();
+        var diagnostics = LocatedDiagnostic.Matches(output).Cast<Match>().ToList();
+        if (diagnostics.Count == 0) diagnostics = ColonDiagnostic.Matches(output).Cast<Match>().ToList();
+        if (diagnostics.Count == 0) diagnostics = GeneralDiagnostic.Matches(output).Cast<Match>().ToList();
+        if (diagnostics.Count == 0) diagnostics = RustDiagnostic.Matches(output).Cast<Match>().ToList();
 
         if (diagnostics.Count == 0)
-            return "No structured .NET/MSBuild diagnostic was recognized. Share the complete error section (up to 12 KB), including the first error and its surrounding lines. This analyzer does not infer a fix from an unstructured log.";
+            return "No structured compiler diagnostic was recognized. Supported formats include .NET/MSBuild, TypeScript-style file(line,column), GCC/Clang/Dart file:line:column, and Rust error codes. Share the first error and its surrounding lines (up to 12 KB). This analyzer does not infer a fix from an unstructured log.";
 
         var errors = diagnostics.Count(x => x.Groups["severity"].Value.Equals("error", StringComparison.OrdinalIgnoreCase));
         var warnings = diagnostics.Count - errors;
-        var report = new List<string>
-        {
-            $"Recognized diagnostics: {diagnostics.Count} (errors: {errors}, warnings: {warnings})."
-        };
+        var report = new List<string> { $"Recognized diagnostics: {diagnostics.Count} (errors: {errors}, warnings: {warnings})." };
 
         foreach (var item in diagnostics.Take(30))
         {
-            var code = item.Groups["code"].Value.ToUpperInvariant();
+            var code = item.Groups["code"].Success ? item.Groups["code"].Value.ToUpperInvariant() : "GENERAL";
             var location = item.Groups["file"].Success
                 ? $"{item.Groups["file"].Value}({item.Groups["line"].Value},{item.Groups["column"].Value})"
                 : "Location not included in output";
             report.Add($"- {item.Groups["severity"].Value.ToUpperInvariant()} {code} at {location}: {item.Groups["message"].Value.Trim()}");
             var advice = GetAdvice(code);
-            if (advice is not null)
-                report.Add($"  Suggested investigation: {advice}");
+            if (advice is not null) report.Add($"  Suggested investigation: {advice}");
         }
 
-        if (diagnostics.Count > 30)
-            report.Add($"- {diagnostics.Count - 30} additional diagnostics omitted from this bounded report.");
+        if (diagnostics.Count > 30) report.Add($"- {diagnostics.Count - 30} additional diagnostics omitted from this bounded report.");
         report.Add("This is diagnosis only: no source files were changed and no commands were run. Review the proposed cause before using apply_workspace_edit.");
         return string.Join(Environment.NewLine, report);
     }
@@ -58,7 +59,7 @@ internal static class BuildDiagnosticAnalyzer
         var root = AgentWorkspaceService.ResolveRoot(workspace);
         var matches = LocatedDiagnostic.Matches(output);
         if (matches.Count == 0)
-            return report + Environment.NewLine + "No source location was available to inspect.";
+            return report + Environment.NewLine + "No workspace source location in a supported file(line,column) format was available to inspect.";
 
         var snippets = new List<string>();
         foreach (Match item in matches.Cast<Match>().Take(10))
@@ -67,9 +68,7 @@ internal static class BuildDiagnosticAnalyzer
             string fullPath;
             try
             {
-                fullPath = Path.GetFullPath(Path.IsPathFullyQualified(reportedPath)
-                    ? reportedPath
-                    : Path.Combine(root, reportedPath));
+                fullPath = Path.GetFullPath(Path.IsPathFullyQualified(reportedPath) ? reportedPath : Path.Combine(root, reportedPath));
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
@@ -78,8 +77,7 @@ internal static class BuildDiagnosticAnalyzer
             }
 
             var relative = Path.GetRelativePath(root, fullPath);
-            if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-                Path.IsPathRooted(relative))
+            if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative))
             {
                 snippets.Add($"Source context skipped because diagnostic path is outside the selected workspace: {reportedPath}");
                 continue;
@@ -131,8 +129,7 @@ internal static class BuildDiagnosticAnalyzer
 
             var first = Math.Max(1, lineNumber - 3);
             var last = Math.Min(lines.Length, lineNumber + 3);
-            var excerpt = Enumerable.Range(first, last - first + 1)
-                .Select(number => $"{number}: {lines[number - 1]}");
+            var excerpt = Enumerable.Range(first, last - first + 1).Select(number => $"{number}: {lines[number - 1]}");
             snippets.Add($"Source context from {relative}, lines {first}-{last}:{Environment.NewLine}{string.Join(Environment.NewLine, excerpt)}");
         }
 
@@ -154,12 +151,16 @@ internal static class BuildDiagnosticAnalyzer
                 "CS8618" or "CS8600" or "CS8602" => "Review nullable-flow assumptions and initialize or validate values before use.",
                 _ => "Inspect the reported source line and nearby compiler context; do not change code based on the code alone."
             };
+        if (code.StartsWith("TS", StringComparison.Ordinal))
+            return "Check the TypeScript type declaration, imports, tsconfig options, and the exact reported expression.";
+        if (code.StartsWith("E", StringComparison.Ordinal) && code.Length == 5)
+            return "Review the Rust compiler's expected-versus-found type details and the source span printed below the diagnostic.";
         if (code.StartsWith("MSB", StringComparison.Ordinal))
             return "Inspect the MSBuild target, project configuration, imported props/targets, and referenced file paths.";
         if (code.StartsWith("NU", StringComparison.Ordinal))
             return "Check package ID/version, NuGet sources, network access, and target-framework compatibility.";
         if (code.StartsWith("NETSDK", StringComparison.Ordinal))
             return "Check the installed .NET SDK, target framework, and global.json SDK pin.";
-        return null;
+        return "Inspect the reported source location and surrounding compiler output; confirm the root cause before editing.";
     }
 }
