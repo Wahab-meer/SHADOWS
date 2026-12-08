@@ -731,6 +731,10 @@ try
     Check(SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US", "ur-PK"]) &&
           !SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US"]),
         "speech output availability requires an installed voice for the requested culture");
+    Check(SpeechLanguageSupport.ResolveTranscriptionLanguage("ur-PK") == "ur" &&
+          SpeechLanguageSupport.ResolveTranscriptionLanguage("en-US") == "en" &&
+          SpeechLanguageSupport.ResolveTranscriptionLanguage("fr-FR") == "fr",
+        "cloud speech transcription follows the selected Windows recognition language");
     Check(SpeechLanguageSupport.ResolveVoiceCulture("auto", "السلام علیکم") == "ur-PK" &&
           SpeechLanguageSupport.ResolveVoiceCulture("auto", "Hello SHADOW") == "en-US" &&
           SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
