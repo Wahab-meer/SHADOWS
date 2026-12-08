@@ -209,7 +209,7 @@ public partial class VoiceWindow : Window
         try
         {
             var responseLanguage = AppSettingsStore.Load().ResponseLanguage;
-            var voiceCulture = responseLanguage == "auto" ? "ur-PK" : responseLanguage;
+            var voiceCulture = SpeechLanguageSupport.ResolveVoiceCulture(responseLanguage, text);
             var installedVoice = _synthesizer.GetInstalledVoices()
                 .FirstOrDefault(item => item.Enabled && string.Equals(item.VoiceInfo.Culture.Name, voiceCulture, StringComparison.OrdinalIgnoreCase));
             if (installedVoice is null)
