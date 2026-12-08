@@ -47,6 +47,47 @@ internal static class AgentWorkspaceService
         return fullPath;
     }
 
+    public static (string Path, string BackupPath) ReplaceFile(string root, string relativePath, string expectedContent, string replacementContent)
+    {
+        var workspace = ResolveRoot(root);
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathFullyQualified(relativePath))
+            throw new ArgumentException("A relative file path inside the workspace is required.");
+        if (expectedContent.Length > 128 * 1024 || replacementContent.Length > 128 * 1024)
+            throw new ArgumentException("File edit content exceeds the 128 KB limit.");
+        var fullPath = Path.GetFullPath(Path.Combine(workspace, relativePath));
+        EnsureInside(workspace, fullPath);
+        if (!WritableExtensions.Contains(Path.GetExtension(fullPath)) || !File.Exists(fullPath))
+            throw new ArgumentException("Only an existing approved source or project file can be edited.");
+        EnsureNoReparseComponents(workspace, fullPath);
+        var info = new FileInfo(fullPath);
+        if (info.Length > 128 * 1024)
+            throw new ArgumentException("The existing file exceeds the 128 KB edit limit.");
+        var current = File.ReadAllText(fullPath);
+        if (!string.Equals(current, expectedContent, StringComparison.Ordinal))
+            throw new IOException("The file changed since it was reviewed. Re-read it before applying an edit.");
+        if (string.Equals(current, replacementContent, StringComparison.Ordinal))
+            throw new ArgumentException("The proposed edit does not change the file.");
+        var backupDirectory = Path.Combine(workspace, ".shadow-backups");
+        Directory.CreateDirectory(backupDirectory);
+        EnsureNoReparseComponents(workspace, backupDirectory);
+        var backupPath = Path.Combine(backupDirectory, Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N") + ".bak");
+        File.Copy(fullPath, backupPath, overwrite: false);
+        var tempPath = Path.Combine(Path.GetDirectoryName(fullPath)!, "." + Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            File.WriteAllText(tempPath, replacementContent, new UTF8Encoding(false));
+            EnsureNoReparseComponents(workspace, tempPath);
+            if (!string.Equals(File.ReadAllText(fullPath), expectedContent, StringComparison.Ordinal))
+                throw new IOException("The file changed during the edit operation; the original was not overwritten.");
+            File.Move(tempPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+        return (fullPath, backupPath);
+    }
+
     public static async Task<string> RunDotnetAsync(string root, string projectPath, bool test, CancellationToken cancellationToken)
     {
         var workspace = ResolveRoot(root);
