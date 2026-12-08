@@ -102,14 +102,20 @@ try
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
     Check(availableTools.Any(tool => tool.Name == "open_browser") &&
-          availableTools.Any(tool => tool.Name == "launch_app"),
-        "agent tool registry exposes the approved browser and application tools");
+          availableTools.Any(tool => tool.Name == "launch_app") &&
+          availableTools.Any(tool => tool.Name == "search_files") &&
+          availableTools.Any(tool => tool.Name == "read_text_file"),
+        "agent tool registry exposes browser, application, file search, and text read tools");
     Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
     Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
         "agent rejects malformed tool arguments");
     Check(!agentTools.Execute("launch_app", """{"app":"powershell.exe"}""").IsSuccess,
         "agent rejects an application outside the explicit allow-list");
+    Check(!agentTools.Execute("search_files", """{"folder":"Z:\\missing","name_filter":"x"}""").IsSuccess,
+        "agent refuses file searches against missing folders");
+    Check(!agentTools.Execute("read_text_file", """{"path":"C:\\Windows\\System32\\cmd.exe"}""").IsSuccess,
+        "agent refuses executable files when asked to read text");
 
     Check(!ComputerControlPolicy.TryResolveExecutable("powershell.exe", out _, out _),
         "unapproved executable is rejected");
