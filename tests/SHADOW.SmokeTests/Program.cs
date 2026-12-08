@@ -319,6 +319,13 @@ try
         "universal project catalog identifies cross-platform mobile projects");
     Check(UniversalProjectCatalog.Analyze("Build a Swift iPhone app").Contains("Apple iOS application", StringComparison.Ordinal),
         "universal project catalog identifies native iOS projects");
+
+    var iosHandoff = IosBuildHandoff.CreateMarkdown(tempDirectory, false, false);
+    Check(iosHandoff.Contains("macOS with a compatible macOS release", StringComparison.Ordinal) &&
+          iosHandoff.Contains("xcodebuild -list", StringComparison.Ordinal) &&
+          iosHandoff.Contains("archive", StringComparison.Ordinal) &&
+          iosHandoff.Contains("does not install Xcode", StringComparison.Ordinal),
+        "iOS handoff documents Xcode inspection, build, archive, signing prerequisites, and honest limitations");
     Check(UniversalProjectCatalog.Analyze("Create a React website").Contains("Website / web application", StringComparison.Ordinal),
         "universal project catalog identifies web projects");
     Check(UniversalProjectCatalog.Analyze("Create a Unity 3D game").Contains("Unity game", StringComparison.Ordinal),
@@ -341,7 +348,8 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
-    Check(availableTools.Any(tool => tool.Name == "discover_toolchains") &&
+    Check(availableTools.Any(tool => tool.Name == "create_ios_build_handoff") &&
+          availableTools.Any(tool => tool.Name == "discover_toolchains") &&
           availableTools.Any(tool => tool.Name == "analyze_project_request") &&
           availableTools.Any(tool => tool.Name == "open_browser") &&
           availableTools.Any(tool => tool.Name == "launch_app") &&
@@ -388,6 +396,8 @@ try
     }
     Check(!agentTools.Execute("discover_toolchains", """{"profile_id":"not-a-profile"}""").IsSuccess,
         "toolchain discovery rejects unsupported project profiles");
+    Check(!agentTools.Execute("create_ios_build_handoff", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, project_path = "." })).IsSuccess,
+        "iOS handoff file creation requires explicit user approval");
     Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
         "AI tool registry exposes universal project analysis");
     Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,
