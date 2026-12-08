@@ -597,6 +597,12 @@ try
         Check(true, "agent tool cancellation reaches long-running file-search operations");
     }
 
+    using var cancelledBrowserRequest = new CancellationTokenSource();
+    cancelledBrowserRequest.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => BrowserAutomationService.Shared.ReadPageTextAsync(cancelledBrowserRequest.Token),
+        "browser automation honors cancellation before waiting for its active-session gate");
+
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
     Check(!agentTools.Execute("apply_workspace_edit", System.Text.Json.JsonSerializer.Serialize(new { workspace = tempDirectory, relative_path = "sample.cs", expected_content = "old", replacement_content = "new" })).IsSuccess,

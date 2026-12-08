@@ -26,11 +26,12 @@ internal sealed class BrowserAutomationService
     public static IReadOnlyList<string> GetSupportedBrowsers() =>
         ["auto", "chrome", "edge", "firefox", "chromium", "brave", "opera", "vivaldi", "webkit"];
 
-    public async Task<string> NavigateAsync(string rawUrl, string browser = "auto")
+    public async Task<string> NavigateAsync(string rawUrl, string browser = "auto", CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var uri = await ValidatePublicWebAsync(rawUrl);
         browser = NormalizeBrowser(browser);
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             await EnsurePageAsync(browser);
@@ -45,9 +46,9 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> ReadPageTextAsync()
+    public async Task<string> ReadPageTextAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             EnsureActivePage();
@@ -57,11 +58,11 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> ClickAsync(string selector)
+    public async Task<string> ClickAsync(string selector, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(selector) || selector.Length > 300)
             throw new ArgumentException("Provide a CSS selector between 1 and 300 characters.");
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             EnsureActivePage();
@@ -75,13 +76,13 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> WaitForSelectorAsync(string selector, int timeoutMs = 10000)
+    public async Task<string> WaitForSelectorAsync(string selector, int timeoutMs = 10000, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(selector) || selector.Length > 300)
             throw new ArgumentException("Provide a CSS selector between 1 and 300 characters.");
         if (timeoutMs is < 500 or > 20000)
             throw new ArgumentOutOfRangeException(nameof(timeoutMs), "Wait timeout must be between 500 and 20000 milliseconds.");
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             EnsureActivePage();
@@ -99,14 +100,14 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> FillAsync(string selector, string value)
+    public async Task<string> FillAsync(string selector, string value, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(selector) || selector.Length > 300)
             throw new ArgumentException("Provide a CSS selector between 1 and 300 characters.");
         if (value is null || value.Length > 2000)
             throw new ArgumentException("Form value must be 2000 characters or fewer.");
 
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             EnsureActivePage();
@@ -143,10 +144,11 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> NewTabAsync(string? rawUrl = null)
+    public async Task<string> NewTabAsync(string? rawUrl = null, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var uri = string.IsNullOrWhiteSpace(rawUrl) ? null : await ValidatePublicWebAsync(rawUrl);
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             if (_context is null || _browser is null || _browser.IsConnected == false)
@@ -162,9 +164,9 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> ListTabsAsync()
+    public async Task<string> ListTabsAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             if (_context is null || _context.Pages.Count == 0)
@@ -183,9 +185,9 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> SwitchTabAsync(int index)
+    public async Task<string> SwitchTabAsync(int index, CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             var pages = _context?.Pages;
@@ -201,9 +203,9 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> CloseTabAsync(int index)
+    public async Task<string> CloseTabAsync(int index, CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             var pages = _context?.Pages;
@@ -224,9 +226,9 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> SaveSessionAsync()
+    public async Task<string> SaveSessionAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             if (_context is null || _browser is not { IsConnected: true } || _page is null || _page.IsClosed)
@@ -239,11 +241,11 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> RestoreSessionAsync(string browser = "auto")
+    public async Task<string> RestoreSessionAsync(string browser = "auto", CancellationToken cancellationToken = default)
     {
         browser = NormalizeBrowser(browser);
         var state = BrowserSessionVault.Load(browser);
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             if (_context is not null) { try { await _context.CloseAsync(); } catch { } }
@@ -258,26 +260,28 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> DeleteSavedSessionAsync(string browser = "auto")
+    public async Task<string> DeleteSavedSessionAsync(string browser = "auto", CancellationToken cancellationToken = default)
     {
         browser = NormalizeBrowser(browser);
+        cancellationToken.ThrowIfCancellationRequested();
         var deleted = BrowserSessionVault.Delete(browser);
         return deleted
             ? $"Deleted the saved encrypted {DisplayBrowser(browser)} session."
             : $"No saved encrypted {DisplayBrowser(browser)} session was found.";
     }
 
-    public async Task<string> GetSavedSessionStatusAsync(string browser = "auto")
+    public async Task<string> GetSavedSessionStatusAsync(string browser = "auto", CancellationToken cancellationToken = default)
     {
         browser = NormalizeBrowser(browser);
+        cancellationToken.ThrowIfCancellationRequested();
         return BrowserSessionVault.Exists(browser)
             ? $"An encrypted {DisplayBrowser(browser)} session is saved for the current Windows account."
             : $"No encrypted {DisplayBrowser(browser)} session is saved.";
     }
 
-    public async Task<string> GetSessionStatusAsync()
+    public async Task<string> GetSessionStatusAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             var active = _context is not null && _browser is { IsConnected: true };
@@ -289,9 +293,9 @@ internal sealed class BrowserAutomationService
         finally { _gate.Release(); }
     }
 
-    public async Task<string> EndSessionAsync()
+    public async Task<string> EndSessionAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync(cancellationToken);
         try
         {
             if (_context is null && _browser is null)

@@ -307,6 +307,7 @@ internal sealed class AgentToolEngine
         var index = 0;
         foreach (var step in steps.EnumerateArray())
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             index++;
             if (index < startAt)
             {
@@ -373,7 +374,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_wait_for", selector))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.WaitForSelectorAsync(selector).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.WaitForSelectorAsync(selector, cancellationToken: _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_wait_for", selector);
         return AgentToolResult.Success(result);
     }
@@ -394,7 +395,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_navigate", uri.Host))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.NavigateAsync(uri.AbsoluteUri, selectedBrowser).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.NavigateAsync(uri.AbsoluteUri, selectedBrowser, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_navigate", uri.Host);
         return AgentToolResult.Success(result);
     }
@@ -408,7 +409,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_read_page", "current tab"))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.ReadPageTextAsync().GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.ReadPageTextAsync(_cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_read_page", "current tab");
         return AgentToolResult.Success(result);
     }
@@ -422,7 +423,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_click", selector))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.ClickAsync(selector).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.ClickAsync(selector, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_click", selector);
         return AgentToolResult.Success(result);
     }
@@ -437,7 +438,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_fill", selector))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.FillAsync(selector, value).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.FillAsync(selector, value, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_fill", selector);
         return AgentToolResult.Success(result);
     }
@@ -459,21 +460,21 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_new_tab", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.NewTabAsync(url.Length == 0 ? null : url).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.NewTabAsync(url.Length == 0 ? null : url, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_new_tab", target);
         return AgentToolResult.Success(result);
     }
 
     private AgentToolResult BrowserListTabs()
     {
-        var result = BrowserAutomationService.Shared.ListTabsAsync().GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.ListTabsAsync(_cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_list_tabs", "current browser session");
         return AgentToolResult.Success(result);
     }
 
     private AgentToolResult BrowserSessionStatus()
     {
-        var result = BrowserAutomationService.Shared.GetSessionStatusAsync().GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.GetSessionStatusAsync(_cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_session_status", "current browser session");
         return AgentToolResult.Success(result);
     }
@@ -488,7 +489,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_save_session", "current browser session"))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.SaveSessionAsync().GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.SaveSessionAsync(_cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_save_session", "current browser session; DPAPI encrypted");
         return AgentToolResult.Success(result);
     }
@@ -503,7 +504,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_restore_session", browser))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.RestoreSessionAsync(browser).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.RestoreSessionAsync(browser, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_restore_session", browser);
         return AgentToolResult.Success(result);
     }
@@ -518,7 +519,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_delete_saved_session", browser))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.DeleteSavedSessionAsync(browser).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.DeleteSavedSessionAsync(browser, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_delete_saved_session", browser);
         return AgentToolResult.Success(result);
     }
@@ -526,7 +527,7 @@ internal sealed class AgentToolEngine
     private AgentToolResult BrowserSavedSessionStatus(string browser)
     {
         browser = string.IsNullOrWhiteSpace(browser) ? "auto" : browser;
-        var result = BrowserAutomationService.Shared.GetSavedSessionStatusAsync(browser).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.GetSavedSessionStatusAsync(browser, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_saved_session_status", browser);
         return AgentToolResult.Success(result);
     }
@@ -540,7 +541,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_end_session", "current browser session"))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.EndSessionAsync().GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.EndSessionAsync(_cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_end_session", "current browser session");
         return AgentToolResult.Success(result);
     }
@@ -554,7 +555,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_switch_tab", "tab " + index))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.SwitchTabAsync(index).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.SwitchTabAsync(index, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_switch_tab", "tab " + index);
         return AgentToolResult.Success(result);
     }
@@ -568,7 +569,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "browser_close_tab", "tab " + index))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var result = BrowserAutomationService.Shared.CloseTabAsync(index).GetAwaiter().GetResult();
+        var result = BrowserAutomationService.Shared.CloseTabAsync(index, _cancellationToken).GetAwaiter().GetResult();
         WriteAudit("completed", "browser_close_tab", "tab " + index);
         return AgentToolResult.Success(result);
     }
