@@ -61,6 +61,85 @@ internal sealed class CourseLessonStore
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
+    internal async Task<CourseStudy> StartOrResumeAsync(string title, string sourceUrl, string platform)
+    {
+        title = Required(title, 200);
+        sourceUrl = Required(sourceUrl, 2048);
+        if (!Uri.TryCreate(sourceUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            throw new ArgumentException("Course source must be a valid HTTPS URL.");
+        platform = Required(platform, 40);
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO CourseStudies (Title, SourceUrl, Platform, LastCompletedSeconds, Status, Notes, UpdatedUtc)
+            VALUES ($title, $url, $platform, 0, 'active', '', $now)
+            ON CONFLICT(SourceUrl) DO UPDATE SET Title=excluded.Title, Platform=excluded.Platform,
+                Status=CASE WHEN CourseStudies.Status='completed' THEN 'completed' ELSE 'active' END,
+                UpdatedUtc=excluded.UpdatedUtc;
+            SELECT Id, Title, SourceUrl, Platform, LastCompletedSeconds, Status, Notes, UpdatedUtc
+            FROM CourseStudies WHERE SourceUrl=$url;
+            """;
+        command.Parameters.AddWithValue("$title", title);
+        command.Parameters.AddWithValue("$url", sourceUrl);
+        command.Parameters.AddWithValue("$platform", platform);
+        command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) throw new InvalidOperationException("Course progress could not be loaded.");
+        return ReadStudy(reader);
+    }
+
+    internal async Task<CourseStudy> UpdateProgressAsync(long id, int completedSeconds, string status, string notes)
+    {
+        if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
+        if (completedSeconds < 0 || completedSeconds > 24 * 60 * 60)
+            throw new ArgumentOutOfRangeException(nameof(completedSeconds));
+        status = Required(status, 20).ToLowerInvariant();
+        if (status is not ("active" or "paused" or "completed"))
+            throw new ArgumentException("Status must be active, paused, or completed.");
+        notes = Optional(notes, 1000);
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE CourseStudies SET LastCompletedSeconds=MAX(LastCompletedSeconds, $seconds),
+                Status=$status, Notes=$notes, UpdatedUtc=$now WHERE Id=$id;
+            SELECT Id, Title, SourceUrl, Platform, LastCompletedSeconds, Status, Notes, UpdatedUtc
+            FROM CourseStudies WHERE Id=$id;
+            """;
+        command.Parameters.AddWithValue("$seconds", completedSeconds);
+        command.Parameters.AddWithValue("$status", status);
+        command.Parameters.AddWithValue("$notes", notes);
+        command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$id", id);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) throw new ArgumentException("Course ID was not found.");
+        return ReadStudy(reader);
+    }
+
+    internal async Task<IReadOnlyList<CourseStudy>> SearchStudiesAsync(string query = "", int limit = 20)
+    {
+        query = Optional(query, 200);
+        limit = Math.Clamp(limit, 1, 50);
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, Title, SourceUrl, Platform, LastCompletedSeconds, Status, Notes, UpdatedUtc
+            FROM CourseStudies
+            WHERE ($query='' OR instr(lower(Title),lower($query))>0 OR instr(lower(Notes),lower($query))>0)
+            ORDER BY UpdatedUtc DESC LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$query", query);
+        command.Parameters.AddWithValue("$limit", limit);
+        var items = new List<CourseStudy>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) items.Add(ReadStudy(reader));
+        return items;
+    }
+
+    private static CourseStudy ReadStudy(SqliteDataReader reader) =>
+        new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+            reader.GetInt32(4), reader.GetString(5), reader.GetString(6),
+            DateTime.TryParse(reader.GetString(7), out var date) ? date : DateTime.UtcNow);
+
     internal async Task<IReadOnlyList<CourseLesson>> SearchAsync(string query = "", int limit = 20)
     {
         query = Optional(query, 200);
@@ -104,6 +183,12 @@ internal sealed class CourseLessonStore
                     StartSeconds INTEGER NOT NULL, EndSeconds INTEGER NOT NULL, CreatedUtc TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS IX_CourseLessons_Title ON CourseLessons(Title);
+                CREATE TABLE IF NOT EXISTS CourseStudies (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT, Title TEXT NOT NULL, SourceUrl TEXT NOT NULL UNIQUE,
+                    Platform TEXT NOT NULL, LastCompletedSeconds INTEGER NOT NULL DEFAULT 0,
+                    Status TEXT NOT NULL DEFAULT 'active', Notes TEXT NOT NULL DEFAULT '', UpdatedUtc TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS IX_CourseStudies_UpdatedUtc ON CourseStudies(UpdatedUtc);
                 """;
             await schema.ExecuteNonQueryAsync();
             return connection;
