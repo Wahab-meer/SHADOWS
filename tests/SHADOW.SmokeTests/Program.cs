@@ -187,7 +187,9 @@ try
           availableTools.Any(tool => tool.Name == "browser_workflow"),
         "agent tool registry exposes app, file, workspace build, and browser automation tools");
     Check(agentTools.Execute("analyze_project_request", """{"request":"Build an Android app in Kotlin"}""").Message.Contains("Android native application", StringComparison.Ordinal),
-        "AI tool registry exposes universal project analysis");\n    Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,\n        "universal project analysis rejects an empty request");\n    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
+        "AI tool registry exposes universal project analysis");
+    Check(!agentTools.Execute("analyze_project_request", """{"request":""}""").IsSuccess,
+        "universal project analysis rejects an empty request");\n    Check(!agentTools.Execute("unknown_tool", "{}").IsSuccess,
         "agent rejects tools that are not registered");
     Check(!agentTools.Execute("launch_app", "{invalid-json").IsSuccess,
         "agent rejects malformed tool arguments");
