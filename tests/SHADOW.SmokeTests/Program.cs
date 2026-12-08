@@ -1022,12 +1022,12 @@ try
     var autoDetectionHandler = new StubHttpMessageHandler(async request =>
     {
         var body = await request.Content!.ReadAsStringAsync();
-        Check(!body.Contains("name=\\"language\\"", StringComparison.OrdinalIgnoreCase),
         Check(!body.Contains("name=\"language\"", StringComparison.OrdinalIgnoreCase),
+            "automatic speech detection omits the forced language field");
         return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent("{\\"text\\":\\"Hello السلام\\"}", System.Text.Encoding.UTF8, "application/json")
             Content = new StringContent("{\"text\":\"Hello السلام\"}", System.Text.Encoding.UTF8, "application/json")
+        };
     });
     using (var autoClient = new HttpClient(autoDetectionHandler))
     {
