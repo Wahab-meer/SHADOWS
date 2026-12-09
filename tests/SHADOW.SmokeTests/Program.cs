@@ -1066,6 +1066,11 @@ try
     await CheckThrowsAsync<ArgumentException>(
         () => BrowserAutomationService.ValidatePublicWebAsync("http://127.0.0.1"),
         "browser request policy blocks loopback HTTP destinations");
+    using var cancelledBrowserValidation = new CancellationTokenSource();
+    cancelledBrowserValidation.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("https://example.com", cancelledBrowserValidation.Token),
+        "browser DNS validation respects cancellation before resolving a hostname");
     var blockedAddresses = new[]
     {
         "0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
