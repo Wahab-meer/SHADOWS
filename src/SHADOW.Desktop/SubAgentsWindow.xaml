@@ -1,7 +1,7 @@
 <Window x:Class="SHADOW.Desktop.SubAgentsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SHADOW — Agent Visual Hub" Height="780" Width="1120"
+        Title="SHADOW — Sub Agents &amp; Tasks" Height="780" Width="1120"
         MinHeight="620" MinWidth="900" WindowStartupLocation="CenterOwner"
         Background="#0B1220" Foreground="#EDF5FF">
     <Grid Margin="24">
@@ -14,9 +14,9 @@
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,18">
             <StackPanel>
-                <TextBlock Text="SHADOW / AGENT VISUAL HUB" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
-                <TextBlock Text="Specialist team &amp; execution monitor" FontSize="25" FontWeight="SemiBold" Margin="0,5,0,0"/>
-                <TextBlock Text="Five focused agents. Task status is read from SHADOW’s local SQLite history." Foreground="#91A0B8" Margin="0,6,0,0"/>
+                <TextBlock Text="SHADOW / SUB AGENTS &amp; TASKS" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
+                <TextBlock Text="Specialist roles &amp; task plan history" FontSize="25" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                <TextBlock Text="Five focused agents. This refreshable snapshot reads actual task and dependency metadata from local SQLite history." Foreground="#91A0B8" Margin="0,6,0,0"/>
             </StackPanel>
             <Button DockPanel.Dock="Right" Content="↻  Refresh" Click="Refresh_Click"
                     Background="#17304A" Foreground="#EAF6FF" BorderBrush="#31516F"
@@ -101,7 +101,7 @@
             </Grid>
         </Border>
 
-        <TextBlock Grid.Row="4" Text="Privacy: prompts, raw tool arguments, document contents, dependency payloads, and tool outputs are not stored in this history. This view reports lifecycle metadata only; dependency graph visualization and live cancellation controls are not yet available."
+        <TextBlock Grid.Row="4" Text="Privacy: prompts, raw tool arguments, document contents, dependency payloads, and tool outputs are not stored. This is a manual-refresh snapshot; graphical dependency nodes, live progress, and cancellation controls are not yet available."
                    Foreground="#91A0B8" FontSize="10" TextWrapping="Wrap" Margin="2,12,2,0"/>
     </Grid>
 </Window>
