@@ -763,6 +763,53 @@ try
           backupsAfterDeniedFix == backupsBeforeDeniedFix,
         "fix-and-verify denial leaves the source unchanged and creates no backup");
 
+    var cancelledProposalGuard = new CodingAgentRetryGuard();
+    var cancelledProposalEngine = new AgentToolEngine((_, _) => throw new OperationCanceledException(),
+        codingRetryGuard: cancelledProposalGuard);
+    var cancelledProposalResult = cancelledProposalEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("src", "Sample.cs"),
+            expected_content = fixWorkflowCurrent,
+            replacement_content = "class Sample { int Value => 44; }",
+            project_path = "node-project",
+            adapter = "node"
+        }));
+    Check(!cancelledProposalResult.IsSuccess && cancelledProposalGuard.ProposalCount == 0 &&
+          !cancelledProposalGuard.IsFinished &&
+          await File.ReadAllTextAsync(fixWorkflowSource) == fixWorkflowCurrent &&
+          (Directory.Exists(backupDirectory) ? Directory.GetFiles(backupDirectory, "*.bak").Length : 0) == backupsBeforeDeniedFix,
+        "cancelling repair-proposal approval releases the pending slot without editing or backing up files");
+
+    var cancelledBuildApprovalGuard = new CodingAgentRetryGuard();
+    var buildApprovalCalls = 0;
+    var cancelledBuildApprovalEngine = new AgentToolEngine((_, _) =>
+    {
+        if (Interlocked.Increment(ref buildApprovalCalls) == 1) return true;
+        throw new OperationCanceledException();
+    }, codingRetryGuard: cancelledBuildApprovalGuard);
+    var cancelledBuildApprovalResult = cancelledBuildApprovalEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("src", "Sample.cs"),
+            expected_content = fixWorkflowCurrent,
+            replacement_content = "class Sample { int Value => 45; }",
+            project_path = "node-project",
+            adapter = "node"
+        }));
+    var backupsAfterCancelledBuildApproval = Directory.Exists(backupDirectory)
+        ? Directory.GetFiles(backupDirectory, "*.bak").Length : 0;
+    var cancelledBuildState = cancelledBuildApprovalGuard.CaptureState();
+    Check(!cancelledBuildApprovalResult.IsSuccess && buildApprovalCalls == 2 &&
+          await File.ReadAllTextAsync(fixWorkflowSource) == "class Sample { int Value => 45; }" &&
+          backupsAfterCancelledBuildApproval == backupsBeforeDeniedFix + 1 &&
+          !cancelledBuildState.VerificationPending && !cancelledBuildState.Finished &&
+          cancelledBuildApprovalGuard.ProposalCount == 1,
+        "cancelling build approval closes verification, preserves the edited file backup, and leaves only the bounded retry available");
+    await File.WriteAllTextAsync(fixWorkflowSource, fixWorkflowCurrent);
+
     Check(availableTools.Any(tool => tool.Name == "start_new_coding_repair" &&
           tool.Description.Contains("explicit user approval", StringComparison.OrdinalIgnoreCase)),
         "agent tool registry exposes an approval-gated start for a separate repair task");
@@ -997,6 +1044,23 @@ Check(approvedResetResult.IsSuccess && !completedRepairGuard.IsFinished &&
       completedRepairGuard.TryCreateProposal("new task after approval", out var approvedNewTaskProposal) &&
       approvedNewTaskProposal!.Attempt == 1,
     "explicit approval starts a distinct repair task with a fresh proposal budget");
+
+var interruptedRepairGuard = new CodingAgentRetryGuard(
+    new CodingAgentRetryGuardState(1, VerificationPending: true, Finished: false));
+Check(interruptedRepairGuard.IsFinished &&
+      !interruptedRepairGuard.TryCreateProposal("automatic retry after restart", out _),
+    "interrupted verification restores fail-closed and blocks automatic repair proposals");
+var interruptedResetCancelledEngine = new AgentToolEngine((_, _) => throw new OperationCanceledException(),
+    codingRetryGuard: interruptedRepairGuard);
+var interruptedResetCancelled = interruptedResetCancelledEngine.Execute("start_new_coding_repair", "{}");
+Check(!interruptedResetCancelled.IsSuccess && interruptedRepairGuard.IsFinished &&
+      interruptedRepairGuard.ProposalCount == 1,
+    "cancelling approval to replace an interrupted repair leaves its fail-closed state unchanged");
+var interruptedResetApprovedEngine = new AgentToolEngine((_, _) => true, codingRetryGuard: interruptedRepairGuard);
+var interruptedResetApproved = interruptedResetApprovedEngine.Execute("start_new_coding_repair", "{}");
+Check(interruptedResetApproved.IsSuccess && !interruptedRepairGuard.IsFinished &&
+      interruptedRepairGuard.ProposalCount == 0,
+    "an interrupted repair can only be replaced through the explicit new-task approval action");
 var repairRoot = Path.Combine(Path.GetTempPath(), "SHADOW-REPAIR-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(repairRoot);
 try
