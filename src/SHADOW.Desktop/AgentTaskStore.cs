@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace SHADOW.Desktop;
@@ -47,7 +48,7 @@ internal sealed class AgentTaskStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Id, AgentId, Description, Status, CreatedUtc, UpdatedUtc,
-                   Result, Error, RequiresUserAction
+                   Result, Error, RequiresUserAction, PlanId, TaskKey, DependsOnJson
             FROM AgentTasks
             ORDER BY CreatedUtc DESC
             LIMIT $limit;
@@ -68,7 +69,10 @@ internal sealed class AgentTaskStore
                 ParseUtc(reader.GetString(5)),
                 reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
-                reader.GetInt32(8) != 0));
+                reader.GetInt32(8) != 0,
+                PlanId: reader.IsDBNull(9) ? null : reader.GetString(9),
+                TaskKey: reader.IsDBNull(10) ? null : reader.GetString(10),
+                DependsOn: ParseDependencies(reader.IsDBNull(11) ? null : reader.GetString(11))));
         }
         return tasks;
     }
@@ -85,9 +89,11 @@ internal sealed class AgentTaskStore
             command.Transaction = transaction;
             command.CommandText = """
                 INSERT INTO AgentTasks
-                    (Id, AgentId, Description, Status, CreatedUtc, UpdatedUtc, Result, Error, RequiresUserAction)
+                    (Id, AgentId, Description, Status, CreatedUtc, UpdatedUtc, Result, Error, RequiresUserAction,
+                     PlanId, TaskKey, DependsOnJson)
                 VALUES
-                    ($id, $agent, $description, $status, $created, $updated, $result, $error, $handoff)
+                    ($id, $agent, $description, $status, $created, $updated, $result, $error, $handoff,
+                     $planId, $taskKey, $dependsOn)
                 ON CONFLICT(Id) DO UPDATE SET
                     AgentId=excluded.AgentId,
                     Description=excluded.Description,
@@ -95,7 +101,10 @@ internal sealed class AgentTaskStore
                     UpdatedUtc=excluded.UpdatedUtc,
                     Result=excluded.Result,
                     Error=excluded.Error,
-                    RequiresUserAction=excluded.RequiresUserAction;
+                    RequiresUserAction=excluded.RequiresUserAction,
+                    PlanId=excluded.PlanId,
+                    TaskKey=excluded.TaskKey,
+                    DependsOnJson=excluded.DependsOnJson;
                 """;
             command.Parameters.AddWithValue("$id", task.Id);
             command.Parameters.AddWithValue("$agent", task.AgentId);
@@ -108,6 +117,9 @@ internal sealed class AgentTaskStore
             command.Parameters.AddWithValue("$result", DBNull.Value);
             command.Parameters.AddWithValue("$error", SafeStatusNote(task.Status));
             command.Parameters.AddWithValue("$handoff", task.RequiresUserAction ? 1 : 0);
+            command.Parameters.AddWithValue("$planId", (object?)task.PlanId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$taskKey", (object?)task.TaskKey ?? DBNull.Value);
+            command.Parameters.AddWithValue("$dependsOn", JsonSerializer.Serialize(task.DependsOn ?? Array.Empty<string>()));
             command.ExecuteNonQuery();
         }
 
@@ -143,13 +155,22 @@ internal sealed class AgentTaskStore
                     UpdatedUtc TEXT NOT NULL,
                     Result TEXT NULL,
                     Error TEXT NULL,
-                    RequiresUserAction INTEGER NOT NULL DEFAULT 0
+                    RequiresUserAction INTEGER NOT NULL DEFAULT 0,
+                    PlanId TEXT NULL,
+                    TaskKey TEXT NULL,
+                    DependsOnJson TEXT NOT NULL DEFAULT '[]'
                 );
                 CREATE INDEX IF NOT EXISTS IX_AgentTasks_CreatedUtc ON AgentTasks(CreatedUtc DESC);
                 CREATE INDEX IF NOT EXISTS IX_AgentTasks_Status ON AgentTasks(Status);
+                CREATE INDEX IF NOT EXISTS IX_AgentTasks_PlanId ON AgentTasks(PlanId);
                 """;
             schema.ExecuteNonQuery();
         }
+
+        // Upgrade databases created by earlier SHADOW builds without deleting task history.
+        EnsureColumn(connection, "PlanId", "TEXT NULL");
+        EnsureColumn(connection, "TaskKey", "TEXT NULL");
+        EnsureColumn(connection, "DependsOnJson", "TEXT NOT NULL DEFAULT '[]'");
 
         using var recover = connection.CreateCommand();
         recover.CommandText = """
@@ -180,6 +201,37 @@ internal sealed class AgentTaskStore
         {
             connection.Dispose();
             throw;
+        }
+    }
+
+    private static void EnsureColumn(SqliteConnection connection, string columnName, string definition)
+    {
+        using (var inspect = connection.CreateCommand())
+        {
+            inspect.CommandText = "PRAGMA table_info(AgentTasks);";
+            using var reader = inspect.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+        }
+
+        using var alter = connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE AgentTasks ADD COLUMN {columnName} {definition};";
+        alter.ExecuteNonQuery();
+    }
+
+    private static IReadOnlyList<string> ParseDependencies(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return Array.Empty<string>();
+        try
+        {
+            return JsonSerializer.Deserialize<string[]>(json) ?? Array.Empty<string>();
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<string>();
         }
     }
 
