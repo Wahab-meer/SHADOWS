@@ -74,7 +74,7 @@ Never put secrets in source files or GitHub commits.
 ## Project documentation
 - [Roadmap](ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) — planned Main SHADOW orchestrator, specialist roles, delegation, safety, and delivery phases
+- [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) — implemented constrained tool-backed specialist delegation, safety limits, task monitoring, and remaining acceptance gates
 - [AI Chat setup](docs/AI-CHAT-SETUP.md)
 - [Windows installation and setup](docs/INSTALLATION.md)
 - [Pre-release notes and verified limitations](docs/RELEASE-NOTES.md)
