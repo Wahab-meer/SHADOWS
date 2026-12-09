@@ -133,14 +133,15 @@
 A checked item means code or workflow configuration exists; it does not mean a downloadable installer or real-device test is verified. GitHub CI is not a substitute for testing on the user's own computers.
 
 
-## Milestone 11 — Multi-Agent SHADOW (planned; architecture documented)
-- [ ] Define typed agent profile, capability, task, result, approval, and audit contracts
-- [ ] Add a bounded Main SHADOW orchestrator and task coordinator behind service interfaces
-- [ ] Add deterministic routing, dependency, concurrency, cancellation, timeout, retry, and restart-recovery tests
-- [ ] Wrap existing research/browser, coding, file/document, computer, and testing tools as scoped specialist profiles
+## Milestone 11 — Multi-Agent SHADOW (initial coordinator foundation implemented)
+- [x] Define typed agent profile, capability, task, result, and execution contracts with approval callback support
+- [x] Add an initial bounded specialist coordinator with explicit handler registration, per-task approval, maximum five tasks per request, at most two concurrent tasks, and serialized write-capable tasks
+- [x] Add deterministic smoke coverage for allowed/denied delegation, unknown agents, missing handlers, task caps, handler failures, bounded read-only concurrency, approval callback failure, cancellation, per-task timeout, and bounded result size
+- [ ] Connect existing research/browser, coding, file/document, computer, and testing tools as real scoped specialist handlers
+- [ ] Add dependency-aware plans, durable task persistence, and restart recovery
 - [ ] Add persisted Sub Agents and Tasks views driven by real coordinator state
 - [ ] Add Visual Hub for plans and task dependencies with truthful execution status
 - [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
 - [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
 
-See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for the design, safety boundaries, initial five-agent roster, delivery phases, and acceptance gates. This milestone is a plan; no general multi-agent runtime is claimed to exist yet.
+See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for current implementation boundaries, safety requirements, the initial five-agent roster, and acceptance gates. This is an early coordinator foundation only; no natural-language planner, production tool adapters, durable task store, or operational specialist UI is claimed yet.
