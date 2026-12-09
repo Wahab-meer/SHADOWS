@@ -57,7 +57,8 @@
 - [x] Add Inno Setup installer definition
 - [x] Add CI workflow for self-contained x64 and x86 packages/installers
 - [x] Verify initial x64 and x86 package generation in GitHub Actions; repeat against the final release commit
-- [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
+- [x] CI install/reinstall/uninstall smoke tests for x86 and x64 installers on clean hosted Windows runners (temporary folders; GUI launch is not tested)
+- [ ] Target-PC upgrade, application launch, and performance verification
 - [ ] Code signing
 - [ ] Low-memory performance testing
 - [ ] Final user documentation and release notes

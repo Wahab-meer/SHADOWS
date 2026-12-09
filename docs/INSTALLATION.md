@@ -8,7 +8,7 @@ SHADOW targets Windows 10 and Windows 11. Select the package for the Windows arc
 - **x86 installer**: `SHADOW-Setup-x86` for 32-bit Windows.
 - **Portable x64/x86**: use the matching `SHADOW-win-x64-portable` or `SHADOW-win-x86-portable` package.
 
-The packages are self-contained; a separate .NET runtime installation is not required. The installer installs under Program Files and requests administrator approval. The installers are currently unsigned, and a clean-machine install has not yet been verified.
+The packages are self-contained; a separate .NET runtime installation is not required. The installer installs under Program Files and requests administrator approval. Installers are unsigned. GitHub Actions verifies install, reinstall, and uninstall in a temporary folder on a clean hosted Windows runner; application launch and target-PC upgrade remain unverified.
 
 ## Download from GitHub Actions
 

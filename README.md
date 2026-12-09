@@ -27,7 +27,7 @@ Chat history and saved memories are stored locally in SQLite and are **not encry
 - Wake-word activation is not implemented; voice remains push-to-talk.
 - Offline Urdu speech recognition is not implemented. Cloud speech requests have mocked CI coverage, but live provider behavior and natural Urdu voice quality have not been tested on a target PC.
 - Broader keyboard/mouse automation, YouTube/Meta publishing, video editing, and mobile/multi-device access are not implemented.
-- Code signing, clean-machine install/upgrade/uninstall checks, and low-memory performance tests remain outstanding.
+- CI verifies x86/x64 installer install, reinstall, and uninstall in temporary directories. Target-PC upgrade and launch checks, code signing, and low-memory performance tests remain outstanding.
 - Windows Actions artifacts are temporary and retained for 14 days; see the [installation guide](docs/INSTALLATION.md) for download and setup steps.
 
 CI success does not prove a clean-machine installation or real microphone, Urdu voice-quality, wake-word, or performance behavior.
