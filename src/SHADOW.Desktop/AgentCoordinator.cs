@@ -5,7 +5,7 @@ namespace SHADOW.Desktop;
 /// <summary>
 /// Lightweight, bounded coordinator for specialist profiles. It delegates only to
 /// explicitly registered handlers; no agent can invoke another agent or arbitrary tool.
-/// Read-only tasks may run concurrently; write-capable tasks execute exclusively.
+/// Dependency-ready read-only tasks may run concurrently; write-capable tasks execute exclusively.
 /// </summary>
 internal sealed class AgentCoordinator
 {
@@ -76,59 +76,133 @@ internal sealed class AgentCoordinator
         if (items.Length is < 1 or > MaxTasksPerRequest)
             throw new ArgumentOutOfRangeException(nameof(requests), $"A delegation must contain 1 to {MaxTasksPerRequest} tasks.");
 
-        var planned = new List<(AgentProfile Profile, AgentTask Task, string? InputJson)>();
-        foreach (var item in items)
+        var keys = items.Select((item, index) =>
+            string.IsNullOrWhiteSpace(item.TaskKey) ? $"task-{index + 1}" : item.TaskKey.Trim()).ToArray();
+        var keySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (keys.Any(key => key.Length > 40 || !keySet.Add(key)))
+            throw new ArgumentException("Task IDs must be unique and contain 1 to 40 characters.", nameof(requests));
+
+        var dependencies = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < items.Length; index++)
         {
+            var requestedDependencies = items[index].DependsOn?.ToArray() ?? Array.Empty<string>();
+            if (requestedDependencies.Length > 4 ||
+                requestedDependencies.Any(string.IsNullOrWhiteSpace) ||
+                requestedDependencies.Distinct(StringComparer.OrdinalIgnoreCase).Count() != requestedDependencies.Length)
+                throw new ArgumentException("Each task may have up to four unique, non-empty dependencies.", nameof(requests));
+            if (requestedDependencies.Any(dependency =>
+                    !keySet.Contains(dependency) || dependency.Equals(keys[index], StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"Task '{keys[index]}' references an unknown or self dependency.", nameof(requests));
+            dependencies[keys[index]] = requestedDependencies;
+        }
+        ValidateAcyclic(keys, dependencies);
+
+        var planned = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)>();
+        for (var index = 0; index < items.Length; index++)
+        {
+            var item = items[index];
             if (!_profiles.TryGetValue(item.AgentId, out var profile))
                 throw new InvalidOperationException($"Agent '{item.AgentId}' is not registered.");
             if (string.IsNullOrWhiteSpace(item.Description) || item.Description.Length > 4000)
                 throw new ArgumentException("Task descriptions must contain 1 to 4000 characters.", nameof(requests));
             if (item.InputJson?.Length > 32_000)
                 throw new ArgumentException("Specialist task input must be 32,000 characters or fewer.", nameof(requests));
+
             var now = DateTimeOffset.UtcNow;
             var task = new AgentTask(Guid.NewGuid().ToString("N"), profile.Id,
                 item.Description.Trim(), AgentTaskStatus.Pending, now, now);
-            planned.Add((profile, task, item.InputJson));
+            planned.Add((keys[index], dependencies[keys[index]], profile, task, item.InputJson));
             _tasks[task.Id] = task;
             _taskStore.SaveTask(task);
         }
 
-        // Obtain approval before any specialist handler starts. Never leave queued tasks pending
-        // if cancellation or an approval callback failure interrupts this phase.
-        var approved = new List<(AgentProfile Profile, AgentTask Task, string? InputJson)>();
+        var remaining = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (var item in planned)
+            while (remaining.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                bool isApproved;
-                try
+
+                // A dependent task is cancelled if any prerequisite did not succeed.
+                foreach (var item in planned.Where(item => remaining.Contains(item.Key)).ToArray())
                 {
-                    isApproved = _approve(item.Profile, item.Task);
-                }
-                catch (Exception ex)
-                {
-                    SetStatus(item.Task, AgentTaskStatus.Failed,
-                        error: "Approval callback failed: " + Limit(ex.Message, MaxErrorCharacters));
-                    CancelPending(planned, "Not started because approval failed.");
-                    throw new InvalidOperationException("Specialist approval could not be completed.", ex);
+                    var failedDependency = item.DependsOn
+                        .Select(key => planned.Single(candidate => candidate.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))
+                        .FirstOrDefault(dependency => _tasks[dependency.Task.Id].Status is
+                            AgentTaskStatus.Failed or AgentTaskStatus.Cancelled);
+                    if (failedDependency is not null)
+                    {
+                        SetStatus(item.Task, AgentTaskStatus.Cancelled,
+                            error: $"Dependency '{failedDependency.Key}' did not succeed; this task was not started.");
+                        remaining.Remove(item.Key);
+                    }
                 }
 
-                if (isApproved)
-                    approved.Add(item);
-                else
-                    SetStatus(item.Task, AgentTaskStatus.Cancelled, error: "User approval was not granted.");
+                var ready = planned.Where(item => remaining.Contains(item.Key) &&
+                    item.DependsOn.All(key =>
+                    {
+                        var dependency = planned.Single(candidate => candidate.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+                        return _tasks[dependency.Task.Id].Status == AgentTaskStatus.Succeeded;
+                    })).ToArray();
+
+                if (ready.Length == 0)
+                {
+                    if (remaining.Count == 0) break;
+                    throw new InvalidOperationException("The specialist task plan cannot make progress; check its dependencies.");
+                }
+
+                var approved = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)>();
+                foreach (var item in ready)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    bool isApproved;
+                    try
+                    {
+                        isApproved = _approve(item.Profile, item.Task);
+                    }
+                    catch (Exception ex)
+                    {
+                        SetStatus(item.Task, AgentTaskStatus.Failed,
+                            error: "Approval callback failed: " + Limit(ex.Message, MaxErrorCharacters));
+                        CancelPending(planned, "Not started because approval failed.");
+                        throw new InvalidOperationException("Specialist approval could not be completed.", ex);
+                    }
+
+                    if (isApproved)
+                        approved.Add(item);
+                    else
+                        SetStatus(item.Task, AgentTaskStatus.Cancelled, error: "User approval was not granted.");
+                }
+
+                await Task.WhenAll(approved.Select(item =>
+                    ExecuteApprovedAsync(item.Profile, item.Task, item.InputJson, cancellationToken))).ConfigureAwait(false);
+
+                foreach (var item in ready)
+                    remaining.Remove(item.Key);
             }
         }
         catch (OperationCanceledException)
         {
-            CancelPending(planned, "Request was cancelled before execution.");
+            CancelPending(planned, "Request was cancelled before execution or while waiting for a dependency.");
             throw;
         }
 
-        await Task.WhenAll(approved.Select(item =>
-            ExecuteApprovedAsync(item.Profile, item.Task, item.InputJson, cancellationToken))).ConfigureAwait(false);
-        return planned.Select(p => _tasks[p.Task.Id]).ToArray();
+        return planned.Select(item => _tasks[item.Task.Id]).ToArray();
+    }
+
+    private static void ValidateAcyclic(
+        IReadOnlyList<string> keys,
+        IReadOnlyDictionary<string, string[]> dependencies)
+    {
+        var completed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (completed.Count < keys.Count)
+        {
+            var newlyReady = keys.Where(key => !completed.Contains(key) &&
+                dependencies[key].All(completed.Contains)).ToArray();
+            if (newlyReady.Length == 0)
+                throw new ArgumentException("Specialist task dependencies contain a cycle.", nameof(dependencies));
+            foreach (var key in newlyReady) completed.Add(key);
+        }
     }
 
     private async Task ExecuteApprovedAsync(
@@ -149,7 +223,6 @@ internal sealed class AgentCoordinator
             {
                 await _writeGate.WaitAsync(taskToken).ConfigureAwait(false);
                 writeHeld = true;
-                // A writer reserves every execution slot: it cannot overlap a reader or writer.
                 for (var slot = 0; slot < _maxParallel; slot++)
                 {
                     await _parallelGate.WaitAsync(taskToken).ConfigureAwait(false);
@@ -210,7 +283,9 @@ internal sealed class AgentCoordinator
         }
     }
 
-    private void CancelPending(IEnumerable<(AgentProfile Profile, AgentTask Task, string? InputJson)> planned, string reason)
+    private void CancelPending(
+        IEnumerable<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)> planned,
+        string reason)
     {
         foreach (var item in planned)
         {
