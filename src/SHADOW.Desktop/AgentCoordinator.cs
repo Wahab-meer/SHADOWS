@@ -132,7 +132,8 @@ internal sealed class AgentCoordinator
             var task = new AgentTask(
                 Guid.NewGuid().ToString("N"), profile.Id,
                 item.Description.Trim(), AgentTaskStatus.Pending, now, now,
-                PlanId: planId, TaskKey: keys[index], DependsOn: dependencies[keys[index]]);
+                PlanId: planId, TaskKey: keys[index], DependsOn: dependencies[keys[index]],
+                SupportsIndividualCancellation: item.AllowIndividualCancellation && !profile.CanWrite);
             planned.Add((keys[index], dependencies[keys[index]], profile, task, item.InputJson));
             _tasks[task.Id] = task;
             _taskStore.SaveTask(task);
@@ -275,7 +276,9 @@ internal sealed class AgentCoordinator
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(_executionTimeout);
         var taskToken = timeoutSource.Token;
-        var readOnlyCancellation = profile.CanWrite ? null : new ActiveReadOnlyCancellation(timeoutSource);
+        var readOnlyCancellation = task.SupportsIndividualCancellation
+            ? new ActiveReadOnlyCancellation(timeoutSource)
+            : null;
         if (readOnlyCancellation is not null &&
             !ActiveReadOnlyTasks.TryAdd(task.Id, readOnlyCancellation))
         {
