@@ -215,12 +215,16 @@ internal sealed class AgentCoordinator
 
     private sealed class ActiveReadOnlyCancellation(CancellationTokenSource source)
     {
-        private int _userRequested;
-        public bool WasUserRequested => Volatile.Read(ref _userRequested) == 1;
+        // 0 = active, 1 = user cancellation requested, 2 = completed.
+        private int _state;
+        public bool WasUserRequested => Volatile.Read(ref _state) == 1;
+
+        public void MarkCompleted() => Interlocked.CompareExchange(ref _state, 2, 0);
 
         public bool TryCancel()
         {
-            Interlocked.Exchange(ref _userRequested, 1);
+            if (Interlocked.CompareExchange(ref _state, 1, 0) != 0)
+                return false;
             try
             {
                 source.Cancel();
@@ -299,6 +303,7 @@ internal sealed class AgentCoordinator
 
             SetStatus(task, AgentTaskStatus.Running);
             var result = await _handlers[profile.Id](task, inputJson, taskToken).ConfigureAwait(false);
+            readOnlyCancellation?.MarkCompleted();
             cancellationToken.ThrowIfCancellationRequested();
             if (readOnlyCancellation?.WasUserRequested == true)
             {
@@ -348,7 +353,10 @@ internal sealed class AgentCoordinator
         finally
         {
             if (readOnlyCancellation is not null)
+            {
+                readOnlyCancellation.MarkCompleted();
                 ActiveReadOnlyTasks.TryRemove(task.Id, out _);
+            }
             for (var slot = 0; slot < parallelSlotsHeld; slot++)
                 _parallelGate.Release();
             if (writeHeld) _writeGate.Release();
