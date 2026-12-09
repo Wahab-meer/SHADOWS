@@ -1780,6 +1780,29 @@ try
         """);
     Check(!blockedDelegation.IsSuccess && blockedDelegation.Message.Contains("not allowed", StringComparison.OrdinalIgnoreCase),
         "specialist tool routing rejects capabilities outside the agent-specific allow-list");
+    var longGameBuild = specialistEngine.Execute("delegate_specialist_tasks", JsonSerializer.Serialize(new
+    {
+        tasks = new[]
+        {
+            new
+            {
+                agent_id = "testing",
+                description = "Package a Unity project",
+                tool_name = "run_project_build",
+                arguments = new
+                {
+                    workspace = specialistWorkspace,
+                    project_path = ".",
+                    adapter = "unity",
+                    command = "build"
+                }
+            }
+        }
+    }));
+    Check(!longGameBuild.IsSuccess && longGameBuild.Message.Contains("30 minutes") &&
+          specialistEngine.GetTools().Any(tool => tool.Name == "run_project_build"),
+        "long Unity/Unreal builds remain available through direct approval but are not misrouted into the shorter specialist timeout");
+
     var unsafeBatch = specialistEngine.Execute("delegate_specialist_tasks", """
         {"tasks":[{"agent_id":"computer","description":"Pause for CAPTCHA","tool_name":"browser_handoff_to_user","arguments":{"reason":"captcha"}},{"agent_id":"research","description":"Continue another task","tool_name":"analyze_project_request","arguments":{"request":"A desktop app"}}]}
         """);
