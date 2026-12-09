@@ -26,7 +26,8 @@ Saving a lesson or workflow is persistent knowledge retrieval; it does not fine-
 - Tool registration and UI for create/search/review/delete skill records.
 - A course/playlist intake and transcript/caption acquisition pipeline with source/time citations and progress/resume.
 - Screenshot/frame analysis and chapter-aware video segmentation for lessons without transcripts.
-- Skill retrieval in chat/task planning and a controlled application-specific action layer (e.g. DaVinci Resolve, design tools).
+- [x] Task-aware retrieval of relevant saved skills in chat across conversations. SHADOW searches the local library for each user request and includes bounded skill notes as untrusted context.
+- [ ] Controlled application-specific action layer (e.g. DaVinci Resolve, design tools).
 - Practice/evaluation harness, user feedback, skill versioning, and provenance.
 - Content creation adapters for graphics/video/audio; deterministic export checks and review.
 - Supported YouTube/Meta publishing integration, account connection, upload status, draft scheduling, and mandatory final publish confirmation.
@@ -40,4 +41,4 @@ Saving a lesson or workflow is persistent knowledge retrieval; it does not fine-
 - Keep local skill data user-controlled and removable; do not silently train or upload private lessons.
 
 ## Status
-The persistent storage primitive is implemented. The full lesson ingestion, skill review UI, skill-aware planning, creative application automation, and publishing pipeline remain in progress and are not yet complete.
+Persistent skill storage, reviewed course-excerpt capture, practice planning and feedback, task-aware retrieval across conversations, and bounded SVG export are implemented. Automated course/video intake, visual-only lesson analysis, application-specific creative automation, skill versioning, and supported YouTube/Meta publishing remain incomplete. SHADOW must not claim a course was fully processed unless source coverage is verified.
