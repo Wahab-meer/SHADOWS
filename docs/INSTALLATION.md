@@ -17,7 +17,7 @@ The packages are self-contained; a separate .NET runtime installation is not req
 3. In **Artifacts**, download the installer or portable package for your architecture. GitHub downloads each artifact as a ZIP file.
 4. Extract the ZIP. For an installer, run `SHADOW-Setup-x64.exe` or `SHADOW-Setup-x86.exe`. For portable, extract the publish folder and run `SHADOW.exe`.
 
-Pull-request and manual workflow artifacts are retained for 14 days. The current verified artifacts for this branch are in [run 48222840700](https://github.com/Wahab-meer/SHADOWS/actions/runs/48222840700).
+Pull-request and manual workflow artifacts are retained for 14 days. Use the workflow link above to open the latest successful run and download its artifacts.
 
 ## First-run setup
 
