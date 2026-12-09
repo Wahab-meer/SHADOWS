@@ -27,7 +27,19 @@ public partial class SubAgentsWindow : Window
                 },
                 profile.CanWrite ? "WRITE · APPROVAL REQUIRED" : "READ-ONLY · APPROVAL REQUIRED"))
             .ToArray();
+        AgentTaskStore.TaskHistoryChanged += TaskHistoryChanged;
+        Closed += (_, _) => AgentTaskStore.TaskHistoryChanged -= TaskHistoryChanged;
         RefreshHistory();
+    }
+
+    private void TaskHistoryChanged(object? sender, EventArgs e)
+    {
+        if (!IsVisible)
+            return;
+        if (Dispatcher.CheckAccess())
+            RefreshHistory();
+        else
+            Dispatcher.BeginInvoke(new Action(RefreshHistory));
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshHistory();
