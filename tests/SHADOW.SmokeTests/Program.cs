@@ -404,6 +404,13 @@ try
         "course progress cannot accidentally move backwards");
     Check((await lessonStore.SearchStudiesAsync("DaVinci")).Count == 1,
         "course progress checkpoints are searchable");
+    var restartedLessonStore = new CourseLessonStore(tempDirectory);
+    var persistedStudy = (await restartedLessonStore.SearchStudiesAsync("DaVinci")).Single();
+    var persistedLesson = (await restartedLessonStore.SearchAsync("gamma")).Single();
+    Check(persistedStudy.Id == study.Id && persistedStudy.LastCompletedSeconds == 360 &&
+          persistedStudy.Status == "active" && persistedStudy.Notes == "Completed color correction section" &&
+          persistedLesson.Id == lessonId && persistedLesson.Transcript.Contains("lift, gamma, and gain"),
+        "course lesson excerpts and resumable progress survive reopening the SQLite store after an app restart");
 
     var srtSample = "1\n00:00:01,200 --> 00:00:03,400\n<b>Hello</b> &amp; welcome\n\n2\n00:00:04,000 --> 00:00:06,000\nSecond caption\n";
     var parsedSrt = TranscriptImportService.Parse(srtSample);
