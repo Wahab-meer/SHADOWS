@@ -24,6 +24,7 @@ public partial class ChatWindow : Window
     private IReadOnlyList<ChatConversation> _conversations = Array.Empty<ChatConversation>();
     private string _currentConversationId = "default";
     private bool _loadingConversations;
+    private SubAgentsWindow? _subAgentsWindow;
 
     public string? InitialPrompt { get; set; }
 
@@ -32,6 +33,24 @@ public partial class ChatWindow : Window
         InitializeComponent();
         AppLog.Info("chat.window.opened");
         PromptInput.Focus();
+    }
+
+    private void SubAgents_Click(object sender, RoutedEventArgs e)
+    {
+        if (_subAgentsWindow is { IsVisible: true })
+        {
+            _subAgentsWindow.Activate();
+            return;
+        }
+
+        var window = new SubAgentsWindow { Owner = this };
+        _subAgentsWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_subAgentsWindow, window))
+                _subAgentsWindow = null;
+        };
+        window.Show();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
