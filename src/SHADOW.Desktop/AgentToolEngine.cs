@@ -174,10 +174,6 @@ internal sealed class AgentToolEngine
         {
             return AgentToolResult.Failure("Tool arguments are not valid JSON.");
         }
-        catch (OperationCanceledException)
-        {
-            return AgentToolResult.Failure("The requested action was cancelled. No further action was taken.");
-        }
         catch (ArgumentException ex)
         {
             return AgentToolResult.Failure(ex.Message);
@@ -196,7 +192,17 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("The current coding repair task is still active. Finish its permitted retry or verification before starting a separate task.");
 
         const string target = "Reset the completed coding repair limit and begin a separate repair task for this conversation.";
-        if (!_requestApproval("Start a new coding repair task", target))
+        bool approved;
+        try
+        {
+            approved = _requestApproval("Start a new coding repair task", target);
+        }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "start_new_coding_repair", target);
+            return AgentToolResult.Failure("Approval to start a new repair task was cancelled. The previous repair state remains unchanged.");
+        }
+        if (!approved)
         {
             WriteAudit("denied", "start_new_coding_repair", target);
             return AgentToolResult.Failure("Starting a new repair task was denied. The completed repair state remains unchanged.");
