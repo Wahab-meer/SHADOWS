@@ -763,6 +763,9 @@ try
           backupsAfterDeniedFix == backupsBeforeDeniedFix,
         "fix-and-verify denial leaves the source unchanged and creates no backup");
 
+    Check(availableTools.Any(tool => tool.Name == "start_new_coding_repair" &&
+          tool.Description.Contains("explicit user approval", StringComparison.OrdinalIgnoreCase)),
+        "agent tool registry exposes an approval-gated start for a separate repair task");
     Check(availableTools.Any(tool => tool.Name == "review_failed_fix" &&
           tool.Description.Contains("Read-only", StringComparison.OrdinalIgnoreCase)),
         "agent tool registry exposes read-only review for a failed fix attempt");
@@ -956,6 +959,44 @@ Check(retryGuard.Approve(secondRepair!.Id) && retryGuard.TryConsumeApproval(seco
     "second proposal requires and consumes its own approval");
 Check(retryGuard.CompleteVerification(false) && retryGuard.IsFinished,
     "failed second verification terminates the repair task");
+
+Check(!retryGuard.TryResetForNewTask() == false,
+    "a completed coding repair can be explicitly reset for a separate task");
+Check(!retryGuard.IsFinished && retryGuard.ProposalCount == 0 &&
+      retryGuard.TryCreateProposal("separate task first proposal", out var separateTaskProposal) &&
+      separateTaskProposal!.Attempt == 1,
+    "a new repair task starts with a fresh two-proposal budget");
+
+var activeRepairGuard = new CodingAgentRetryGuard();
+Check(activeRepairGuard.TryCreateProposal("active task", out var activeRepairProposal) &&
+      activeRepairGuard.Approve(activeRepairProposal!.Id) &&
+      activeRepairGuard.TryConsumeApproval(activeRepairProposal.Id),
+    "active repair task enters verification before reset checks");
+var activeRepairEngine = new AgentToolEngine((_, _) => true, codingRetryGuard: activeRepairGuard);
+var activeResetResult = activeRepairEngine.Execute("start_new_coding_repair", "{}");
+Check(!activeResetResult.IsSuccess && !activeRepairGuard.IsFinished &&
+      activeRepairGuard.ProposalCount == 1,
+    "new repair task cannot reset an active verification even when approval is available");
+activeRepairGuard.CompleteVerification(false);
+
+var completedRepairGuard = new CodingAgentRetryGuard();
+Check(completedRepairGuard.TryCreateProposal("completed task", out var completedRepairProposal) &&
+      completedRepairGuard.Approve(completedRepairProposal!.Id) &&
+      completedRepairGuard.TryConsumeApproval(completedRepairProposal.Id) &&
+      completedRepairGuard.CompleteVerification(true),
+    "successful verification closes the previous repair task");
+var deniedResetEngine = new AgentToolEngine((_, _) => false, codingRetryGuard: completedRepairGuard);
+var deniedResetResult = deniedResetEngine.Execute("start_new_coding_repair", "{}");
+Check(!deniedResetResult.IsSuccess && completedRepairGuard.IsFinished &&
+      completedRepairGuard.ProposalCount == 1,
+    "denying a new repair task leaves the completed task state unchanged");
+var approvedResetEngine = new AgentToolEngine((_, _) => true, codingRetryGuard: completedRepairGuard);
+var approvedResetResult = approvedResetEngine.Execute("start_new_coding_repair", "{}");
+Check(approvedResetResult.IsSuccess && !completedRepairGuard.IsFinished &&
+      completedRepairGuard.ProposalCount == 0 &&
+      completedRepairGuard.TryCreateProposal("new task after approval", out var approvedNewTaskProposal) &&
+      approvedNewTaskProposal!.Attempt == 1,
+    "explicit approval starts a distinct repair task with a fresh proposal budget");
 var repairRoot = Path.Combine(Path.GetTempPath(), "SHADOW-REPAIR-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(repairRoot);
 try
