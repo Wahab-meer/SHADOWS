@@ -143,7 +143,8 @@ A checked item means code or workflow configuration exists; it does not mean a d
 - [x] Add Sub Agents / task monitor with five specialist role cards, status counters, filters, and refreshable SQLite history showing plan IDs and prerequisite links (snapshot only; no live progress or cancellation controls)
 - [x] Add initial graphical dependency view with task cards, prerequisite arrows, status colors, and saved-plan selection (manual refresh; no live progress or cancellation)
 - [x] Add committed task-state change notifications and a modeless Sub Agents monitor that auto-refreshes alongside an active chat
-- [ ] Add percentage progress stages and safe cancellation controls backed by coordinator state
+- [x] Add guarded individual cancellation for active read-only Research tasks from the monitor; write-capable tasks cannot be cancelled individually there
+- [ ] Add percentage progress stages and safe, operation-aware cancellation for write-capable work
 - [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
 - [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
 
