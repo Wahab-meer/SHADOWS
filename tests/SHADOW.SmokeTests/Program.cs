@@ -1629,7 +1629,7 @@ Check(boundedOutput.Single().Status == AgentTaskStatus.Succeeded &&
 
 await CheckThrowsAsync<ArgumentOutOfRangeException>(
     () => Task.Run(() => new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true,
-        executionTimeout: TimeSpan.FromSeconds(20))),
+        executionTimeout: TimeSpan.FromMinutes(16))),
     "agent coordinator rejects execution timeouts above its hard maximum");
 
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
