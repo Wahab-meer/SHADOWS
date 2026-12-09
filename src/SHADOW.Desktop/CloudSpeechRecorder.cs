@@ -67,8 +67,8 @@ internal sealed class CloudSpeechRecorder : IDisposable
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try { _capture.StopRecording(); }
-                catch (InvalidOperationException) { }
                 catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
             });
         }
     }
