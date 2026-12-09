@@ -584,7 +584,11 @@ internal sealed class BrowserAutomationService
         var benchmarking = bytes[0] == 0x20 && bytes[1] == 0x01 &&
                            bytes[2] == 0x00 && bytes[3] == 0x02;
         var sixToFour = bytes[0] == 0x20 && bytes[1] == 0x02;
-        return !globalUnicast || documentation || benchmarking || sixToFour;
+        // IETF special-purpose space (2001::/23) and the newer documentation
+        // prefix (3fff::/20) are not ordinary public website destinations.
+        var specialPurpose = bytes[0] == 0x20 && bytes[1] == 0x01 && (bytes[2] & 0xFE) == 0;
+        var documentationV2 = bytes[0] == 0x3F && bytes[1] == 0xFF && (bytes[2] & 0xF0) == 0;
+        return !globalUnicast || documentation || benchmarking || sixToFour || specialPurpose || documentationV2;
     }
 
     private static string Limit(string value, int max) =>
