@@ -698,9 +698,18 @@ try
     var externalWorkspaceTarget = Path.Combine(tempDirectory, "external-workspace-target");
     Directory.CreateDirectory(externalWorkspaceTarget);
     var workspaceLink = Path.Combine(workspace, "linked-outside");
+    var directoryLinkCreated = false;
     try
     {
         Directory.CreateSymbolicLink(workspaceLink, externalWorkspaceTarget);
+        directoryLinkCreated = true;
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or IOException)
+    {
+        Check(true, "workspace link-escape test skipped because the host does not permit directory symbolic links");
+    }
+    if (directoryLinkCreated)
+    {
         try
         {
             AgentWorkspaceService.CreateFile(workspace, Path.Combine("linked-outside", "escaped.cs"), "class Escaped {}");
@@ -711,10 +720,6 @@ try
             Check(!File.Exists(Path.Combine(externalWorkspaceTarget, "escaped.cs")),
                 "workspace agent rejects linked parent directories before creating files outside the workspace");
         }
-    }
-    catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or IOException)
-    {
-        Check(true, "workspace link-escape test skipped because the host does not permit directory symbolic links");
     }
 
     Check(!ToolchainDiscovery.IsToolPresent("node", [tempDirectory]),
