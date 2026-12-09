@@ -1632,6 +1632,72 @@ await CheckThrowsAsync<ArgumentOutOfRangeException>(
         executionTimeout: TimeSpan.FromMinutes(16))),
     "agent coordinator rejects execution timeouts above its hard maximum");
 
+
+var structuredHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, inputJson, token) =>
+    {
+        token.ThrowIfCancellationRequested();
+        return Task.FromResult(AgentExecutionResult.Completed(inputJson ?? "missing input", requiresUserAction: true));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var structuredCoordinator = new AgentCoordinator(agentProfiles, structuredHandlers, (_, _) => true);
+var structuredTask = await structuredCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("computer", "Pass a structured action payload.", "{\"action\":\"inspect\",\"scope\":\"current tab\"}")
+});
+Check(structuredTask.Single().Result!.Contains("\"action\":\"inspect\"") &&
+      structuredTask.Single().RequiresUserAction,
+    "agent coordinator passes structured tool input and preserves human-handoff state");
+
+var specialistApprovals = new System.Collections.Concurrent.ConcurrentBag<string>();
+var specialistWorkspace = Path.Combine(Path.GetTempPath(), "SHADOW-SPECIALIST-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(specialistWorkspace);
+try
+{
+    var specialistEngine = new AgentToolEngine(
+        (action, target) => { specialistApprovals.Add(action + "|" + target); return true; },
+        auditPath: Path.Combine(specialistWorkspace, "specialist-audit.log"));
+    Check(specialistEngine.GetTools().Any(tool => tool.Name == "delegate_specialist_tasks"),
+        "chat tool registry exposes bounded specialist delegation");
+    var researchDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"research","description":"Classify a Windows app request","tool_name":"analyze_project_request","arguments":{"request":"Create a small Windows desktop calculator"}}]}
+        """);
+    Check(researchDelegation.IsSuccess &&
+          researchDelegation.Message.Contains("Research Agent [Succeeded]") &&
+          specialistApprovals.Any(value => value.StartsWith("Delegate task to Research Agent|", StringComparison.Ordinal)),
+        "research specialist executes an allow-listed SHADOW analysis tool after task approval");
+    var blockedDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"research","description":"Try an unrelated desktop action","tool_name":"launch_app","arguments":{"app":"notepad.exe"}}]}
+        """);
+    Check(!blockedDelegation.IsSuccess && blockedDelegation.Message.Contains("not allowed", StringComparison.OrdinalIgnoreCase),
+        "specialist tool routing rejects capabilities outside the agent-specific allow-list");
+    var handoff = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"computer","description":"Pause for the user to complete a CAPTCHA","tool_name":"browser_handoff_to_user","arguments":{"reason":"captcha"}}]}
+        """);
+    Check(handoff.IsSuccess && handoff.RequiresUserAction &&
+          handoff.Message.Contains("complete this step yourself", StringComparison.OrdinalIgnoreCase),
+        "specialist browser delegation preserves the human-only CAPTCHA handoff");
+    var unsafeBatch = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"computer","description":"Pause for CAPTCHA","tool_name":"browser_handoff_to_user","arguments":{"reason":"captcha"}},{"agent_id":"research","description":"Continue another task","tool_name":"analyze_project_request","arguments":{"request":"A desktop app"}}]}
+        """);
+    Check(!unsafeBatch.IsSuccess && unsafeBatch.Message.Contains("delegated alone", StringComparison.OrdinalIgnoreCase),
+        "specialist browser handoff cannot be mixed with parallel tasks");
+}
+finally
+{
+    if (Directory.Exists(specialistWorkspace))
+        Directory.Delete(specialistWorkspace, recursive: true);
+}
+
+var deniedSpecialistEngine = new AgentToolEngine((_, _) => false);
+var deniedSpecialistResult = deniedSpecialistEngine.Execute("delegate_specialist_tasks", """
+    {"tasks":[{"agent_id":"research","description":"This delegation should be denied","tool_name":"analyze_project_request","arguments":{"request":"A Windows app"}}]}
+    """);
+Check(deniedSpecialistResult.IsSuccess &&
+      deniedSpecialistResult.Message.Contains("Cancelled", StringComparison.OrdinalIgnoreCase),
+    "specialist delegation records a denied task without invoking its handler");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
