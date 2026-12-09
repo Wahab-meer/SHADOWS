@@ -48,6 +48,9 @@ The current application uses .NET 8 WPF. Supported target: Windows 10 and Window
 - Windows microphone privacy settings must allow desktop applications to access the microphone.
 - See [Urdu and multilingual command guide](docs/URDU-AND-LANGUAGES.md) for examples and current limitations.
 
+## Install on Windows
+See [Windows installation guide](docs/INSTALLATION-WINDOWS.md) for downloading the x64 installer, first-launch setup, 4 GB RAM guidance, upgrading, and uninstalling.
+
 ## Build and run
 Open `SHADOW.sln` in Visual Studio 2022 with the **.NET 8 SDK** and **.NET desktop development** workload, then build and run. Or use:
 
