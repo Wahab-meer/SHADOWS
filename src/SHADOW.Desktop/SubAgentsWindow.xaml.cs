@@ -98,6 +98,7 @@ public partial class SubAgentsWindow : Window
                 task.TaskKey is { Length: > 0 } taskKey ? $"{taskKey} · {task.Description}" : task.Description,
                 task.DependsOn is { Count: > 0 } dependencies ? string.Join(", ", dependencies) : "—",
                 task.Status.ToString(),
+                TaskStage(task),
                 task.UpdatedUtc.ToString("yyyy-MM-dd HH:mm:ss"),
                 task.RequiresUserAction ? "Waiting for user action." : task.Error ?? "Details not stored.",
                 task.Id,
@@ -315,6 +316,13 @@ public partial class SubAgentsWindow : Window
             });
             content.Children.Add(new TextBlock
             {
+                Text = TaskStage(task),
+                Foreground = ToBrush(accent),
+                FontSize = 10,
+                Margin = new Thickness(0, 0, 0, 3)
+            });
+            content.Children.Add(new TextBlock
+            {
                 Text = task.DependsOn is { Count: > 0 }
                     ? "Needs: " + string.Join(", ", task.DependsOn)
                     : "No prerequisites",
@@ -339,6 +347,22 @@ public partial class SubAgentsWindow : Window
             return false;
         var toolName = task.Description[prefix.Length..].Trim();
         return AgentToolEngine.IsSafeReadOnlyCancellationTool(task.AgentId, toolName);
+    }
+
+    private static string TaskStage(AgentTask task)
+    {
+        if (task.RequiresUserAction)
+            return "Waiting for user action";
+
+        return task.Status switch
+        {
+            AgentTaskStatus.Pending => "Queued · approval or prerequisite pending",
+            AgentTaskStatus.Running => "Executing approved tool",
+            AgentTaskStatus.Succeeded => "Completed",
+            AgentTaskStatus.Failed => "Stopped · error",
+            AgentTaskStatus.Cancelled => "Stopped · cancelled or not approved",
+            _ => "Status unavailable"
+        };
     }
 
     private static string AgentLabel(string agentId) => agentId switch
@@ -366,5 +390,5 @@ public partial class SubAgentsWindow : Window
 
     private sealed record PlanOption(string Id, string Label);
     private sealed record AgentCard(string Name, string Focus, string Mode);
-    private sealed record TaskHistoryRow(string Agent, string Plan, string Task, string Dependencies, string Status, string Updated, string Note, string TaskId, bool CanCancel);
+    private sealed record TaskHistoryRow(string Agent, string Plan, string Task, string Dependencies, string Status, string Stage, string Updated, string Note, string TaskId, bool CanCancel);
 }
