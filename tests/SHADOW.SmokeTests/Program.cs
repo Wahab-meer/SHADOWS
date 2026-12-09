@@ -1779,6 +1779,63 @@ using (var runningCancellation = new CancellationTokenSource())
 Check(runningCancelCoordinator.GetTasks().Single().Status == AgentTaskStatus.Cancelled,
     "agent coordinator records active cancelled work accurately");
 
+var readOnlyStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var monitorCancellationHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.Id == "research")
+        {
+            readOnlyStarted.TrySetResult(true);
+            await Task.Delay(Timeout.Infinite, token);
+        }
+        return AgentExecutionResult.Completed("completed");
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var monitorCancellationCoordinator = new AgentCoordinator(
+    agentProfiles, monitorCancellationHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var monitorCancellationRun = monitorCancellationCoordinator.DelegateAsync(
+    new[] { ("research", "A long-running read-only lookup.") });
+await readOnlyStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+var monitorCancellationTask = monitorCancellationCoordinator.GetTasks().Single();
+Check(AgentCoordinator.TryCancelReadOnlyTask(monitorCancellationTask.Id),
+    "task monitor can request cancellation for an active read-only Research task");
+var monitorCancellationResult = await monitorCancellationRun;
+Check(monitorCancellationResult.Single().Status == AgentTaskStatus.Cancelled &&
+      !AgentCoordinator.TryCancelReadOnlyTask(monitorCancellationTask.Id),
+    "read-only task cancellation is reflected in history and cannot be repeated after completion");
+
+var writerStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var writerCancellationHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.Id == "programmer")
+        {
+            writerStarted.TrySetResult(true);
+            await Task.Delay(Timeout.Infinite, token);
+        }
+        return AgentExecutionResult.Completed("completed");
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var writerCancellationCoordinator = new AgentCoordinator(
+    agentProfiles, writerCancellationHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+using (var writerRequestCancellation = new CancellationTokenSource())
+{
+    var writerRun = writerCancellationCoordinator.DelegateAsync(
+        new[] { ("programmer", "A write-capable source edit.") }, writerRequestCancellation.Token);
+    await writerStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    var writerTask = writerCancellationCoordinator.GetTasks().Single();
+    Check(!AgentCoordinator.TryCancelReadOnlyTask(writerTask.Id),
+        "task monitor cannot individually cancel write-capable specialist tasks");
+    writerRequestCancellation.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => writerRun,
+        "write-capable tasks remain cancellable only through the existing whole-request Stop action");
+}
+
+
+
 var timeoutCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true,
     executionTimeout: TimeSpan.FromMilliseconds(150), taskStore: coordinatorTaskStore);
 var timedOut = await timeoutCoordinator.DelegateAsync(
