@@ -27,6 +27,8 @@ internal sealed class AgentToolEngine
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
     [
+        new("start_new_coding_repair", "Begin a distinct coding repair task in this conversation after the previous repair task has finished. Requires explicit user approval and resets only the completed task's two-proposal counter; cannot interrupt or reset an active repair.",
+            """{"type":"object","properties":{},"additionalProperties":false}"""),
         new("review_failed_fix", "Review a failed, user-approved fix attempt by comparing the supplied change summary with fresh bounded build diagnostics and workspace source excerpts. Read-only: does not edit files or run commands; any revised edit must be separately proposed and approved through apply_fix_and_verify.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"output":{"type":"string","minLength":1,"maxLength":12000,"description":"Latest build or test output"},"previous_change_summary":{"type":"string","minLength":1,"maxLength":2000,"description":"Brief explanation of the last reviewed change and what it attempted to fix"}},"required":["workspace","output","previous_change_summary"],"additionalProperties":false}"""),
         new("inspect_build_diagnostic_source", "Analyze bounded .NET/MSBuild, MSVC, TypeScript, GCC/Clang, Dart, and Rust diagnostics; read a small source excerpt around supported file/line locations from the selected workspace. Refuses paths outside the workspace, unsupported files, reparse points, and files over 64 KB. Does not edit files or execute commands.",
@@ -123,6 +125,7 @@ internal sealed class AgentToolEngine
 
             return toolName switch
             {
+                "start_new_coding_repair" => StartNewCodingRepair(),
                 "review_failed_fix" => ReviewFailedFix(root),
                 "inspect_build_diagnostic_source" => AgentToolResult.Success(BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(ReadContentString(root, "output"), ReadRequiredString(root, "workspace"))),
                 "analyze_build_diagnostics" => AgentToolResult.Success(BuildDiagnosticAnalyzer.Analyze(ReadContentString(root, "output"))),
@@ -181,6 +184,26 @@ internal sealed class AgentToolEngine
             AppLog.Error("agent.tool.failed", ex);
             return AgentToolResult.Failure("The requested action failed: " + Limit(ex.Message, 240));
         }
+    }
+
+    private AgentToolResult StartNewCodingRepair()
+    {
+        if (!_codingRetryGuard.IsFinished)
+            return AgentToolResult.Failure("The current coding repair task is still active. Finish its permitted retry or verification before starting a separate task.");
+
+        const string target = "Reset the completed coding repair limit and begin a separate repair task for this conversation.";
+        if (!_requestApproval("Start a new coding repair task", target))
+        {
+            WriteAudit("denied", "start_new_coding_repair", target);
+            return AgentToolResult.Failure("Starting a new repair task was denied. The completed repair state remains unchanged.");
+        }
+        if (!WriteAudit("approved", "start_new_coding_repair", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written; the previous repair state remains unchanged.");
+        if (!_codingRetryGuard.TryResetForNewTask())
+            return AgentToolResult.Failure("The previous repair state changed and could not be reset safely. No new repair task was started.");
+
+        WriteAudit("completed", "start_new_coding_repair", target);
+        return AgentToolResult.Success("A new, separate coding repair task is ready. Its proposal counter is reset to zero; this task still allows at most two separately approved proposals.");
     }
 
     private AgentToolResult ReviewFailedFix(JsonElement root)
