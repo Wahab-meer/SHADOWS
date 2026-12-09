@@ -16,7 +16,8 @@ internal sealed record AgentDelegationRequest(
     string Description,
     string? InputJson = null,
     string? TaskKey = null,
-    IReadOnlyList<string>? DependsOn = null);
+    IReadOnlyList<string>? DependsOn = null,
+    bool AllowIndividualCancellation = false);
 
 internal sealed record AgentTask(
     string Id,
@@ -30,7 +31,8 @@ internal sealed record AgentTask(
     bool RequiresUserAction = false,
     string? PlanId = null,
     string? TaskKey = null,
-    IReadOnlyList<string>? DependsOn = null);
+    IReadOnlyList<string>? DependsOn = null,
+    bool SupportsIndividualCancellation = false);
 
 internal sealed record AgentExecutionResult(
     bool Success,
