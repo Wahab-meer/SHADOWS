@@ -140,7 +140,7 @@ A checked item means code or workflow configuration exists; it does not mean a d
 - [x] Add smoke coverage for each specialist role, allowed/denied delegation, tool allow-lists, browser handoff isolation, cancellation, timeout, read concurrency, write exclusivity, and output limits
 - [x] Persist specialist task lifecycle metadata in the existing local SQLite database; cap history at 500 records and mark unfinished tasks as interrupted on process restart (raw tool arguments, task prompts, and tool outputs are not persisted)
 - [ ] Add dependency-aware multi-step plans
-- [ ] Add Sub Agents and Tasks views driven by real coordinator state
+- [x] Add Sub Agents dashboard with five specialist role cards and refreshable task history backed by the local SQLite store (metadata-only; no live progress or cancellation controls yet)
 - [ ] Add Visual Hub for plans and task dependencies with truthful execution status
 - [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
 - [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
