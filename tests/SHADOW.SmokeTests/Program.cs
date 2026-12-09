@@ -1474,7 +1474,7 @@ Check(!agentProfiles.Single(profile => profile.Id == "research").CanWrite &&
       agentProfiles.Where(profile => profile.Id != "research").All(profile => profile.CanWrite),
     "multi-agent profiles classify research as read-only and execution roles as write-capable");
 var coordinatorTaskStoreDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-COORDINATOR-" + Guid.NewGuid().ToString("N"));
-var coordinatorTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
+var coordinatorTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory, persistEnabled: false);
 var agentCalls = new System.Collections.Concurrent.ConcurrentBag<string>();
 var agentHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
@@ -1685,30 +1685,27 @@ await CheckThrowsAsync<ArgumentOutOfRangeException>(
     "agent coordinator rejects execution timeouts above its hard maximum");
 
 
+var durableTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
 var interruptedTask = new AgentTask(
     Guid.NewGuid().ToString("N"), "research", "Simulate a task interrupted by app restart",
     AgentTaskStatus.Running, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-coordinatorTaskStore.SaveTask(interruptedTask);
+durableTaskStore.SaveTask(interruptedTask);
+var privacyTask = new AgentTask(
+    Guid.NewGuid().ToString("N"), "files",
+    "Task: Read private document containing user data\\nTool: read_text_file",
+    AgentTaskStatus.Succeeded, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+    Result: "PRIVATE DOCUMENT BODY MUST NOT BE STORED");
+durableTaskStore.SaveTask(privacyTask);
 var restartedTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
 var recoveredTask = restartedTaskStore.ListTasks().Single(task => task.Id == interruptedTask.Id);
 Check(recoveredTask.Status == AgentTaskStatus.Failed &&
       recoveredTask.Error!.Contains("restarted", StringComparison.OrdinalIgnoreCase),
     "SQLite task history survives store recreation and marks unfinished tasks interrupted on restart");
-Check(restartedTaskStore.ListTasks().Any(task =>
-          task.Status == AgentTaskStatus.Succeeded && task.Result is null &&
-          task.Description == "Specialist task"),
-    "SQLite history retains completion status without storing private tool output or task prompts");
-
-var privacyTask = new AgentTask(
-    Guid.NewGuid().ToString("N"), "files",
-    "Task: Read private document containing user data\nTool: read_text_file",
-    AgentTaskStatus.Succeeded, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
-    Result: "PRIVATE DOCUMENT BODY MUST NOT BE STORED");
-coordinatorTaskStore.SaveTask(privacyTask);
-var persistedPrivacyTask = coordinatorTaskStore.ListTasks().Single(task => task.Id == privacyTask.Id);
+var persistedPrivacyTask = restartedTaskStore.ListTasks().Single(task => task.Id == privacyTask.Id);
 Check(persistedPrivacyTask.Description == "Tool: read_text_file" &&
+      persistedPrivacyTask.Status == AgentTaskStatus.Succeeded &&
       persistedPrivacyTask.Result is null &&
-      !coordinatorTaskStore.ListTasks().Any(task => task.Result?.Contains("PRIVATE DOCUMENT BODY") == true),
+      !restartedTaskStore.ListTasks().Any(task => task.Result?.Contains("PRIVATE DOCUMENT BODY") == true),
     "persistent task records keep only the tool label and never store private prompts or tool output");
 
 var structuredHandlers = agentProfiles.ToDictionary(
