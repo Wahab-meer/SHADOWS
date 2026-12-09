@@ -168,6 +168,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (destination == "Sub Agents")
+        {
+            var agents = new SubAgentsWindow { Owner = this };
+            agents.ShowDialog();
+            FooterStatus.Text = "Sub Agents closed. Task history is stored locally with sensitive task content excluded.";
+            return;
+        }
+
         if (destination == "Computer Control")
         {
             var control = new ComputerControlWindow { Owner = this };
