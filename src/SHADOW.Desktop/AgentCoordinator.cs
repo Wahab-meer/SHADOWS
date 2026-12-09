@@ -20,13 +20,15 @@ internal sealed class AgentCoordinator
     private readonly int _maxParallel;
     private readonly Func<AgentProfile, AgentTask, bool> _approve;
     private readonly TimeSpan _executionTimeout;
+    private readonly AgentTaskStore _taskStore;
 
     public AgentCoordinator(
         IEnumerable<AgentProfile> profiles,
         IReadOnlyDictionary<string, Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>> handlers,
         Func<AgentProfile, AgentTask, bool> approve,
         int maxParallel = 2,
-        TimeSpan? executionTimeout = null)
+        TimeSpan? executionTimeout = null,
+        AgentTaskStore? taskStore = null)
     {
         if (maxParallel is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(maxParallel));
         _executionTimeout = executionTimeout ?? TimeSpan.FromMinutes(2);
@@ -34,6 +36,7 @@ internal sealed class AgentCoordinator
             throw new ArgumentOutOfRangeException(nameof(executionTimeout), "Execution timeout must be between 100 ms and 15 minutes.");
 
         _maxParallel = maxParallel;
+        _taskStore = taskStore ?? AgentTaskStore.Shared;
         _profiles = profiles.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
         _handlers = handlers ?? throw new ArgumentNullException(nameof(handlers));
         _approve = approve ?? throw new ArgumentNullException(nameof(approve));
@@ -48,7 +51,7 @@ internal sealed class AgentCoordinator
     }
 
     public IReadOnlyList<AgentProfile> GetProfiles() => _profiles.Values.OrderBy(p => p.DisplayName).ToArray();
-    public IReadOnlyList<AgentTask> GetTasks() => _tasks.Values.OrderByDescending(t => t.CreatedUtc).ToArray();
+    public IReadOnlyList<AgentTask> GetTasks() => _taskStore.ListTasks();
 
     public Task<IReadOnlyList<AgentTask>> DelegateAsync(
         IEnumerable<(string AgentId, string Description)> requests,
@@ -81,6 +84,7 @@ internal sealed class AgentCoordinator
                 item.Description.Trim(), AgentTaskStatus.Pending, now, now);
             planned.Add((profile, task, item.InputJson));
             _tasks[task.Id] = task;
+            _taskStore.SaveTask(task);
         }
 
         // Obtain approval before any specialist handler starts. Never leave queued tasks pending
@@ -222,7 +226,7 @@ internal sealed class AgentCoordinator
         string? error = null,
         bool requiresUserAction = false)
     {
-        _tasks[task.Id] = task with
+        var updated = task with
         {
             Status = status,
             UpdatedUtc = DateTimeOffset.UtcNow,
@@ -230,5 +234,7 @@ internal sealed class AgentCoordinator
             Error = error,
             RequiresUserAction = requiresUserAction
         };
+        _tasks[task.Id] = updated;
+        _taskStore.SaveTask(updated);
     }
 }
