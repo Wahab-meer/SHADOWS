@@ -441,6 +441,16 @@ try
     var parsedVtt = TranscriptImportService.Parse(vttSample);
     Check(parsedVtt.Count == 1 && parsedVtt[0].StartSeconds == 2 && parsedVtt[0].EndSeconds == 7,
         "WebVTT import accepts cue settings and preserves timestamp ranges");
+    var importedCaptionIds = new List<long>();
+    foreach (var chunk in parsedVtt)
+        importedCaptionIds.Add(await lessonStore.SaveAsync("Imported WebVTT lesson",
+            "https://example.com/course/video", "WebVTT", chunk.Section, chunk.Text,
+            "Imported from a user-provided caption file.", chunk.StartSeconds, chunk.EndSeconds));
+    var storedCaption = await lessonStore.GetByIdAsync(importedCaptionIds.Single());
+    Check(storedCaption is not null && storedCaption.Section == parsedVtt[0].Section &&
+          storedCaption.Transcript == parsedVtt[0].Text && storedCaption.StartSeconds == 2 &&
+          storedCaption.EndSeconds == 7 && storedCaption.SourceUrl == "https://example.com/course/video",
+        "WebVTT caption import can be saved as a searchable lesson excerpt without losing source or time attribution");
     var manyCues = string.Join("\n\n", Enumerable.Range(0, 15).Select(i =>
         $"{i + 1}\n00:00:{i:00}.000 --> 00:00:{i + 1:00}.000\nCaption number {i}"));
     var chunkedCaptions = TranscriptImportService.Parse(manyCues, maxCuesPerChunk: 5);
