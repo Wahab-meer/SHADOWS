@@ -126,14 +126,15 @@ internal sealed class AgentCoordinator
                 // A dependent task is cancelled if any prerequisite did not succeed.
                 foreach (var item in planned.Where(item => remaining.Contains(item.Key)).ToArray())
                 {
-                    var failedDependency = item.DependsOn
-                        .Select(key => planned.Single(candidate => candidate.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))
-                        .FirstOrDefault(dependency => _tasks[dependency.Task.Id].Status is
-                            AgentTaskStatus.Failed or AgentTaskStatus.Cancelled);
-                    if (failedDependency is not null)
+                    var failedDependencyKey = item.DependsOn.FirstOrDefault(key =>
+                    {
+                        var dependency = planned.Single(candidate => candidate.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+                        return _tasks[dependency.Task.Id].Status is AgentTaskStatus.Failed or AgentTaskStatus.Cancelled;
+                    });
+                    if (failedDependencyKey is not null)
                     {
                         SetStatus(item.Task, AgentTaskStatus.Cancelled,
-                            error: $"Dependency '{failedDependency.Key}' did not succeed; this task was not started.");
+                            error: $"Dependency '{failedDependencyKey}' did not succeed; this task was not started.");
                         remaining.Remove(item.Key);
                     }
                 }
