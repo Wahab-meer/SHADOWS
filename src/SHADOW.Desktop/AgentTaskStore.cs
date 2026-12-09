@@ -19,6 +19,7 @@ internal sealed class AgentTaskStore
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SHADOW")));
 
     public static AgentTaskStore Shared => SharedStore.Value;
+    public static event EventHandler? TaskHistoryChanged;
 
     internal AgentTaskStore(string directory, bool persistEnabled = true)
     {
@@ -138,6 +139,7 @@ internal sealed class AgentTaskStore
             trim.ExecuteNonQuery();
         }
         transaction.Commit();
+        TaskHistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void InitializeAndRecover()
