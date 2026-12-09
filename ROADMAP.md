@@ -139,10 +139,10 @@ A checked item means code or workflow configuration exists; it does not mean a d
 - [x] Connect five focused roles to selected existing SHADOW tools through the chat tool `delegate_specialist_tasks`, with per-role allow-lists and existing per-action approvals
 - [x] Add smoke coverage for each specialist role, allowed/denied delegation, tool allow-lists, browser handoff isolation, cancellation, timeout, read concurrency, write exclusivity, and output limits
 - [x] Persist specialist task lifecycle metadata in the existing local SQLite database; cap history at 500 records and mark unfinished tasks as interrupted on process restart (raw tool arguments, task prompts, and tool outputs are not persisted)
-- [ ] Add dependency-aware multi-step plans
+- [x] Add dependency-aware multi-step plans with unique task IDs, cycle/unknown-dependency validation, dependency-ready execution waves, and automatic cancellation when a prerequisite fails or is denied
 - [x] Add Sub Agents dashboard with five specialist role cards and refreshable task history backed by the local SQLite store (metadata-only; no live progress or cancellation controls yet)
 - [ ] Add Visual Hub for plans and task dependencies with truthful execution status
 - [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
 - [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
 
-See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for the current tool-backed delegation model, safety boundaries, and remaining acceptance gates. This is an initial constrained delegation runtime: the main SHADOW model plans tool-backed specialist tasks, but separate specialist LLMs, dependency-aware planning, and specialist UI are not implemented yet. Durable history currently stores lifecycle metadata only; task prompts and tool outputs remain transient for privacy.
+See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for the current tool-backed delegation model, safety boundaries, and remaining acceptance gates. This is an initial constrained delegation runtime: the main SHADOW model plans tool-backed specialist tasks, but separate specialist LLMs and the Visual Hub/cancellation controls are not implemented yet. Durable history currently stores lifecycle metadata only; task prompts and tool outputs remain transient for privacy.
