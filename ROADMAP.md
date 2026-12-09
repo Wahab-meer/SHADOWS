@@ -55,7 +55,7 @@
 - [x] Add Inno Setup installer definition
 - [x] Add CI workflow for self-contained x64 and x86 packages/installers
 - [x] Verify x64 and x86 package generation in GitHub Actions at commit d09f54e (release run 574)
-- [ ] Rebuild and verify x64/x86 installers against the latest coding-agent repair changes
+- [x] Rebuild and verify x64/x86 installers against the latest coding-agent repair changes (commit `051c1c2`; release run `48313938498`, both architectures and smoke tests successful)
 - [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
 - [ ] Code signing
 - [ ] Low-memory performance testing
