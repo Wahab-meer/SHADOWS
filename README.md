@@ -77,6 +77,7 @@ Never put secrets in source files or GitHub commits.
 - [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) — planned Main SHADOW orchestrator, specialist roles, delegation, safety, and delivery phases
 - [AI Chat setup](docs/AI-CHAT-SETUP.md)
 - [Windows installation and setup](docs/INSTALLATION.md)
+- [Pre-release notes and verified limitations](docs/RELEASE-NOTES.md)
 - [Urdu and multilingual command guide](docs/URDU-AND-LANGUAGES.md)
 - [Windows support policy](docs/WINDOWS-SUPPORT.md)
 - [Security policy](SECURITY.md)
