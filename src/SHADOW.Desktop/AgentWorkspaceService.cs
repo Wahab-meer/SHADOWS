@@ -150,7 +150,10 @@ internal static class AgentWorkspaceService
     {
         var command = test ? "test" : "build";
         if (exitCode != 0)
-            throw new InvalidOperationException($"dotnet {command} failed with exit code {exitCode}.{Environment.NewLine}{Limit(output, 1600)}");
+        {
+            var diagnostic = output.Length <= 1600 ? output : output[..1600] + Environment.NewLine + "[output truncated]";
+            throw new InvalidOperationException($"dotnet {command} failed with exit code {exitCode}.{Environment.NewLine}{diagnostic}");
+        }
         return $"dotnet {command} exit code: 0{Environment.NewLine}{output}";
     }
 
