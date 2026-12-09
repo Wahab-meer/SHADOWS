@@ -415,4 +415,8 @@ internal sealed class AgentCoordinator
     }
 }
 
-internal sealed record AgentTaskProgressEventArgs(string TaskId, string Message) : EventArgs;
+internal sealed class AgentTaskProgressEventArgs(string taskId, string message) : EventArgs
+{
+    public string TaskId { get; } = taskId;
+    public string Message { get; } = message;
+}
