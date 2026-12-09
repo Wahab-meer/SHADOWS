@@ -79,15 +79,15 @@ internal sealed class AgentCoordinator
         var keys = items.Select((item, index) =>
             string.IsNullOrWhiteSpace(item.TaskKey) ? $"task-{index + 1}" : item.TaskKey.Trim()).ToArray();
         var keySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (keys.Any(key => key.Length > 40 || !keySet.Add(key)))
-            throw new ArgumentException("Task IDs must be unique and contain 1 to 40 characters.", nameof(requests));
+        if (keys.Any(key => !IsValidTaskKey(key) || !keySet.Add(key)))
+            throw new ArgumentException("Task IDs must be unique and contain only letters, numbers, dots, underscores, or hyphens (1–40 characters).", nameof(requests));
 
         var dependencies = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         for (var index = 0; index < items.Length; index++)
         {
             var requestedDependencies = items[index].DependsOn?.ToArray() ?? Array.Empty<string>();
             if (requestedDependencies.Length > 4 ||
-                requestedDependencies.Any(string.IsNullOrWhiteSpace) ||
+                requestedDependencies.Any(dependency => !IsValidTaskKey(dependency)) ||
                 requestedDependencies.Distinct(StringComparer.OrdinalIgnoreCase).Count() != requestedDependencies.Length)
                 throw new ArgumentException("Each task may have up to four unique, non-empty dependencies.", nameof(requests));
             if (requestedDependencies.Any(dependency =>
@@ -97,7 +97,9 @@ internal sealed class AgentCoordinator
         }
         ValidateAcyclic(keys, dependencies);
 
-        var planned = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)>();
+        // Validate the entire plan before creating or persisting any task. A bad later
+        // item must not leave earlier tasks stranded in Pending state.
+        var validatedProfiles = new AgentProfile[items.Length];
         for (var index = 0; index < items.Length; index++)
         {
             var item = items[index];
@@ -107,7 +109,14 @@ internal sealed class AgentCoordinator
                 throw new ArgumentException("Task descriptions must contain 1 to 4000 characters.", nameof(requests));
             if (item.InputJson?.Length > 32_000)
                 throw new ArgumentException("Specialist task input must be 32,000 characters or fewer.", nameof(requests));
+            validatedProfiles[index] = profile;
+        }
 
+        var planned = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)>();
+        for (var index = 0; index < items.Length; index++)
+        {
+            var item = items[index];
+            var profile = validatedProfiles[index];
             var now = DateTimeOffset.UtcNow;
             var task = new AgentTask(Guid.NewGuid().ToString("N"), profile.Id,
                 item.Description.Trim(), AgentTaskStatus.Pending, now, now);
@@ -190,6 +199,13 @@ internal sealed class AgentCoordinator
 
         return planned.Select(item => _tasks[item.Task.Id]).ToArray();
     }
+
+    private static bool IsValidTaskKey(string key) =>
+        key.Length is >= 1 and <= 40 &&
+        key.All(character =>
+            character is >= 'a' and <= 'z' or
+                >= 'A' and <= 'Z' or
+                >= '0' and <= '9' or '.' or '_' or '-');
 
     private static void ValidateAcyclic(
         IReadOnlyList<string> keys,
