@@ -858,6 +858,27 @@ try
     await CheckThrowsAsync<ArgumentException>(
         () => BrowserAutomationService.ValidatePublicWebAsync("http://127.0.0.1"),
         "browser request policy blocks loopback HTTP destinations");
+
+    var blockedBrowserAddresses = new[]
+    {
+        "0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
+        "172.16.0.1", "192.0.2.1", "192.168.1.1", "198.18.0.1",
+        "198.51.100.1", "203.0.113.1", "224.0.0.1", "240.0.0.1",
+        "::", "::1", "fc00::1", "fe80::1", "ff02::1", "2001:db8::1",
+        "2001:2::1", "2002::1", "::ffff:127.0.0.1", "::ffff:192.168.1.1"
+    };
+    foreach (var address in blockedBrowserAddresses)
+        Check(BrowserAutomationService.IsNonPublic(System.Net.IPAddress.Parse(address)),
+            $"browser destination policy blocks non-public address {address}");
+    Check(!BrowserAutomationService.IsNonPublic(System.Net.IPAddress.Parse("1.1.1.1")) &&
+          !BrowserAutomationService.IsNonPublic(System.Net.IPAddress.Parse("2606:4700:4700::1111")),
+        "browser destination policy allows representative public IPv4 and IPv6 addresses");
+    await CheckThrowsAsync<ArgumentException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("https://192.0.2.1"),
+        "browser request policy blocks IPv4 documentation/reserved ranges");
+    await CheckThrowsAsync<ArgumentException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("https://[::ffff:127.0.0.1]"),
+        "browser request policy blocks IPv4-mapped IPv6 loopback destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"http://127.0.0.1"}""").IsSuccess,
         "browser navigation still requires explicit approval for HTTP destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"https://example.com"}""").IsSuccess,
