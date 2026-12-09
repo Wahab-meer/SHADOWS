@@ -1699,6 +1699,18 @@ Check(restartedTaskStore.ListTasks().Any(task =>
           task.Description == "Specialist task"),
     "SQLite history retains completion status without storing private tool output or task prompts");
 
+var privacyTask = new AgentTask(
+    Guid.NewGuid().ToString("N"), "files",
+    "Task: Read private document containing user data\\nTool: read_text_file",
+    AgentTaskStatus.Succeeded, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+    Result: "PRIVATE DOCUMENT BODY MUST NOT BE STORED");
+coordinatorTaskStore.SaveTask(privacyTask);
+var persistedPrivacyTask = coordinatorTaskStore.ListTasks().Single(task => task.Id == privacyTask.Id);
+Check(persistedPrivacyTask.Description == "Tool: read_text_file" &&
+      persistedPrivacyTask.Result is null &&
+      !coordinatorTaskStore.ListTasks().Any(task => task.Result?.Contains("PRIVATE DOCUMENT BODY") == true),
+    "persistent task records keep only the tool label and never store private prompts or tool output");
+
 var structuredHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
     profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, inputJson, token) =>
