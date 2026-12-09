@@ -21,6 +21,9 @@ public partial class VoiceWindow : Window
 
     private sealed record MicrophoneDevice(int DeviceNumber, string Name);
 
+    private static string? ReadConfiguredApiKey() =>
+        WindowsCredentialStore.Read() ?? Environment.GetEnvironmentVariable("SHADOW_API_KEY");
+
     public Action<string>? TranscriptSubmitted { get; set; }
 
     public VoiceWindow()
@@ -166,7 +169,7 @@ public partial class VoiceWindow : Window
         }
 
         string? apiKey;
-        try { apiKey = WindowsCredentialStore.Read(); }
+        try { apiKey = ReadConfiguredApiKey(); }
         catch (Exception ex)
         {
             StatusText.Text = "Could not read the saved provider key: " + ex.Message;
@@ -230,7 +233,7 @@ public partial class VoiceWindow : Window
             wavPath = await recorder.StopAsync();
             recorder.Dispose();
             var settings = AppSettingsStore.Load();
-            var apiKey = WindowsCredentialStore.Read();
+            var apiKey = ReadConfiguredApiKey();
             if (string.IsNullOrWhiteSpace(apiKey))
                 throw new InvalidOperationException("The saved API key is missing. Add it again in Settings.");
 
@@ -339,7 +342,7 @@ public partial class VoiceWindow : Window
 
         var settings = AppSettingsStore.Load();
         string? apiKey;
-        try { apiKey = WindowsCredentialStore.Read(); }
+        try { apiKey = ReadConfiguredApiKey(); }
         catch (Exception ex)
         {
             StatusText.Text = "Could not read the saved provider key: " + ex.Message;
