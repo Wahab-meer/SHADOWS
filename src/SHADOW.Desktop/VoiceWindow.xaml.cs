@@ -285,7 +285,7 @@ public partial class VoiceWindow : Window
         _isCloudTranscribing = true;
         StopCloudButton.IsEnabled = false;
         DiscardCloudButton.IsEnabled = false;
-        StatusText.Text = "Stopping and securely discarding the local recording…";
+        StatusText.Text = "Stopping and deleting the local recording…";
 
         string? wavPath = null;
         try
@@ -294,7 +294,7 @@ public partial class VoiceWindow : Window
             recorder.Dispose();
             if (File.Exists(wavPath))
                 File.Delete(wavPath);
-            StatusText.Text = "Recording discarded. The audio was deleted locally and nothing was uploaded.";
+            StatusText.Text = "Recording discarded from temporary storage. Nothing was uploaded.";
             AppLog.Info("voice.cloud_recording.discarded", "audio was not uploaded");
         }
         catch (Exception ex)
