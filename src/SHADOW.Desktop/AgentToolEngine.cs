@@ -71,6 +71,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content read from the workspace"},"replacement_content":{"type":"string","description":"Complete proposed replacement file content"}},"required":["workspace","relative_path","expected_content","replacement_content"],"additionalProperties":false}"""),
         new("apply_fix_and_verify", "Apply one exact reviewed source edit, create a recoverable backup, then separately request approval to run the fixed build and test adapters. Stops on first failure and returns bounded compiler diagnostics/source context; does not invent or auto-apply further fixes.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content"},"replacement_content":{"type":"string","description":"Complete reviewed replacement file content"},"project_path":{"type":"string","description":"Project directory relative to workspace"},"adapter":{"type":"string","enum":["dotnet","node","flutter","gradle","android-native","python","cargo","go"]}},"required":["workspace","relative_path","expected_content","replacement_content","project_path","adapter"],"additionalProperties":false}"""),
+        new("create_svg_design", "Create a standalone vector graphic as a validated SVG file inside the selected workspace. Requires user approval, never overwrites files, and blocks scripts, event handlers, external resources, and oversized canvases. Open the saved SVG in a browser or installed design editor to review it.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","minLength":1,"maxLength":240,"description":"New relative file path ending in .svg"},"svg":{"type":"string","minLength":1,"maxLength":131072,"description":"Complete standalone SVG markup using the standard SVG namespace"}}, "required":["workspace","relative_path","svg"],"additionalProperties":false}"""),
         new("create_workspace_file", "Create a new source or project text file inside an existing selected workspace. Never overwrites existing files.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
         new("run_project_build", "Run a supported Node/npm, Flutter, generic Gradle, native Android Gradle, Python, Rust, Go, Unity, or Unreal build adapter in an approved workspace. Game-engine builds package Windows x64 only; project scripts may execute code and require explicit approval.",
@@ -148,6 +150,7 @@ internal sealed class AgentToolEngine
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
                 "read_text_file" => ReadTextFile(ReadRequiredString(root, "path")),
+                "create_svg_design" => CreateSvgDesign(root),
                 "create_workspace_file" => CreateWorkspaceFile(root),
                 "run_dotnet_build" => RunDotnetBuild(root),
                 "run_project_build" => RunProjectBuild(root),
@@ -777,6 +780,33 @@ internal sealed class AgentToolEngine
         if (studies.Count == 0) return AgentToolResult.Success("No saved course checkpoints matched.");
         return AgentToolResult.Success(string.Join(Environment.NewLine, studies.Select(study =>
             $"ID: {study.Id} | {study.Title} | {study.Platform} | {study.Status} | Resume at {TimeSpan.FromSeconds(study.LastCompletedSeconds):hh\\:mm\\:ss} | {study.SourceUrl} | {study.Notes}")));
+    }
+
+    private AgentToolResult CreateSvgDesign(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var relativePath = ReadRequiredString(root, "relative_path");
+        var svg = ReadContentString(root, "svg");
+        if (!Path.GetExtension(relativePath).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+            return AgentToolResult.Failure("The vector design must be saved with an .svg extension.");
+
+        CreativeAssetPolicy.ValidateSvg(svg);
+        var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        var target = Path.GetFullPath(Path.Combine(rootPath, relativePath));
+        if (!CodingAgentRetryGuard.IsAllowedWorkspacePath(rootPath, target))
+            return AgentToolResult.Failure("The SVG path is outside the selected workspace or targets a protected location.");
+
+        if (!_requestApproval("Save validated SVG design (no scripts or external resources)", target))
+        {
+            WriteAudit("denied", "create_svg_design", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "create_svg_design", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+
+        var created = AgentWorkspaceService.CreateFile(workspace, relativePath, svg);
+        WriteAudit("completed", "create_svg_design", created);
+        return AgentToolResult.Success("Created validated SVG design: " + created + ". Open it in a browser or design editor to review the graphic.");
     }
 
     private AgentToolResult CreateWorkspaceFile(JsonElement root)
