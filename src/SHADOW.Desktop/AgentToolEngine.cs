@@ -342,7 +342,7 @@ internal sealed class AgentToolEngine
             : AgentExecutionResult.Failed(result.Message);
     }
 
-    private static bool IsSafeReadOnlyCancellationTool(string agentId, string toolName) =>
+    internal static bool IsSafeReadOnlyCancellationTool(string agentId, string toolName) =>
         agentId.Equals("research", StringComparison.OrdinalIgnoreCase) &&
         toolName is (
             "analyze_project_request" or
