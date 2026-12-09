@@ -32,7 +32,7 @@ Cloud AI, online speech recognition, and cloud speech synthesis need a compatibl
 
 - Select an input language and microphone in **Settings** or the Voice window.
 - Local Windows speech recognition requires the matching Windows speech component. If it is missing, local recognition reports that fact instead of silently switching Urdu to Hindi or English.
-- Online transcription is disabled until explicitly enabled in Settings. Starting an online recording first asks for permission. Audio stays on the PC while recording; it is sent over HTTPS only after pressing **Stop & transcribe**. Recordings are limited to 25 MB and temporary audio is deleted after the request.
+- Online transcription is disabled until explicitly enabled in Settings. Starting an online recording first asks for permission. Audio stays on the PC while recording; it is sent over HTTPS only after pressing **Stop & transcribe**. Recordings are limited to 24 MB (below the provider's 25 MB upload ceiling) and temporary audio is deleted after the request.
 - Cloud speech output uses the configured synthesis model and voice. Urdu voice quality depends on the chosen provider and has not been verified on a physical target PC.
 - Wake-word listening is not implemented; voice control is push-to-talk.
 
