@@ -110,7 +110,8 @@ internal sealed class CodingAgentRetryGuard
 
     /// <summary>
     /// Starts a distinct repair task only after the previous task has ended.
-    /// An active or interrupted verification cannot be reset.
+    /// An active verification cannot be reset. After restart, interrupted verification is restored as finished/fail-closed;
+    /// the caller may replace that ended task only through the separately approval-gated new-task action.
     /// </summary>
     public bool TryResetForNewTask()
     {
