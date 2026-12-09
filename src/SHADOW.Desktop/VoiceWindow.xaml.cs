@@ -29,6 +29,7 @@ public partial class VoiceWindow : Window
         RefreshMicrophones();
         StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
         StopCloudButton.IsEnabled = false;
+        DiscardCloudButton.IsEnabled = false;
 
         try
         {
@@ -198,6 +199,7 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = false;
             StartCloudButton.IsEnabled = false;
             StopCloudButton.IsEnabled = true;
+            DiscardCloudButton.IsEnabled = true;
             StatusText.Text = $"Recording {settings.SpeechRecognitionCulture} audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
             AppLog.Info("voice.cloud_recording.started", $"device={device.DeviceNumber}");
         }
@@ -210,6 +212,7 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
             StartCloudButton.IsEnabled = true;
             StopCloudButton.IsEnabled = false;
+            DiscardCloudButton.IsEnabled = false;
             StatusText.Text = "Could not start online recording: " + ex.Message;
         }
     }
@@ -222,6 +225,7 @@ public partial class VoiceWindow : Window
         _cloudRecorder = null;
         _isCloudTranscribing = true;
         StopCloudButton.IsEnabled = false;
+        DiscardCloudButton.IsEnabled = false;
         StatusText.Text = "Finishing recording…";
 
         string? wavPath = null;
@@ -268,6 +272,51 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
             StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
             StopCloudButton.IsEnabled = false;
+            DiscardCloudButton.IsEnabled = false;
+        }
+    }
+
+    private async void DiscardCloud_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cloudRecorder is null || _isCloudTranscribing) return;
+
+        var recorder = _cloudRecorder;
+        _cloudRecorder = null;
+        _isCloudTranscribing = true;
+        StopCloudButton.IsEnabled = false;
+        DiscardCloudButton.IsEnabled = false;
+        StatusText.Text = "Stopping and securely discarding the local recording…";
+
+        string? wavPath = null;
+        try
+        {
+            wavPath = await recorder.StopAsync();
+            recorder.Dispose();
+            if (File.Exists(wavPath))
+                File.Delete(wavPath);
+            StatusText.Text = "Recording discarded. The audio was deleted locally and nothing was uploaded.";
+            AppLog.Info("voice.cloud_recording.discarded", "audio was not uploaded");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voice.cloud_recording.discard_failed", ex);
+            StatusText.Text = "Could not fully discard the recording: " + ex.Message;
+        }
+        finally
+        {
+            wavPath ??= recorder.FilePath;
+            recorder.Dispose();
+            if (File.Exists(wavPath))
+            {
+                try { File.Delete(wavPath); }
+                catch (Exception ex) { AppLog.Warning("voice.cloud_recording.discard_cleanup_failed", ex); }
+            }
+            _isCloudTranscribing = false;
+            MicrophoneChoice.IsEnabled = true;
+            StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+            StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
+            StopCloudButton.IsEnabled = false;
+            DiscardCloudButton.IsEnabled = false;
         }
     }
 
