@@ -1831,6 +1831,41 @@ Check(persistedPrivacyTask.Description == "Tool: read_text_file" &&
     "persistent task records keep only the tool label and never store private prompts or tool output: " +
     $"label={persistedPrivacyTask.Description}; status={persistedPrivacyTask.Status}; result={(persistedPrivacyTask.Result is null ? "null" : "present")}");
 
+var legacyTaskStoreDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-LEGACY-TASKS-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(legacyTaskStoreDirectory);
+var legacyDatabasePath = Path.Combine(legacyTaskStoreDirectory, "shadow.db");
+using (var legacyConnection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = legacyDatabasePath }.ToString()))
+{
+    legacyConnection.Open();
+    using var legacySchema = legacyConnection.CreateCommand();
+    legacySchema.CommandText = """
+        CREATE TABLE AgentTasks (
+            Id TEXT PRIMARY KEY,
+            AgentId TEXT NOT NULL,
+            Description TEXT NOT NULL,
+            Status TEXT NOT NULL,
+            CreatedUtc TEXT NOT NULL,
+            UpdatedUtc TEXT NOT NULL,
+            Result TEXT NULL,
+            Error TEXT NULL,
+            RequiresUserAction INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO AgentTasks
+            (Id, AgentId, Description, Status, CreatedUtc, UpdatedUtc, Result, Error, RequiresUserAction)
+        VALUES
+            ('legacy-task', 'research', 'Specialist task', 'Succeeded',
+             '2026-12-09T00:00:00.0000000+00:00', '2026-12-09T00:00:00.0000000+00:00',
+             NULL, 'Completed; output was not stored.', 0);
+        """;
+    legacySchema.ExecuteNonQuery();
+}
+var migratedTaskStore = new AgentTaskStore(legacyTaskStoreDirectory);
+var migratedLegacyTask = migratedTaskStore.ListTasks().Single(task => task.Id == "legacy-task");
+Check(migratedLegacyTask.Status == AgentTaskStatus.Succeeded &&
+      migratedLegacyTask.PlanId is null && migratedLegacyTask.TaskKey is null &&
+      migratedLegacyTask.DependsOn!.Count == 0,
+    "SQLite schema migration adds plan metadata columns without losing earlier task history");
+
 var structuredHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
     profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, inputJson, token) =>
