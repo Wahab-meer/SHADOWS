@@ -237,7 +237,7 @@ internal sealed class AgentCoordinator
             catch (AggregateException ex)
             {
                 AppLog.Error("agent_tasks.read_only_cancel.failed", ex);
-                return false;
+                return source.IsCancellationRequested;
             }
         }
     }
@@ -344,7 +344,9 @@ internal sealed class AgentCoordinator
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            if (timeoutSource.IsCancellationRequested)
+            if (readOnlyCancellation?.WasUserRequested == true)
+                SetStatus(task, AgentTaskStatus.Cancelled, error: "Read-only task was cancelled from the Sub Agents monitor.");
+            else if (timeoutSource.IsCancellationRequested)
                 SetStatus(task, AgentTaskStatus.Failed,
                     error: $"Task exceeded its {_executionTimeout.TotalSeconds:0.###}-second execution time limit.");
             else
