@@ -44,7 +44,7 @@ public partial class SubAgentsWindow : Window
                 task.Description,
                 task.Status.ToString(),
                 task.UpdatedUtc.ToString("yyyy-MM-dd HH:mm:ss"),
-                task.Error ?? (task.RequiresUserAction ? "Waiting for user action." : "Details not stored.")))
+                task.RequiresUserAction ? "Waiting for user action." : task.Error ?? "Details not stored."))
                 .ToArray();
             TaskCountText.Text = $"{tasks.Count} of 500 retained tasks";
         }
