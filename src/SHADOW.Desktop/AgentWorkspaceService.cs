@@ -83,7 +83,11 @@ internal static class AgentWorkspaceService
         var tempPath = Path.Combine(Path.GetDirectoryName(fullPath)!, "." + Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllText(tempPath, replacementContent, new UTF8Encoding(false));
+            // Never truncate an existing temp file if a collision or pre-created
+            // path is encountered; this operation must exclusively create it.
+            using (var tempStream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var tempWriter = new StreamWriter(tempStream, new UTF8Encoding(false)))
+                tempWriter.Write(replacementContent);
             EnsureNoReparseComponents(workspace, tempPath);
             if (!string.Equals(File.ReadAllText(fullPath), expectedContent, StringComparison.Ordinal))
                 throw new IOException("The file changed during the edit operation; the original was not overwritten.");
