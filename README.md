@@ -21,7 +21,7 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - Approval-gated offline SVG export validates markup and prevents external resources and overwrites.
 - Optional cloud speech recognition follows the selected input culture; cloud speech synthesis uses configured provider, model, and voice.
 
-Chat history and saved memories are stored locally in SQLite and are **not encrypted**. API keys entered in Settings are stored separately in Windows Credential Manager. Diagnostic logs rotate under `%LOCALAPPDATA%\SHADOW\Logs`. Do not store passwords or other secrets in chat.
+Chat history and saved memories are stored locally in SQLite and are **not encrypted**. API keys entered in Settings are stored separately in Windows Credential Manager. Diagnostic logs rotate under `%LOCALAPPDATA%\\SHADOW\\Logs`. Do not store passwords or other secrets in chat.
 
 ## Remaining limitations
 - Wake-word activation is not implemented; voice remains push-to-talk.
@@ -31,7 +31,6 @@ Chat history and saved memories are stored locally in SQLite and are **not encry
 - Windows Actions artifacts are temporary and retained for 14 days; see the [installation guide](docs/INSTALLATION.md) for download and setup steps.
 
 CI install checks use clean hosted runners and temporary folders; they do not verify launching SHADOW or installation on your target PC, nor real microphone, Urdu voice-quality, wake-word, or performance behavior.
-
 
 ## Install a packaged Windows build
 
@@ -75,6 +74,7 @@ Never put secrets in source files or GitHub commits.
 ## Project documentation
 - [Roadmap](ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) — planned Main SHADOW orchestrator, specialist roles, delegation, safety, and delivery phases
 - [AI Chat setup](docs/AI-CHAT-SETUP.md)
 - [Windows installation and setup](docs/INSTALLATION.md)
 - [Urdu and multilingual command guide](docs/URDU-AND-LANGUAGES.md)
@@ -82,7 +82,4 @@ Never put secrets in source files or GitHub commits.
 - [Security policy](SECURITY.md)
 
 ## Hardware approach
-The baseline target is a Windows 11 PC with 4 GB RAM and an older Intel CPU. SHADOW does not bundle a large local LLM. Wake-word and offline model features remain deferred until resource testing demonstrates they are practical.
-
-## Safety
-Computer-control actions remain allow-listed and confirmation-gated. File deletion, overwrite, administrative commands, and system-setting changes are not enabled. Model output and retrieved documents are untrusted and must never be executed directly.
+The baseline target is a Windows 11 PC with 4 GB RAM and an older Intel CPU. SHADOW does not bundle a large local LLM. Wake-word and offline model features remain deferred until resource use and reliability are measured on target hardware.
