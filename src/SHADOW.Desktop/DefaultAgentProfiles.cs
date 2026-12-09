@@ -5,7 +5,7 @@ internal static class DefaultAgentProfiles
     public static IReadOnlyList<AgentProfile> Create() =>
     [
         new("research", "Research Agent",
-            "Research the requested topic. Separate sourced facts from inference. Do not take external actions.",
+            "Use read-only research and analysis tools. Separate sourced facts from inference; do not submit forms, publish, purchase, or change external account data.",
             new HashSet<AgentCapability> { AgentCapability.Research }),
         new("programmer", "Programmer Agent",
             "Inspect and propose bounded software changes. Never apply edits or execute builds without the existing approval-gated workspace tools.",
