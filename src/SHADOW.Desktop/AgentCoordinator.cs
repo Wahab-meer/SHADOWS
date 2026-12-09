@@ -20,6 +20,11 @@ internal sealed class AgentCoordinator
     }
 
     private const int MaxTasksPerRequest = 5;
+    private const long LowMemoryParallelismThresholdBytes = 6L * 1024 * 1024 * 1024;
+
+    /// <summary>Use one concurrent read-only specialist on memory-constrained PCs.</summary>
+    internal static int GetRecommendedParallelism(long totalAvailableMemoryBytes) =>
+        totalAvailableMemoryBytes <= LowMemoryParallelismThresholdBytes ? 1 : 2;
     private const int MaxResultCharacters = 16_000;
     private const int MaxErrorCharacters = 4_000;
     private readonly IReadOnlyDictionary<string, AgentProfile> _profiles;
