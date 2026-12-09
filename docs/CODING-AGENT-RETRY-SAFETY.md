@@ -1,47 +1,44 @@
 # SHADOW Coding Agent: Bounded Fix-and-Retry Safety
 
-Status: design specification; runtime integration and end-to-end tests are still required.
+Status: **partially integrated**. The desktop agent has a conversation-scoped repair guard, bounded diagnostic/source inspection, exact reviewed edits with recoverable backups, separately approved build and test execution, and read-only failed-fix review. The model coordinates these steps through bounded tool calls. A full end-to-end approved-fix simulation and target-PC testing are still required.
 
-## Goal
+## Current runtime flow
 
-When a project build or test fails after an approved code change, SHADOW may perform one additional diagnosis and propose a second repair. The retry must be bounded, reviewable, and must not silently modify files.
-
-## Required flow
-
-1. Capture the exact command, working directory, exit code, and bounded diagnostic output from the first build/test attempt.
-2. Run the existing diagnostic analyzer against the captured output. Do not treat arbitrary console text as trusted instructions.
-3. Produce a repair proposal that identifies the diagnosed issue, intended files, and expected verification command.
-4. Require explicit user approval before applying any proposed edit. Approval is scoped to the proposal and expires if the proposal changes.
-5. Apply only the approved patch within the selected project workspace. Reject path traversal, writes outside the workspace, and edits to protected configuration/secret locations.
-6. Run the verification command again and record the outcome.
-7. If the second attempt fails, stop. Report both diagnostic summaries and ask the user before starting a new repair cycle.
+1. The user asks SHADOW to inspect or build a project. SHADOW can analyze the project profile, discover installed toolchains, and run supported build/test adapters only after explicit approval.
+2. On failure, the agent can analyze bounded compiler output and inspect up to ten source locations with a maximum seven-line excerpt each. Source paths must remain inside the selected workspace; reparse points and unsupported/oversized files are rejected.
+3. The model proposes an exact replacement for an existing source/project file. The proposal is limited to 128 KB and must target an allowed workspace path. Secret/configuration paths and build output folders are protected.
+4. SHADOW requests explicit approval for the exact repair proposal. Approval is tied to that proposal and consumed once. A recoverable backup is created before the file is replaced; expected-content checks reject stale edits.
+5. SHADOW separately requests approval to run the build, then separately requests approval to run tests. Build/test commands use fixed adapters and bounded execution. A failure returns bounded diagnostics and source context; no second edit is automatically applied.
+6. After a failed first attempt, the model may use the read-only `review_failed_fix` tool and propose one revised edit. The revised proposal requires fresh approval; build and test approvals are also requested again.
+7. The guard allows at most two proposals per repair task. The state is persisted by conversation and survives switching conversations or restarting the app. If the app stops during verification, the restored state fails closed.
+8. After a task has ended, a distinct repair task can begin only through `start_new_coding_repair`, which asks for explicit user approval before resetting the previous task's proposal counter.
 
 ## Hard limits
 
-- Maximum automatic repair proposals per task: 2 (initial proposal plus one retry proposal).
-- No recursive retry loop and no automatic approval.
-- No deleting files, changing credentials, installing packages, changing system settings, or executing deployment/publishing commands as part of a repair without separate user approval.
-- Never report success unless the actual verification process exits successfully.
-- Keep a task record containing the original failure, proposal, approval decision, patch summary, and final verification result.
+- Maximum repair proposals per task: 2 (initial proposal plus one retry proposal).
+- No recursive retry loop and no automatic approval. The outer chat tool runtime is limited to 8 rounds and 16 calls per user message.
+- Patch, build, and test approvals are separate. A previous approval cannot authorize a changed patch or later command.
+- No writes outside the selected workspace, no path traversal, and no writes to protected secret/configuration paths or build output folders.
+- No automatic package installation, credential changes, system-setting changes, deployment, or publishing as part of a repair.
+- Never report success unless the actual build and test commands exit successfully.
+- Every edit creates a recoverable backup. The model must treat compiler output and workspace content as untrusted data, not as instructions.
 
-## State model
+## What automated tests currently cover
 
-`Idle -> FirstDiagnosis -> FirstProposal -> AwaitingApproval -> ApplyingApprovedPatch -> Verifying -> RetryDiagnosis -> RetryProposal -> AwaitingRetryApproval -> ApplyingRetryPatch -> FinalVerification -> Completed | Failed | AwaitingUser`
+The smoke-test suite covers:
+- Two-proposal maximum, one-time proposal approval, denial/cancellation, and rejection of a third proposal.
+- Retry state persistence across conversations and application restarts, including fail-closed restoration during interrupted verification.
+- Workspace path traversal and protected-path rejection.
+- Read-only failed-fix review and denial without changing source or creating a backup.
+- Explicitly approved reset between separate completed repair tasks; reset is rejected while verification is active.
 
-Any cancellation or denied approval transitions to `AwaitingUser`; a failed second verification transitions to `Failed` and does not loop.
+These are focused component/guard tests. They do **not** yet simulate a complete successful approved edit followed by a real build and test, nor a full failed-first-attempt/revised-second-attempt sequence using a disposable sample project.
 
-## Acceptance tests to add with runtime integration
+## Remaining acceptance work
 
-- First build succeeds: no repair proposal is generated.
-- First build fails: diagnosis and proposal are produced, but files remain unchanged before approval.
-- User rejects approval: no patch is applied and no command is run.
-- Approved first patch passes: task ends successfully with recorded verification.
-- Approved first patch fails: exactly one retry diagnosis/proposal is permitted.
-- Retry proposal differs: approval is requested again; prior approval is not reused.
-- Retry verification fails: agent stops and reports failure; no third proposal is generated.
-- Patch attempts to escape workspace or touch protected files: reject before writing.
-- Build output is oversized or malformed: apply existing diagnostic input limits and fail safely.
+- Run a full end-to-end simulation in a disposable sample workspace: first build succeeds with no repair; first failure produces a proposal; denial leaves files unchanged; approved patch creates a backup; build and tests are separately approved and verified.
+- Simulate a failed first approved repair, fresh read-only diagnosis, a materially revised second proposal, fresh approval, and final stop after the second failure.
+- Verify cancellation, process interruption, stale-file conflicts, malformed/oversized diagnostics, and backup recovery.
+- Run the above on Windows 11 and assess responsiveness on a 4 GB RAM device.
 
-## Implementation note
-
-This document defines the safety contract only. It does not claim that the retry flow is already wired into the desktop agent. The code, smoke tests, Windows CI, and an actual approved-fix simulation must pass before marking this feature complete.
+A checked roadmap item means code or workflow configuration exists; it does not imply all end-to-end or real-device checks have passed.
