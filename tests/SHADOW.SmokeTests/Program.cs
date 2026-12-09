@@ -1810,14 +1810,27 @@ Check(monitorCancellationResult.Single().Status == AgentTaskStatus.Cancelled &&
       !AgentCoordinator.TryCancelReadOnlyTask(monitorCancellationTask.Id),
     "read-only task cancellation is reflected in history and cannot be repeated after completion");
 
+var unoptedReadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var unoptedReadHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.Id == "research")
+        {
+            unoptedReadStarted.TrySetResult(true);
+            await Task.Delay(Timeout.Infinite, token);
+        }
+        return AgentExecutionResult.Completed("completed");
+    }),
+    StringComparer.OrdinalIgnoreCase);
 var unoptedReadOnlyCoordinator = new AgentCoordinator(
-    agentProfiles, monitorCancellationHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+    agentProfiles, unoptedReadHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 using (var unoptedReadCancellation = new CancellationTokenSource())
 {
     var unoptedReadRun = unoptedReadOnlyCoordinator.DelegateAsync(
         new[] { ("research", "Read-only work without individual-cancel opt-in.") },
         unoptedReadCancellation.Token);
-    await Task.Delay(50);
+    await unoptedReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
     var unoptedReadTask = unoptedReadOnlyCoordinator.GetTasks().Single();
     Check(!AgentCoordinator.TryCancelReadOnlyTask(unoptedReadTask.Id),
         "read-only tasks are not individually cancellable unless their tool is explicitly allow-listed");
