@@ -58,7 +58,7 @@ internal sealed class AgentToolEngine
                     $"Delegate task to {profile.DisplayName}",
                     task.Description),
                 maxParallel: 2,
-                executionTimeout: TimeSpan.FromMinutes(2));
+                executionTimeout: TimeSpan.FromMinutes(6));
         }
     }
 
@@ -260,6 +260,13 @@ internal sealed class AgentToolEngine
                 return AgentToolResult.Failure("Each specialist task requires an arguments object.");
             if (!IsSpecialistToolAllowed(agentId, toolName))
                 return AgentToolResult.Failure($"Tool '{toolName}' is not allowed for the '{agentId}' specialist.");
+            if (toolName == "run_project_build" &&
+                arguments.TryGetProperty("adapter", out var buildAdapter) &&
+                buildAdapter.ValueKind == JsonValueKind.String &&
+                buildAdapter.GetString() is { } adapterName &&
+                (adapterName.Equals("unity", StringComparison.OrdinalIgnoreCase) ||
+                 adapterName.Equals("unreal", StringComparison.OrdinalIgnoreCase)))
+                return AgentToolResult.Failure("Unity and Unreal packaging may run for up to 30 minutes; use the direct approval-gated build tool instead of the six-minute specialist task limit.");
             if ((toolName is "browser_workflow" or "browser_handoff_to_user") && taskArray.GetArrayLength() != 1)
                 return AgentToolResult.Failure("Browser handoff/workflow tasks must be delegated alone so no parallel task continues during a user handoff.");
 
