@@ -275,7 +275,13 @@ internal sealed class AgentToolEngine
                 return AgentToolResult.Failure("A specialist tool request exceeds the 32 KB input limit.");
             var taskKey = ReadOptionalString(item, "task_id", 40);
             var dependsOn = ReadOptionalStringArray(item, "depends_on", 4, 40);
-            requests.Add(new AgentDelegationRequest(agentId, $"Task: {description.Trim()}\nTool: {toolName}", inputJson, taskKey, dependsOn));
+            requests.Add(new AgentDelegationRequest(
+                agentId,
+                $"Task: {description.Trim()}\nTool: {toolName}",
+                inputJson,
+                taskKey,
+                dependsOn,
+                AllowIndividualCancellation: IsSafeReadOnlyCancellationTool(agentId, toolName)));
         }
 
         var results = _specialistCoordinator.DelegateAsync(requests, _cancellationToken)
@@ -335,6 +341,18 @@ internal sealed class AgentToolEngine
             ? AgentExecutionResult.Completed(result.Message, result.RequiresUserAction)
             : AgentExecutionResult.Failed(result.Message);
     }
+
+    private static bool IsSafeReadOnlyCancellationTool(string agentId, string toolName) =>
+        agentId.Equals("research", StringComparison.OrdinalIgnoreCase) &&
+        toolName is (
+            "analyze_project_request" or
+            "search_learned_skills" or
+            "search_course_lessons" or
+            "search_course_progress" or
+            "search_skill_practice" or
+            "list_skill_versions" or
+            "inspect_build_diagnostic_source" or
+            "analyze_build_diagnostics");
 
     private static bool IsSpecialistToolAllowed(string agentId, string toolName) => agentId switch
     {
