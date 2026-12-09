@@ -1694,8 +1694,10 @@ var recoveredTask = restartedTaskStore.ListTasks().Single(task => task.Id == int
 Check(recoveredTask.Status == AgentTaskStatus.Failed &&
       recoveredTask.Error!.Contains("restarted", StringComparison.OrdinalIgnoreCase),
     "SQLite task history survives store recreation and marks unfinished tasks interrupted on restart");
-Check(restartedTaskStore.ListTasks().Any(task => task.Status == AgentTaskStatus.Succeeded && task.Result is not null),
-    "SQLite task history retains completed specialist results across store recreation");
+Check(restartedTaskStore.ListTasks().Any(task =>
+          task.Status == AgentTaskStatus.Succeeded && task.Result is null &&
+          task.Description == "Specialist task"),
+    "SQLite history retains completion status without storing private tool output or task prompts");
 
 var structuredHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
