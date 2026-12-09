@@ -88,7 +88,7 @@
                             <Button x:Name="CancelSelectedTaskButton" Grid.Column="3" Content="Cancel read-only task"
                                     Click="CancelSelectedTask_Click" IsEnabled="False" Margin="8,0,0,0"
                                     Padding="12,6" Background="#512A35" Foreground="White" BorderBrush="#A85B6D"
-                                    ToolTip="Only running Research tasks can be cancelled individually."/>
+                                    ToolTip="Only running, explicitly safe read-only Research tools can be cancelled individually."/>
                         </Grid>
                         <ListView x:Name="HistoryList" Grid.Row="1" SelectionChanged="HistoryList_SelectionChanged"
                                   Background="#0D1727" Foreground="#EAF1FA"
