@@ -977,6 +977,19 @@ finally
 }
 
 
+Check(CloudSpeechRecorder.GetBytesToWrite(0, 4096) == 4096,
+    "cloud voice recorder accepts a normal audio buffer below its disk cap");
+Check(CloudSpeechRecorder.GetBytesToWrite(CloudSpeechRecorder.MaximumRecordingBytes - 1024, 4096) == 1024,
+    "cloud voice recorder truncates the final audio buffer exactly at its disk cap");
+Check(CloudSpeechRecorder.GetBytesToWrite(CloudSpeechRecorder.MaximumRecordingBytes, 4096) == 0 &&
+      CloudSpeechRecorder.GetBytesToWrite(CloudSpeechRecorder.MaximumRecordingBytes + 1, 4096) == 0,
+    "cloud voice recorder refuses audio buffers after reaching its disk cap");
+Check(CloudSpeechRecorder.GetBytesToWrite(0, 0) == 0,
+    "cloud voice recorder safely ignores empty audio buffers");
+await CheckThrowsAsync<ArgumentOutOfRangeException>(
+    () => Task.Run(() => CloudSpeechRecorder.GetBytesToWrite(-1, 100)),
+    "cloud voice recorder rejects invalid negative byte counters");
+
 var speechTestRoot = Path.Combine(Path.GetTempPath(), "SHADOW-SPEECH-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(speechTestRoot);
 try
