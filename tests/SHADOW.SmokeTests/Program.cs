@@ -1473,6 +1473,13 @@ Check(agentProfiles.Count == 5 &&
 Check(!agentProfiles.Single(profile => profile.Id == "research").CanWrite &&
       agentProfiles.Where(profile => profile.Id != "research").All(profile => profile.CanWrite),
     "multi-agent profiles classify research as read-only and execution roles as write-capable");
+Check(AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "analyze_project_request") &&
+      AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "search_course_lessons") &&
+      !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "browser_navigate") &&
+      !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "discover_toolchains") &&
+      !AgentToolEngine.IsSafeReadOnlyCancellationTool("programmer", "analyze_build_diagnostics"),
+    "individual cancellation allow-list includes only pure read-only Research tools");
+
 var coordinatorTaskStoreDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-COORDINATOR-" + Guid.NewGuid().ToString("N"));
 var coordinatorTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory, persistEnabled: false);
 var agentCalls = new System.Collections.Concurrent.ConcurrentBag<string>();
