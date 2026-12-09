@@ -17,6 +17,14 @@ internal sealed class CloudSpeechRecorder : IDisposable
 
     public string FilePath { get; }
 
+    internal static int GetBytesToWrite(long bytesWritten, int incomingBytes)
+    {
+        if (bytesWritten < 0) throw new ArgumentOutOfRangeException(nameof(bytesWritten));
+        if (incomingBytes <= 0) return 0;
+        var remaining = MaximumRecordingBytes - Math.Min(bytesWritten, MaximumRecordingBytes);
+        return (int)Math.Min(incomingBytes, remaining);
+    }
+
     public CloudSpeechRecorder(int deviceNumber)
     {
         FilePath = Path.Combine(Path.GetTempPath(), $"shadow-voice-{Guid.NewGuid():N}.wav");
@@ -44,14 +52,13 @@ internal sealed class CloudSpeechRecorder : IDisposable
         lock (_gate)
         {
             if (_disposed || _limitExceeded || e.BytesRecorded <= 0) return;
-            var remaining = MaximumRecordingBytes - _bytesWritten;
-            if (remaining <= 0)
+            var bytesToWrite = GetBytesToWrite(_bytesWritten, e.BytesRecorded);
+            if (bytesToWrite <= 0)
             {
-                _limitExceeded = true;
+                _limitExceeded = e.BytesRecorded > 0;
                 return;
             }
 
-            var bytesToWrite = (int)Math.Min(e.BytesRecorded, remaining);
             _writer.Write(e.Buffer, 0, bytesToWrite);
             _bytesWritten += bytesToWrite;
             if (bytesToWrite < e.BytesRecorded) _limitExceeded = true;
