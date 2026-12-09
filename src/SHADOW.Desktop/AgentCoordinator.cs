@@ -5,7 +5,7 @@ namespace SHADOW.Desktop;
 /// <summary>
 /// Lightweight, bounded coordinator for specialist profiles. It delegates only to
 /// explicitly registered handlers; no agent can invoke another agent or arbitrary tool.
-/// Read-only tasks may run concurrently; write-capable tasks are serialized.
+/// Read-only tasks may run concurrently; write-capable tasks execute exclusively.
 /// </summary>
 internal sealed class AgentCoordinator
 {
