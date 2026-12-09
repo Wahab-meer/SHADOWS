@@ -27,6 +27,7 @@
 - [x] Settings diagnostics show whether the selected Windows speech recognizer and spoken voice are actually installed
 - [x] Automatic spoken-voice choice distinguishes Urdu script from English text and respects explicit language selection
 - [x] Optional cloud speech-to-text for user-confirmed WAV recordings using HTTPS, configured credentials, a 24 MB recording-time hard cap (below the provider's 25 MB upload ceiling), sample-aligned PCM truncation, and a language hint derived from the selected culture (including Urdu, English, and Chinese)
+- [x] Allow users to discard an online voice recording locally without uploading it; the recorder also enforces a single stop path when manual stop and automatic size-limit stop race
 - [x] Configurable cloud speech synthesis for chat replies with model and voice selection; smoke tests verify an Urdu-text request, while actual voice quality depends on the chosen provider voice
 - [ ] Offline Urdu recognition and target-device verification of natural Urdu speech quality
 - [x] Local Windows speech-to-text and text-to-speech adapters
