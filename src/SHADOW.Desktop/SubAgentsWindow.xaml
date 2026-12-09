@@ -66,7 +66,7 @@
                 <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="210"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="TASK EXECUTION HISTORY" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
+                        <TextBlock Text="TASK PLAN &amp; EXECUTION HISTORY" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
                         <TextBlock x:Name="TaskCountText" Text="0 tasks" Foreground="#91A0B8" FontSize="11" Margin="0,4,0,0"/>
                     </StackPanel>
                     <TextBox x:Name="SearchBox" Grid.Column="1" Height="34" Margin="8,0" Padding="9,6"
@@ -88,11 +88,13 @@
                           BorderBrush="#263B55" BorderThickness="1" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Header="Specialist" DisplayMemberBinding="{Binding Agent}" Width="125"/>
-                            <GridViewColumn Header="Task / Tool" DisplayMemberBinding="{Binding Task}" Width="250"/>
-                            <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="110"/>
-                            <GridViewColumn Header="Updated (UTC)" DisplayMemberBinding="{Binding Updated}" Width="165"/>
-                            <GridViewColumn Header="Note" DisplayMemberBinding="{Binding Note}" Width="300"/>
+                            <GridViewColumn Header="Specialist" DisplayMemberBinding="{Binding Agent}" Width="115"/>
+                            <GridViewColumn Header="Plan" DisplayMemberBinding="{Binding Plan}" Width="85"/>
+                            <GridViewColumn Header="Task / Tool" DisplayMemberBinding="{Binding Task}" Width="220"/>
+                            <GridViewColumn Header="Depends On" DisplayMemberBinding="{Binding Dependencies}" Width="145"/>
+                            <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="100"/>
+                            <GridViewColumn Header="Updated (UTC)" DisplayMemberBinding="{Binding Updated}" Width="155"/>
+                            <GridViewColumn Header="Note" DisplayMemberBinding="{Binding Note}" Width="250"/>
                         </GridView>
                     </ListView.View>
                 </ListView>
