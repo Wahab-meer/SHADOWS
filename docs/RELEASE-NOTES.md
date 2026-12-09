@@ -11,6 +11,7 @@ This document describes the current CI-built Windows preview on the `codex/compl
 - Approval-gated browser actions and human handoff for CAPTCHA, one-time-code, and payment steps.
 - Workspace-constrained coding tools, approved build/test adapters, bounded diagnostics, and recoverable file edits.
 - Five tool-backed specialist roles (Research, Programmer, Computer, Files, Testing), bounded delegation, dependency validation, and a local task monitor.
+- Memory-aware specialist scheduling: one concurrent read-only task on runtime memory limits at or below 6 GiB; up to two above that threshold.
 - Reviewed skills/course notes and approval-gated offline SVG export.
 
 ## Packaging verification
