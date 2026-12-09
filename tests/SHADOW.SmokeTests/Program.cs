@@ -1469,17 +1469,17 @@ Check(agentProfiles.Count == 5 &&
       agentProfiles.Select(profile => profile.Id).ToHashSet(StringComparer.OrdinalIgnoreCase)
           .SetEquals(new[] { "research", "programmer", "computer", "files", "testing" }),
     "multi-agent foundation registers five focused specialist profiles");
-Check(agentProfiles.Single(profile => profile.Id == "programmer").CanWrite &&
-      !agentProfiles.Single(profile => profile.Id == "testing").CanWrite,
-    "multi-agent profiles distinguish write-capable roles from read-only testing");
+Check(!agentProfiles.Single(profile => profile.Id == "research").CanWrite &&
+      agentProfiles.Where(profile => profile.Id != "research").All(profile => profile.CanWrite),
+    "multi-agent profiles classify research as read-only and execution roles as write-capable");
 var agentCalls = new System.Collections.Concurrent.ConcurrentBag<string>();
 var agentHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
-    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)((description, token) =>
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, token) =>
     {
         token.ThrowIfCancellationRequested();
-        agentCalls.Add(profile.Id + ":" + description);
-        return Task.FromResult(AgentExecutionResult.Completed(profile.DisplayName + " completed: " + description));
+        agentCalls.Add(profile.Id + ":" + task.Description);
+        return Task.FromResult(AgentExecutionResult.Completed(profile.DisplayName + " completed: " + task.Description));
     }),
     StringComparer.OrdinalIgnoreCase);
 var coordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true);
@@ -1507,7 +1507,7 @@ await CheckThrowsAsync<ArgumentOutOfRangeException>(
     "agent coordinator bounds the number of tasks in one delegation request");
 var failingHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
-    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)((_, _) =>
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, _, _) =>
         Task.FromResult(AgentExecutionResult.Failed("simulated specialist failure"))),
     StringComparer.OrdinalIgnoreCase);
 var failingCoordinator = new AgentCoordinator(agentProfiles, failingHandlers, (_, _) => true);
@@ -1517,7 +1517,7 @@ Check(failedTask.Single().Status == AgentTaskStatus.Failed &&
     "agent coordinator records specialist failures without claiming success");
 await CheckThrowsAsync<ArgumentException>(
     () => Task.Run(() => new AgentCoordinator(agentProfiles,
-        new Dictionary<string, Func<string, CancellationToken, Task<AgentExecutionResult>>>(),
+        new Dictionary<string, Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>>(),
         (_, _) => true)),
     "agent coordinator refuses profiles without registered execution handlers");
 
@@ -1525,7 +1525,7 @@ var activeReadOnly = 0;
 var peakReadOnly = 0;
 var concurrencyHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
-    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)(async (_, token) =>
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
     {
         if (profile.CanWrite) return AgentExecutionResult.Completed("write complete");
         var active = Interlocked.Increment(ref activeReadOnly);
@@ -1547,7 +1547,7 @@ var concurrentCoordinator = new AgentCoordinator(agentProfiles, concurrencyHandl
 var concurrentResults = await concurrentCoordinator.DelegateAsync(new[]
 {
     ("research", "Read source A."),
-    ("testing", "Read source B.")
+    ("research", "Read source B.")
 });
 Check(concurrentResults.All(task => task.Status == AgentTaskStatus.Succeeded) && peakReadOnly == 2,
     "agent coordinator runs approved read-only specialists concurrently within its configured limit");
@@ -1586,7 +1586,7 @@ Check(preCancelledCoordinator.GetTasks().Count == 2 &&
 
 var blockingHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
-    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)(async (_, token) =>
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
     {
         await Task.Delay(Timeout.Infinite, token);
         return AgentExecutionResult.Completed("unexpected completion");
@@ -1616,7 +1616,7 @@ Check(timedOut.Single().Status == AgentTaskStatus.Failed &&
 
 var oversizedOutputHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
-    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)((_, _) =>
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, _, _) =>
         Task.FromResult(AgentExecutionResult.Completed(new string('x', 20_000)))),
     StringComparer.OrdinalIgnoreCase);
 var boundedOutputCoordinator = new AgentCoordinator(agentProfiles, oversizedOutputHandlers, (_, _) => true);
