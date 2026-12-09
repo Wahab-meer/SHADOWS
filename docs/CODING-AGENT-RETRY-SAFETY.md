@@ -27,6 +27,8 @@ Status: **partially integrated**. The desktop agent has a conversation-scoped re
 
 The smoke-test suite covers:
 - Two-proposal maximum, one-time proposal approval, denial/cancellation, and rejection of a third proposal.
+- Approval-dialog cancellation for a patch releases the pending slot without editing or backing up files; cancelling build approval closes verification and preserves the recoverable backup.
+- Cancellation of unrelated long-running tools remains observable by the caller rather than being swallowed as an ordinary tool failure.
 - Retry state persistence across conversations and application restarts, including fail-closed restoration during interrupted verification.
 - Workspace path traversal and protected-path rejection.
 - Read-only failed-fix review and denial without changing source or creating a backup.
