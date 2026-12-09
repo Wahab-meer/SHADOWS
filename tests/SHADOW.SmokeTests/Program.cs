@@ -1521,6 +1521,37 @@ await CheckThrowsAsync<ArgumentException>(
         (_, _) => true)),
     "agent coordinator refuses profiles without registered execution handlers");
 
+var activeReadOnly = 0;
+var peakReadOnly = 0;
+var concurrencyHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)(async (_, token) =>
+    {
+        if (profile.CanWrite) return AgentExecutionResult.Completed("write complete");
+        var active = Interlocked.Increment(ref activeReadOnly);
+        int observed;
+        do
+        {
+            observed = peakReadOnly;
+            if (observed >= active) break;
+        } while (Interlocked.CompareExchange(ref peakReadOnly, active, observed) != observed);
+        try
+        {
+            await Task.Delay(100, token);
+            return AgentExecutionResult.Completed("read complete");
+        }
+        finally { Interlocked.Decrement(ref activeReadOnly); }
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var concurrentCoordinator = new AgentCoordinator(agentProfiles, concurrencyHandlers, (_, _) => true, maxParallel: 2);
+var concurrentResults = await concurrentCoordinator.DelegateAsync(new[]
+{
+    ("research", "Read source A."),
+    ("testing", "Read source B.")
+});
+Check(concurrentResults.All(task => task.Status == AgentTaskStatus.Succeeded) && peakReadOnly == 2,
+    "agent coordinator runs approved read-only specialists concurrently within its configured limit");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
