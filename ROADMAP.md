@@ -54,11 +54,13 @@
 ## Milestone 6 — Packaging and release
 - [x] Add Inno Setup installer definition
 - [x] Add CI workflow for self-contained x64 and x86 packages/installers
-- [x] Verify initial x64 and x86 package generation in GitHub Actions; repeat against the final release commit
+- [x] Verify x64 and x86 package generation in GitHub Actions at commit d09f54e (release run 574)
+- [ ] Rebuild and verify x64/x86 installers against the latest coding-agent repair changes
 - [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
 - [ ] Code signing
 - [ ] Low-memory performance testing
-- [ ] Final user documentation and release notes
+- [x] Windows x64/x86 installer download, installation, upgrade, and uninstall guide
+- [ ] Final release notes and remaining user documentation
 
 ## Milestone 7 — Mobile and multi-device access (planned; not implemented)
 - [ ] Secure device identity, QR/one-time pairing, device list, and revocation
@@ -89,6 +91,7 @@
 - [x] Chat-integrated tool/function calling with bounded 8-round / 16-call runtime and per-action approvals
 - [ ] Full IDE-aware coding agent: autonomous diagnostic analysis, propose targeted fixes, and bounded verified retry loop
 - [x] Approval-gated single-fix verification cycle: apply exact reviewed edit with backup, separately approve build and test, stop on failure, and return bounded diagnostics/source context; no autonomous second edit
+- [x] Explicitly approval-gated start of a separate repair task after the prior two-proposal repair task has ended
 - [x] Read-only failed-fix review: compare the previous change summary with fresh bounded diagnostics/source context and prepare a revised proposal; no automatic edits or commands
 - [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
