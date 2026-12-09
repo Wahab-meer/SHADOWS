@@ -1,6 +1,6 @@
 # SHADOW Coding Agent: Bounded Fix-and-Retry Safety
 
-Status: design specification; runtime integration and end-to-end tests are still required.
+Status: the bounded two-proposal runtime is integrated with exact-edit review, separate build/test approvals, recoverable backups, persisted per-conversation limits, fail-closed restart behavior, and smoke tests for guard and path safety. An end-to-end approved-fix simulation and target-workspace verification remain outstanding.
 
 ## Goal
 
@@ -30,7 +30,7 @@ When a project build or test fails after an approved code change, SHADOW may per
 
 Any cancellation or denied approval transitions to `AwaitingUser`; a failed second verification transitions to `Failed` and does not loop.
 
-## Acceptance tests to add with runtime integration
+## Remaining end-to-end acceptance tests
 
 - First build succeeds: no repair proposal is generated.
 - First build fails: diagnosis and proposal are produced, but files remain unchanged before approval.
