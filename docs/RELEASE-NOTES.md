@@ -40,3 +40,14 @@ On a 64-bit Windows 10/11 PC, use the x64 package. Begin with dashboard startup,
 - API keys are stored separately in the current Windows user's Credential Manager.
 - Uninstalling the application preserves SHADOW user data under `%LOCALAPPDATA%\SHADOW` and does not automatically remove the saved API credential.
 - Do not put passwords or other secrets into chat or memory. Remove the saved API key from SHADOW Settings before uninstalling if you want to revoke it.
+
+
+## Verified CI run (2026-12-09)
+
+The final documented preview commit for this run, `726416fe83f61f03924c846e27086e6fe06ec13b`, completed both workflows successfully:
+
+- [Windows build and smoke tests](https://github.com/Wahab-meer/SHADOWS/actions/runs/48268733056) — passed.
+- [Windows x86/x64 release packages](https://github.com/Wahab-meer/SHADOWS/actions/runs/48268733104) — passed. Both architecture jobs completed self-contained publish, installer creation, install/reinstall/uninstall smoke tests, and artifact uploads.
+- Uploaded artifacts: `SHADOW-Setup-x64`, `SHADOW-win-x64-portable`, `SHADOW-Setup-x86`, and `SHADOW-win-x86-portable`.
+
+The GitHub Actions artifacts are temporary CI downloads (not a permanent public release). Use the x64 artifact for 64-bit Windows. The installer remains unsigned. Successful hosted-runner installer checks do not replace a real Windows 11 GUI, microphone, upgrade, and 4 GB RAM test.
