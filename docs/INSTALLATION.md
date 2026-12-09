@@ -28,6 +28,8 @@ Pull-request and manual workflow artifacts are retained for 14 days. Use the wor
 
 Cloud AI, online speech recognition, and cloud speech synthesis need a compatible provider, a valid API key, network access, and provider support for the selected model. Usage may incur provider charges. Never paste API keys into chat, screenshots, source files, or public issues.
 
+On PCs with a .NET runtime memory limit of 6 GiB or less, SHADOW automatically limits specialist read-only concurrency to one task to reduce memory pressure. On a 4 GB PC, close other heavy applications and avoid running browser automation and builds at the same time. This is a conservative scheduling safeguard, not a substitute for real-device performance testing.
+
 ## Voice setup and privacy
 
 - Select an input language and microphone in **Settings** or the Voice window.
