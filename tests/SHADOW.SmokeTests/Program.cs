@@ -225,6 +225,60 @@ try
     Check(selectedLesson is not null && selectedLesson.Transcript.Contains("lift, gamma, and gain") &&
           selectedLesson.StartSeconds == 125 && selectedLesson.EndSeconds == 210,
         "course notebook can load the exact reviewed lesson excerpt by ID for skill capture");
+    Check(await lessonStore.GetByIdAsync(999999) is null,
+        "course notebook returns no lesson for an unknown capture ID");
+    var lessonSource = CourseSkillCapturePolicy.FormatSource(selectedLesson!);
+    Check(lessonSource.Contains("https://www.youtube.com/watch?v=example") &&
+          lessonSource.Contains("125-210 seconds") && lessonSource.Contains("Color wheels"),
+        "lesson skill source attribution preserves the exact URL, section, and transcript time range");
+    string captureApprovalDetails = "";
+    var captureAgent = new AgentToolEngine((_, details) =>
+    {
+        captureApprovalDetails = details;
+        return true;
+    }, courseLessonStore: lessonStore, skillLibraryStore: skillStore);
+    var captureResult = captureAgent.Execute("capture_skill_from_lesson",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            lesson_id = lessonId,
+            name = "Color wheel correction",
+            category = "Color Grading",
+            summary = "Use separate controls for lift, gamma, and gain.",
+            techniques = "Adjust lift, gamma, and gain independently. Verify exposure with scopes.",
+            examples = "Compare the result before and after."
+        }));
+    var capturedSkills = await skillStore.SearchAsync("Color wheel correction");
+    Check(captureResult.IsSuccess && capturedSkills.Count == 1 &&
+          capturedSkills[0].Source == lessonSource &&
+          captureApprovalDetails.Contains("https://www.youtube.com/watch?v=example") &&
+          captureApprovalDetails.Contains("Adjust lift, gamma, and gain independently") &&
+          captureApprovalDetails.Contains("Adjust lift, gamma, and gain independently. Verify exposure with scopes."),
+        "approved lesson skill capture previews evidence and saves the source-attributed reviewed skill");
+    var deniedCaptureAgent = new AgentToolEngine((_, _) => false,
+        courseLessonStore: lessonStore, skillLibraryStore: skillStore);
+    var deniedCapture = deniedCaptureAgent.Execute("capture_skill_from_lesson",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            lesson_id = lessonId,
+            name = "Denied lesson skill",
+            category = "Color Grading",
+            summary = "Not approved",
+            techniques = "Do not persist."
+        }));
+    Check(!deniedCapture.IsSuccess &&
+          (await skillStore.SearchAsync("Denied lesson skill")).Count == 0,
+        "denied lesson skill capture writes no learned skill");
+    var missingCapture = captureAgent.Execute("capture_skill_from_lesson",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            lesson_id = 999999,
+            name = "Missing lesson",
+            category = "General",
+            summary = "Missing",
+            techniques = "Missing."
+        }));
+    Check(!missingCapture.IsSuccess,
+        "lesson skill capture rejects unknown lesson IDs before asking for approval");
     await CheckThrowsAsync<ArgumentException>(
         () => lessonStore.SaveAsync("Unsafe source", "http://example.com", "Web", "",
             "Transcript excerpt", "", 0, 10),

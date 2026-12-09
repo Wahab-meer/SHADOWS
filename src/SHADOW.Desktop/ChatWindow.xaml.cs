@@ -524,8 +524,10 @@ public partial class ChatWindow : Window
             _history.Add(new ChatMessage("assistant", streamedText.ToString()));
             TrimHistory();
             if (await SaveHistorySafelyAsync())
-                StatusText.Text = "Connected • Response received • Conversation saved on this PC.";
-            if (SpeakRepliesCheckBox.IsChecked == true)
+                StatusText.Text = userActionRequired
+                    ? "Browser handoff • Complete the step yourself, then tell SHADOW to continue. Conversation saved on this PC."
+                    : "Connected • Response received • Conversation saved on this PC.";
+            if (!userActionRequired && SpeakRepliesCheckBox.IsChecked == true)
                 await SpeakAssistantReplyAsync(streamedText.ToString());
             AppLog.Info("chat.request.completed", $"status={lastStatusCode} chars={streamedText.Length} toolCalls={toolCallCount}");
         }

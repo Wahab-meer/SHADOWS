@@ -111,7 +111,7 @@
 - [x] Resumable course checkpoints with source deduplication, saved position/status, searchable progress, and no-backwards checkpoint updates
 - [ ] Automated course/video intake with transcript or captions, chunked analysis, source/time references, and resumable progress
 - [x] Approval-gated saving of reviewed course transcript excerpts into the local lesson notebook
-- [ ] User-approved skill capture from lessons and practical demonstrations
+- [x] Approval-gated reusable skill capture from an exact saved lesson excerpt; previews transcript, notes, proposal, URL, and time range, and preserves source attribution without model-weight changes
 - [ ] Skill retrieval in task planning and cross-session application
 - [x] Append-only skill practice records with success/partial/failed outcome, 1–5 rating, bounded feedback, and skill ownership validation
 - [x] Approval-gated practice feedback recording and read-only review history tools

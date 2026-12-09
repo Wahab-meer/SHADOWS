@@ -14,15 +14,21 @@ internal sealed class AgentToolEngine
     private readonly Func<string, string, bool> _requestApproval;
     private readonly CancellationToken _cancellationToken;
     private readonly CodingAgentRetryGuard _codingRetryGuard;
+    private readonly CourseLessonStore _courseLessonStore;
+    private readonly SkillLibraryStore _skillLibraryStore;
 
     public AgentToolEngine(
         Func<string, string, bool> requestApproval,
         CancellationToken cancellationToken = default,
-        CodingAgentRetryGuard? codingRetryGuard = null)
+        CodingAgentRetryGuard? codingRetryGuard = null,
+        CourseLessonStore? courseLessonStore = null,
+        SkillLibraryStore? skillLibraryStore = null)
     {
         _requestApproval = requestApproval ?? throw new ArgumentNullException(nameof(requestApproval));
         _cancellationToken = cancellationToken;
         _codingRetryGuard = codingRetryGuard ?? new CodingAgentRetryGuard();
+        _courseLessonStore = courseLessonStore ?? new CourseLessonStore();
+        _skillLibraryStore = skillLibraryStore ?? new SkillLibraryStore();
     }
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
@@ -41,6 +47,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"request":{"type":"string","minLength":1,"maxLength":4000,"description":"Plain-language description of the software the user wants built"}},"required":["request"],"additionalProperties":false}"""),
         new("save_learned_skill", "Save a reusable skill distilled from a user-provided lesson or demonstration into SHADOW's local skill library. Requires explicit approval; this stores procedural notes and does not train model weights.",
             """{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"source":{"type":"string","maxLength":500},"summary":{"type":"string","minLength":1,"maxLength":4000},"techniques":{"type":"string","minLength":1,"maxLength":8000},"examples":{"type":"string","maxLength":8000}},"required":["name","category","summary","techniques"],"additionalProperties":false}"""),
+        new("capture_skill_from_lesson", "Create a reusable skill from an exact saved course lesson excerpt. SHADOW shows the lesson source, transcript excerpt, notes, and proposed skill for explicit approval; the saved skill retains the lesson URL and time range. This stores notes, not model training.",
+            """{"type":"object","properties":{"lesson_id":{"type":"integer","minimum":1},"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"summary":{"type":"string","minLength":1,"maxLength":2000},"techniques":{"type":"string","minLength":1,"maxLength":4000},"examples":{"type":"string","maxLength":2000}},"required":["lesson_id","name","category","summary","techniques"],"additionalProperties":false}"""),
         new("search_learned_skills", "Search SHADOW's saved procedural skills by topic or category. Read-only.",
             """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"category":{"type":"string","maxLength":60},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
         new("delete_learned_skill", "Delete one saved skill by its exact numeric ID after explicit user approval.",
@@ -133,6 +141,7 @@ internal sealed class AgentToolEngine
                 "discover_toolchains" => AgentToolResult.Success(ToolchainDiscovery.Discover(ReadOptionalString(root, "profile_id", 80))),
                 "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
                 "save_learned_skill" => SaveLearnedSkill(root),
+                "capture_skill_from_lesson" => CaptureSkillFromLesson(root),
                 "search_learned_skills" => SearchLearnedSkills(root),
                 "delete_learned_skill" => DeleteLearnedSkill(root),
                 "record_skill_practice" => RecordSkillPractice(root),
@@ -636,6 +645,48 @@ internal sealed class AgentToolEngine
         WriteAudit("completed", "save_learned_skill", "skill_id=" + id);
         return AgentToolResult.Success("Saved reviewed skill '" + name + "' with ID " + id +
             " in the local skill library. This is persistent knowledge retrieval, not model-weight training.");
+    }
+
+    private AgentToolResult CaptureSkillFromLesson(JsonElement root)
+    {
+        var lessonId = ReadRequiredInt(root, "lesson_id");
+        var lesson = _courseLessonStore.GetByIdAsync(lessonId).GetAwaiter().GetResult();
+        if (lesson is null)
+            return AgentToolResult.Failure("The selected course lesson ID was not found. Search the course notebook and choose an exact lesson ID.");
+
+        var name = ReadRequiredString(root, "name");
+        var category = ReadRequiredString(root, "category");
+        var summary = ReadContentString(root, "summary");
+        var techniques = ReadContentString(root, "techniques");
+        var examples = ReadOptionalString(root, "examples", 2000);
+        if (name.Length > 120 || category.Length > 60 || summary.Length > 2000 || techniques.Length > 4000)
+            return AgentToolResult.Failure("The proposed skill exceeds its field size limit; shorten it before requesting approval.");
+
+        var source = CourseSkillCapturePolicy.FormatSource(lesson);
+        var approvalDetails = string.Join(Environment.NewLine,
+        [
+            "Lesson: " + lesson.Title + " (" + lesson.Platform + ")",
+            "Source attribution: " + source,
+            "Saved transcript excerpt: " + lesson.Transcript,
+            string.IsNullOrWhiteSpace(lesson.Notes) ? null : "Lesson notes: " + lesson.Notes,
+            "Proposed skill: " + name + " [" + category + "]",
+            "Summary: " + summary,
+            "Techniques: " + techniques,
+            string.IsNullOrWhiteSpace(examples) ? null : "Examples: " + examples
+        ].Where(line => line is not null)!);
+        if (!_requestApproval("Capture reviewed course lesson as a reusable skill", approvalDetails))
+        {
+            WriteAudit("denied", "capture_skill_from_lesson", "lesson_id=" + lessonId);
+            return AgentToolResult.Failure("The user denied permission; no skill was saved.");
+        }
+        if (!WriteAudit("approved", "capture_skill_from_lesson", "lesson_id=" + lessonId))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+
+        var id = _skillLibraryStore.SaveAsync(name, category, source, summary, techniques, examples)
+            .GetAwaiter().GetResult();
+        WriteAudit("completed", "capture_skill_from_lesson", "lesson_id=" + lessonId + "; skill_id=" + id);
+        return AgentToolResult.Success("Saved reviewed skill '" + name + "' with ID " + id +
+            ". Its source records the exact lesson URL and transcript time range; SHADOW did not train model weights.");
     }
 
     private AgentToolResult SearchLearnedSkills(JsonElement root)
