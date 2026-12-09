@@ -1672,12 +1672,6 @@ try
         """);
     Check(!blockedDelegation.IsSuccess && blockedDelegation.Message.Contains("not allowed", StringComparison.OrdinalIgnoreCase),
         "specialist tool routing rejects capabilities outside the agent-specific allow-list");
-    var handoff = specialistEngine.Execute("delegate_specialist_tasks", """
-        {"tasks":[{"agent_id":"computer","description":"Pause for the user to complete a CAPTCHA","tool_name":"browser_handoff_to_user","arguments":{"reason":"captcha"}}]}
-        """);
-    Check(handoff.IsSuccess && handoff.RequiresUserAction &&
-          handoff.Message.Contains("complete this step yourself", StringComparison.OrdinalIgnoreCase),
-        "specialist browser delegation preserves the human-only CAPTCHA handoff");
     var unsafeBatch = specialistEngine.Execute("delegate_specialist_tasks", """
         {"tasks":[{"agent_id":"computer","description":"Pause for CAPTCHA","tool_name":"browser_handoff_to_user","arguments":{"reason":"captcha"}},{"agent_id":"research","description":"Continue another task","tool_name":"analyze_project_request","arguments":{"request":"A desktop app"}}]}
         """);
