@@ -1592,6 +1592,28 @@ Check(deniedDependencyResults.Single(task => task.Description == "Deny prerequis
       deniedDependencyResults.Single(task => task.Description == "Skip denied dependent").Status == AgentTaskStatus.Cancelled,
     "agent coordinator cancels dependent tasks when the user denies a prerequisite");
 
+var deniedPrerequisiteCalls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+var deniedPrerequisiteHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, _) =>
+    {
+        deniedPrerequisiteCalls.Enqueue(task.Description);
+        return Task.FromResult(AgentExecutionResult.Completed("unexpected execution"));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var deniedPrerequisiteCoordinator = new AgentCoordinator(
+    agentProfiles, deniedPrerequisiteHandlers,
+    (_, task) => task.Description != "Deny prerequisite",
+    taskStore: coordinatorTaskStore);
+var deniedPrerequisiteResults = await deniedPrerequisiteCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("research", "Deny prerequisite", TaskKey: "denied-root"),
+    new AgentDelegationRequest("testing", "Skip denied dependent", TaskKey: "denied-child", DependsOn: new[] { "denied-root" })
+});
+Check(deniedPrerequisiteResults.All(task => task.Status == AgentTaskStatus.Cancelled) &&
+      deniedPrerequisiteCalls.IsEmpty,
+    "agent coordinator cancels dependent tasks when a prerequisite is denied without invoking handlers");
+
 var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false, taskStore: coordinatorTaskStore);
 var denied = await deniedCoordinator.DelegateAsync(new[] { ("programmer", "Modify a source file.") });
 Check(denied.Single().Status == AgentTaskStatus.Cancelled &&
