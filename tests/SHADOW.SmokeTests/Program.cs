@@ -1085,12 +1085,21 @@ finally
 }
 
 
+Check(SpeechLanguageSupport.ToTranscriptionLanguageCode("ur-PK") == "ur" &&
+      SpeechLanguageSupport.ToTranscriptionLanguageCode("en-GB") == "en" &&
+      SpeechLanguageSupport.ToTranscriptionLanguageCode("zh-CN") == "zh",
+    "selected speech cultures map to valid two-letter transcription language codes");
+await CheckThrowsAsync<ArgumentException>(
+    () => Task.Run(() => SpeechLanguageSupport.ToTranscriptionLanguageCode("not-a-culture")),
+    "cloud transcription rejects unknown speech cultures");
+
 var speechTestRoot = Path.Combine(Path.GetTempPath(), "SHADOW-SPEECH-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(speechTestRoot);
 try
 {
     var wavPath = Path.Combine(speechTestRoot, "sample.wav");
     await File.WriteAllBytesAsync(wavPath, [0x52, 0x49, 0x46, 0x46]);
+    var expectedCloudLanguage = "ur";
     var speechHandler = new StubHttpMessageHandler(async request =>
     {
         var body = await request.Content!.ReadAsStringAsync();
@@ -1100,15 +1109,16 @@ try
               request.Headers.Authorization.Parameter == "test-api-key",
             "Urdu transcription sends the configured API key as a bearer credential");
         Check(body.Contains("test-urdu-model", StringComparison.Ordinal) &&
-              body.Contains("ur", StringComparison.Ordinal) &&
               body.Contains("model", StringComparison.OrdinalIgnoreCase) &&
-              body.Contains("language", StringComparison.OrdinalIgnoreCase),
-            "Urdu transcription explicitly sends the selected model and Urdu language code");
+              body.Contains($"name=\"language\"\\r\\n\\r\\n{expectedCloudLanguage}\\r\\n", StringComparison.Ordinal),
+            "cloud transcription sends the configured model and selected speech language code");
         Check(body.Contains("sample.wav", StringComparison.Ordinal),
             "Urdu transcription uploads the selected WAV recording");
         return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent("{\"text\":\"السلام علیکم\"}", System.Text.Encoding.UTF8, "application/json")
+            Content = new StringContent(
+                expectedCloudLanguage == "ur" ? "{\"text\":\"السلام علیکم\"}" : "{\"text\":\"hello\"}",
+                System.Text.Encoding.UTF8, "application/json")
         };
     });
     using (var speechClient = new HttpClient(speechHandler))
@@ -1116,7 +1126,12 @@ try
         var transcript = await new CloudSpeechTranscriptionService(speechClient)
             .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-urdu-model");
         Check(transcript == "السلام علیکم",
-            "Urdu transcription returns the provider's Urdu text without language substitution");
+            "cloud Urdu transcription returns the provider's original-language text");
+        expectedCloudLanguage = "en";
+        var englishTranscript = await new CloudSpeechTranscriptionService(speechClient)
+            .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-english-model", "en-GB");
+        Check(englishTranscript == "hello",
+            "cloud transcription honors an explicitly selected English speech culture");
     }
 
     var blockedHandler = new StubHttpMessageHandler(_ =>
