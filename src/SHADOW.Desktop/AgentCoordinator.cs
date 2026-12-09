@@ -200,8 +200,8 @@ internal sealed class AgentCoordinator
         return planned.Select(item => _tasks[item.Task.Id]).ToArray();
     }
 
-    private static bool IsValidTaskKey(string key) =>
-        key.Length is >= 1 and <= 40 &&
+    private static bool IsValidTaskKey(string? key) =>
+        !string.IsNullOrWhiteSpace(key) && key.Length <= 40 &&
         key.All(character =>
             character is >= 'a' and <= 'z' or
                 >= 'A' and <= 'Z' or
