@@ -1715,7 +1715,9 @@ try
         """);
     Check(researchDelegation.IsSuccess &&
           researchDelegation.Message.Contains("Research Agent [Succeeded]") &&
-          specialistApprovals.Any(value => value.StartsWith("Delegate task to Research Agent|", StringComparison.Ordinal)),
+          specialistApprovals.Any(value =>
+              value.StartsWith("Delegate task to Research Agent|", StringComparison.Ordinal) &&
+              value.Contains("Tool: analyze_project_request", StringComparison.Ordinal)),
         "research specialist executes an allow-listed SHADOW analysis tool after task approval");
     var computerDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
         {"tasks":[{"agent_id":"computer","description":"Inspect current SHADOW browser tabs","tool_name":"browser_list_tabs","arguments":{}}]}
@@ -1762,7 +1764,9 @@ try
             }
         }
     }));
-    Check(programmerDelegation.IsSuccess && programmerDelegation.Message.Contains("Source context from Sample.cs"),
+    Check(programmerDelegation.IsSuccess &&
+          programmerDelegation.Message.Contains("Sample.cs") &&
+          programmerDelegation.Message.Contains("CS0103"),
         "programmer specialist is connected to bounded workspace diagnostic inspection");
 
     var testingDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
