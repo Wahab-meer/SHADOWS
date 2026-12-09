@@ -5,12 +5,15 @@ namespace SHADOW.Desktop;
 
 internal sealed class CloudSpeechRecorder : IDisposable
 {
+    internal const long MaximumRecordingBytes = 24L * 1024 * 1024;
     private readonly object _gate = new();
     private readonly WaveInEvent _capture;
     private readonly WaveFileWriter _writer;
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
     private bool _started;
+    private long _bytesWritten;
+    private bool _limitExceeded;
 
     public string FilePath { get; }
 
@@ -40,8 +43,18 @@ internal sealed class CloudSpeechRecorder : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed || e.BytesRecorded <= 0) return;
-            _writer.Write(e.Buffer, 0, e.BytesRecorded);
+            if (_disposed || _limitExceeded || e.BytesRecorded <= 0) return;
+            var remaining = MaximumRecordingBytes - _bytesWritten;
+            if (remaining <= 0)
+            {
+                _limitExceeded = true;
+                return;
+            }
+
+            var bytesToWrite = (int)Math.Min(e.BytesRecorded, remaining);
+            _writer.Write(e.Buffer, 0, bytesToWrite);
+            _bytesWritten += bytesToWrite;
+            if (bytesToWrite < e.BytesRecorded) _limitExceeded = true;
             _writer.Flush();
         }
     }
@@ -71,6 +84,8 @@ internal sealed class CloudSpeechRecorder : IDisposable
         _capture.DataAvailable -= Capture_DataAvailable;
         _capture.RecordingStopped -= Capture_RecordingStopped;
         _capture.Dispose();
+        if (_limitExceeded)
+            throw new InvalidOperationException("The voice recording reached SHADOW's 24 MB safety limit. Please record a shorter message.");
         return FilePath;
     }
 
