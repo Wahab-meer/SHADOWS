@@ -174,6 +174,10 @@ internal sealed class AgentToolEngine
         {
             return AgentToolResult.Failure("Tool arguments are not valid JSON.");
         }
+        catch (OperationCanceledException)
+        {
+            return AgentToolResult.Failure("The requested action was cancelled. No further action was taken.");
+        }
         catch (ArgumentException ex)
         {
             return AgentToolResult.Failure(ex.Message);
@@ -889,7 +893,18 @@ internal sealed class AgentToolEngine
             "Diagnostic/change summary: " + proposal.DiagnosticSummary + Environment.NewLine +
             "File: " + target + Environment.NewLine +
             "A recoverable backup will be created before the edit.";
-        if (!_requestApproval("Review and approve coding repair proposal", editPreview))
+        bool editApproved;
+        try
+        {
+            editApproved = _requestApproval("Review and approve coding repair proposal", editPreview);
+        }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "apply_fix_and_verify.edit", target);
+            _codingRetryGuard.CancelPendingProposal(proposal.Id);
+            return AgentToolResult.Failure("Repair proposal review was cancelled; no file was changed and the repair attempt was not consumed.");
+        }
+        if (!editApproved)
         {
             WriteAudit("denied", "apply_fix_and_verify.edit", target);
             _codingRetryGuard.CancelPendingProposal(proposal.Id);
@@ -921,7 +936,18 @@ internal sealed class AgentToolEngine
         WriteAudit("completed", "apply_fix_and_verify.edit", edit.Path + "; backup=" + edit.BackupPath);
 
         var buildTarget = projectDirectory + " (" + adapter + " build)";
-        if (!_requestApproval("Build project after reviewed fix", buildTarget))
+        bool buildApproved;
+        try
+        {
+            buildApproved = _requestApproval("Build project after reviewed fix", buildTarget);
+        }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "apply_fix_and_verify.build", buildTarget);
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("The reviewed edit was applied and backed up, but build approval was cancelled. This repair attempt is closed. Backup: " + edit.BackupPath);
+        }
+        if (!buildApproved)
         {
             WriteAudit("denied", "apply_fix_and_verify.build", buildTarget);
             _codingRetryGuard.CompleteVerification(false);
@@ -954,7 +980,19 @@ internal sealed class AgentToolEngine
         }
 
         var testTarget = projectDirectory + " (" + adapter + " test)";
-        if (!_requestApproval("Run project tests after successful build", testTarget))
+        bool testApproved;
+        try
+        {
+            testApproved = _requestApproval("Run project tests after successful build", testTarget);
+        }
+        catch (OperationCanceledException)
+        {
+            WriteAudit("cancelled", "apply_fix_and_verify.test", testTarget);
+            _codingRetryGuard.CompleteVerification(false);
+            return AgentToolResult.Failure("Build succeeded, but test approval was cancelled. This repair attempt is closed. Edit backup: " + edit.BackupPath +
+                Environment.NewLine + buildOutput);
+        }
+        if (!testApproved)
         {
             WriteAudit("denied", "apply_fix_and_verify.test", testTarget);
             _codingRetryGuard.CompleteVerification(false);
