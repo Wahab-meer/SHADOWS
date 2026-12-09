@@ -32,13 +32,14 @@ The smoke-test suite covers:
 - Retry state persistence across conversations and application restarts, including fail-closed restoration during interrupted verification.
 - Workspace path traversal and protected-path rejection.
 - Read-only failed-fix review and denial without changing source or creating a backup.
+- A successful end-to-end repair in a disposable Node.js workspace: exact source replacement, recoverable backup, separate edit/build/test approvals, a real Node build command, and an assertion-based test of the changed source.
 - Explicitly approved reset between separate completed repair tasks; reset is rejected while verification is active.
 
 These are focused component/guard tests. They do **not** yet simulate a complete successful approved edit followed by a real build and test, nor a full failed-first-attempt/revised-second-attempt sequence using a disposable sample project.
 
 ## Remaining acceptance work
 
-- Run a full end-to-end simulation in a disposable sample workspace: first build succeeds with no repair; first failure produces a proposal; denial leaves files unchanged; approved patch creates a backup; build and tests are separately approved and verified.
+- Add the complementary failed-repair/retry end-to-end scenario: failed first repair, fresh read-only diagnosis, materially revised second proposal, fresh approval, and final stop after the second failure.
 - Simulate a failed first approved repair, fresh read-only diagnosis, a materially revised second proposal, fresh approval, and final stop after the second failure.
 - Verify cancellation, process interruption, stale-file conflicts, malformed/oversized diagnostics, and backup recovery.
 - Run the above on Windows 11 and assess responsiveness on a 4 GB RAM device.
