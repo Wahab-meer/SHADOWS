@@ -21,6 +21,16 @@ internal sealed class AgentCoordinator
     private readonly Func<AgentProfile, AgentTask, bool> _approve;
     private readonly TimeSpan _executionTimeout;
     private readonly AgentTaskStore _taskStore;
+    private static readonly ConcurrentDictionary<string, ActiveReadOnlyCancellation> ActiveReadOnlyTasks =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool TryCancelReadOnlyTask(string taskId)
+    {
+        if (string.IsNullOrWhiteSpace(taskId) ||
+            !ActiveReadOnlyTasks.TryGetValue(taskId, out var cancellation))
+            return false;
+        return cancellation.TryCancel();
+    }
 
     public AgentCoordinator(
         IEnumerable<AgentProfile> profiles,
@@ -203,6 +213,31 @@ internal sealed class AgentCoordinator
         return planned.Select(item => _tasks[item.Task.Id]).ToArray();
     }
 
+    private sealed class ActiveReadOnlyCancellation(CancellationTokenSource source)
+    {
+        private int _userRequested;
+        public bool WasUserRequested => Volatile.Read(ref _userRequested) == 1;
+
+        public bool TryCancel()
+        {
+            Interlocked.Exchange(ref _userRequested, 1);
+            try
+            {
+                source.Cancel();
+                return true;
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
+            catch (AggregateException ex)
+            {
+                AppLog.Error("agent_tasks.read_only_cancel.failed", ex);
+                return false;
+            }
+        }
+    }
+
     private static bool IsValidTaskKey(string? key) =>
         !string.IsNullOrWhiteSpace(key) && key.Length <= 40 &&
         key.All(character =>
@@ -236,6 +271,13 @@ internal sealed class AgentCoordinator
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(_executionTimeout);
         var taskToken = timeoutSource.Token;
+        var readOnlyCancellation = profile.CanWrite ? null : new ActiveReadOnlyCancellation(timeoutSource);
+        if (readOnlyCancellation is not null &&
+            !ActiveReadOnlyTasks.TryAdd(task.Id, readOnlyCancellation))
+        {
+            SetStatus(task, AgentTaskStatus.Failed, error: "A duplicate active task identifier was detected.");
+            return;
+        }
 
         try
         {
@@ -258,6 +300,11 @@ internal sealed class AgentCoordinator
             SetStatus(task, AgentTaskStatus.Running);
             var result = await _handlers[profile.Id](task, inputJson, taskToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
+            if (readOnlyCancellation?.WasUserRequested == true)
+            {
+                SetStatus(task, AgentTaskStatus.Cancelled, error: "Read-only task was cancelled from the Sub Agents monitor.");
+                return;
+            }
             if (timeoutSource.IsCancellationRequested)
             {
                 SetStatus(task, AgentTaskStatus.Failed,
@@ -278,8 +325,11 @@ internal sealed class AgentCoordinator
                 throw;
             }
 
-            SetStatus(task, AgentTaskStatus.Failed,
-                error: $"Task exceeded its {_executionTimeout.TotalSeconds:0.###}-second execution time limit.");
+            if (readOnlyCancellation?.WasUserRequested == true)
+                SetStatus(task, AgentTaskStatus.Cancelled, error: "Read-only task was cancelled from the Sub Agents monitor.");
+            else
+                SetStatus(task, AgentTaskStatus.Failed,
+                    error: $"Task exceeded its {_executionTimeout.TotalSeconds:0.###}-second execution time limit.");
         }
         catch (Exception ex)
         {
@@ -297,6 +347,8 @@ internal sealed class AgentCoordinator
         }
         finally
         {
+            if (readOnlyCancellation is not null)
+                ActiveReadOnlyTasks.TryRemove(task.Id, out _);
             for (var slot = 0; slot < parallelSlotsHeld; slot++)
                 _parallelGate.Release();
             if (writeHeld) _writeGate.Release();
