@@ -1518,6 +1518,10 @@ var dependencyExecutionOrder = dependencyOrder.ToArray();
 Check(dependencyResults.All(task => task.Status == AgentTaskStatus.Succeeded) &&
       Array.IndexOf(dependencyExecutionOrder, "Analyze project") < Array.IndexOf(dependencyExecutionOrder, "Build after analysis"),
     "agent coordinator runs dependent tasks only after all prerequisites succeed while keeping independent tasks runnable");
+Check(dependencyResults.Select(task => task.PlanId).Distinct().Count() == 1 &&
+      dependencyResults.Single(task => task.TaskKey == "build").DependsOn!.SequenceEqual(new[] { "analyze" }),
+    "agent coordinator attaches stable plan IDs and prerequisite keys to every task");
+
 
 var failedDependencyCalls = new System.Collections.Concurrent.ConcurrentQueue<string>();
 var failedDependencyHandlers = agentProfiles.ToDictionary(
