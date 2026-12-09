@@ -63,7 +63,7 @@ internal sealed class AgentToolEngine
                 (profile, task) => _requestApproval(
                     $"Delegate task to {profile.DisplayName}",
                     task.Description),
-                maxParallel: 2,
+                maxParallel: AgentCoordinator.GetRecommendedParallelism(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes),
                 executionTimeout: TimeSpan.FromMinutes(6));
         }
     }
