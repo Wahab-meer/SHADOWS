@@ -810,6 +810,50 @@ try
         "cancelling build approval closes verification, preserves the edited file backup, and leaves only the bounded retry available");
     await File.WriteAllTextAsync(fixWorkflowSource, fixWorkflowCurrent);
 
+    var endToEndRepairProject = Path.Combine(workspace, "repair-e2e");
+    Directory.CreateDirectory(Path.Combine(endToEndRepairProject, "src"));
+    Directory.CreateDirectory(Path.Combine(endToEndRepairProject, "scripts"));
+    await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "package.json"),
+        """{"scripts":{"build":"node scripts/build.js","test":"node scripts/test.js"}}""");
+    const string e2eOriginalSource = "module.exports = { Value: 1 };\\n";
+    const string e2eReplacementSource = "module.exports = { Value: 46 };\\n";
+    await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "src", "RepairSample.js"), e2eOriginalSource);
+    await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "scripts", "build.js"),
+        "require('../src/RepairSample');\\n");
+    await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "scripts", "test.js"),
+        "const assert = require('assert'); assert.strictEqual(require('../src/RepairSample').Value, 46);\\n");
+    var endToEndApprovals = new List<string>();
+    var endToEndRepairGuard = new CodingAgentRetryGuard();
+    var endToEndRepairEngine = new AgentToolEngine((title, _) =>
+    {
+        endToEndApprovals.Add(title);
+        return true;
+    }, codingRetryGuard: endToEndRepairGuard);
+    var endToEndRepairResult = endToEndRepairEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace,
+            relative_path = Path.Combine("repair-e2e", "src", "RepairSample.js"),
+            expected_content = e2eOriginalSource,
+            replacement_content = e2eReplacementSource,
+            project_path = "repair-e2e",
+            adapter = "node"
+        }));
+    var endToEndBackupExists = Directory.Exists(backupDirectory) &&
+        Directory.GetFiles(backupDirectory, "*.bak")
+            .Any(path => File.ReadAllText(path) == e2eOriginalSource);
+    Check(endToEndRepairResult.IsSuccess &&
+          endToEndRepairResult.Message.Contains("Build and tests both succeeded", StringComparison.Ordinal) &&
+          await File.ReadAllTextAsync(Path.Combine(endToEndRepairProject, "src", "RepairSample.js")) == e2eReplacementSource &&
+          endToEndBackupExists &&
+          endToEndApprovals.SequenceEqual([
+              "Review and approve coding repair proposal",
+              "Build project after reviewed fix",
+              "Run project tests after successful build"
+          ]) &&
+          endToEndRepairGuard.IsFinished && endToEndRepairGuard.ProposalCount == 1,
+        "end-to-end coding repair requires separate approvals, creates a backup, then verifies a real Node build and assertion test");
+
     Check(availableTools.Any(tool => tool.Name == "start_new_coding_repair" &&
           tool.Description.Contains("explicit user approval", StringComparison.OrdinalIgnoreCase)),
         "agent tool registry exposes an approval-gated start for a separate repair task");
