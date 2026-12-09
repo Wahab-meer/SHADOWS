@@ -1108,9 +1108,20 @@ try
         Check(request.Headers.Authorization?.Scheme == "Bearer" &&
               request.Headers.Authorization.Parameter == "test-api-key",
             "Urdu transcription sends the configured API key as a bearer credential");
+        var languageHeader = body.IndexOf("name=\"language\"", StringComparison.Ordinal);
+        var languageHeaderEnd = languageHeader >= 0
+            ? body.IndexOf("\r\n\r\n", languageHeader, StringComparison.Ordinal)
+            : -1;
+        var languageValueStart = languageHeaderEnd >= 0 ? languageHeaderEnd + 4 : -1;
+        var languageValueEnd = languageValueStart >= 0
+            ? body.IndexOf("\r\n", languageValueStart, StringComparison.Ordinal)
+            : -1;
+        var actualLanguage = languageValueStart >= 0 && languageValueEnd >= languageValueStart
+            ? body[languageValueStart..languageValueEnd]
+            : "";
         Check(body.Contains("test-urdu-model", StringComparison.Ordinal) &&
               body.Contains("model", StringComparison.OrdinalIgnoreCase) &&
-              body.Contains($"name=\"language\"\\r\\n\\r\\n{expectedCloudLanguage}\\r\\n", StringComparison.Ordinal),
+              actualLanguage == expectedCloudLanguage,
             "cloud transcription sends the configured model and selected speech language code");
         Check(body.Contains("sample.wav", StringComparison.Ordinal),
             "Urdu transcription uploads the selected WAV recording");
