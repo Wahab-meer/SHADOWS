@@ -11,8 +11,12 @@ internal sealed class CloudSpeechRecorder : IDisposable
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
     private bool _started;
+    private int _limitReached;
+
+    internal const int MaxRecordingBytes = 24 * 1024 * 1024;
 
     public string FilePath { get; }
+    public bool LimitReached => Volatile.Read(ref _limitReached) == 1;
 
     public CloudSpeechRecorder(int deviceNumber)
     {
@@ -38,11 +42,34 @@ internal sealed class CloudSpeechRecorder : IDisposable
 
     private void Capture_DataAvailable(object? sender, WaveInEventArgs e)
     {
+        var stopAtLimit = false;
         lock (_gate)
         {
-            if (_disposed || e.BytesRecorded <= 0) return;
-            _writer.Write(e.Buffer, 0, e.BytesRecorded);
+            if (_disposed || e.BytesRecorded <= 0 || LimitReached) return;
+
+            var remaining = Math.Max(0, MaxRecordingBytes - (int)_writer.Length);
+            // Mono 16-bit PCM requires complete two-byte samples.
+            var bytesToWrite = Math.Min(e.BytesRecorded, remaining);
+            bytesToWrite -= bytesToWrite % 2;
+            if (bytesToWrite > 0)
+                _writer.Write(e.Buffer, 0, bytesToWrite);
             _writer.Flush();
+
+            if (_writer.Length >= MaxRecordingBytes &&
+                Interlocked.Exchange(ref _limitReached, 1) == 0)
+                stopAtLimit = true;
+        }
+
+        if (stopAtLimit)
+        {
+            // Stop outside the capture callback's writer lock; the stopped event
+            // will complete StopAsync and preserve a valid, bounded WAV file.
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { _capture.StopRecording(); }
+                catch (InvalidOperationException) { }
+                catch (ObjectDisposedException) { }
+            });
         }
     }
 
