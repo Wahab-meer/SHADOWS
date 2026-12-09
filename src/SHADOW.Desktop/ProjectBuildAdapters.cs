@@ -67,8 +67,12 @@ internal static class ProjectBuildAdapters
         return null;
     }
 
+    public static Task<string> RunAsync(string workspace, string projectPath, string adapter,
+        string command, CancellationToken cancellationToken) =>
+        RunAsync(workspace, projectPath, adapter, command, cancellationToken, null);
+
     public static async Task<string> RunAsync(string workspace, string projectPath, string adapter,
-        string command, CancellationToken cancellationToken, Action<string>? progress = null)
+        string command, CancellationToken cancellationToken, Action<string>? progress)
     {
         var root = AgentWorkspaceService.ResolveRoot(workspace);
         if (string.IsNullOrWhiteSpace(projectPath) || Path.IsPathFullyQualified(projectPath))
