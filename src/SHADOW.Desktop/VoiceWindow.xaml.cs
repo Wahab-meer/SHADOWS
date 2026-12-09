@@ -228,6 +228,9 @@ public partial class VoiceWindow : Window
         try
         {
             wavPath = await recorder.StopAsync();
+            var recordingLimitNote = recorder.LimitReached
+                ? " The recording reached the 24 MB safety limit and was stopped automatically."
+                : string.Empty;
             recorder.Dispose();
             var settings = AppSettingsStore.Load();
             var apiKey = WindowsCredentialStore.Read();
@@ -243,7 +246,7 @@ public partial class VoiceWindow : Window
                 settings.SpeechRecognitionCulture);
             TranscriptBox.AppendText(transcript + Environment.NewLine);
             TranscriptBox.ScrollToEnd();
-            StatusText.Text = $"{settings.SpeechRecognitionCulture} transcription completed. Review the text before sending it to AI Chat.";
+            StatusText.Text = $"{settings.SpeechRecognitionCulture} transcription completed. Review the text before sending it to AI Chat.{recordingLimitNote}";
             AppLog.Info("voice.cloud_transcription.completed", $"characters={transcript.Length}");
         }
         catch (Exception ex)
