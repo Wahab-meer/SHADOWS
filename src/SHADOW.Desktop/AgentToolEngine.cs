@@ -154,7 +154,7 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"reason":{"type":"string","enum":["captcha","otp","payment"]}},"required":["reason"],"additionalProperties":false}"""),
         new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
             """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"properties":{"start_at":{"type":"integer","minimum":1,"maximum":8,"description":"Resume at this 1-based step after reviewing the last checkpoint; earlier steps are skipped."}},"additionalProperties":false}"""),
-        new("delegate_specialist_tasks", "Delegate 1–5 bounded tasks to SHADOW's focused Research, Programmer, Computer, File & Document, or Testing specialist. The main SHADOW model plans the tasks; specialists execute exactly one existing allow-listed SHADOW tool each. Every task requires approval, writes are serialized, and read-only work may run in parallel. This does not start separate local LLMs.",
+        new("delegate_specialist_tasks", "Delegate 1–5 bounded tasks to SHADOW's focused specialists. The main SHADOW model plans the work; Research handles project/toolchain analysis and read-only research; Programmer handles workspace diagnostics, edits, and builds; Computer handles allow-listed apps and browser control; Files handles approved file, document, course, and skill operations; Testing handles diagnostics and approved build/test execution (which may run project code). Each specialist may invoke exactly one existing tool from its locally enforced allow-list. Every task requires approval; read-only tasks may run concurrently and write-capable tasks run exclusively. This does not start separate local LLMs.",
             """{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":5,"items":{"type":"object","properties":{"agent_id":{"type":"string","enum":["research","programmer","computer","files","testing"]},"description":{"type":"string","minLength":1,"maxLength":1000},"tool_name":{"type":"string","minLength":1,"maxLength":80},"arguments":{"type":"object","description":"The exact JSON arguments required by the selected existing SHADOW tool."}},"required":["agent_id","description","tool_name","arguments"],"additionalProperties":false}}},"required":["tasks"],"additionalProperties":false}"""),
     ];
 
@@ -266,7 +266,7 @@ internal sealed class AgentToolEngine
             var inputJson = JsonSerializer.Serialize(new { tool_name = toolName, arguments = arguments.Clone() });
             if (inputJson.Length > 32_000)
                 return AgentToolResult.Failure("A specialist tool request exceeds the 32 KB input limit.");
-            requests.Add(new AgentDelegationRequest(agentId, description, inputJson));
+            requests.Add(new AgentDelegationRequest(agentId, $"Task: {description.Trim()}\nTool: {toolName}", inputJson));
         }
 
         var results = _specialistCoordinator.DelegateAsync(requests, _cancellationToken)
