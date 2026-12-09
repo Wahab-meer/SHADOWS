@@ -1085,6 +1085,168 @@ finally
 }
 
 
+
+var repairIntegrationRoot = Path.Combine(Path.GetTempPath(), "SHADOW-REPAIR-INTEGRATION-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(repairIntegrationRoot);
+try
+{
+    var repairProject = Path.Combine(repairIntegrationRoot, "Repair.csproj");
+    var repairSource = Path.Combine(repairIntegrationRoot, "src", "Program.cs");
+    Directory.CreateDirectory(Path.GetDirectoryName(repairSource)!);
+    await File.WriteAllTextAsync(repairProject, "<Project />");
+    await File.WriteAllTextAsync(repairSource, "int originalValue = 1;");
+
+    var approvalEvents = new List<string>();
+    var buildCommands = new List<string>();
+    Func<string, string, string, string, CancellationToken, Task<string>> successfulRunner =
+        (workspace, project, adapter, command, cancellationToken) =>
+        {
+            buildCommands.Add(command);
+            return Task.FromResult("mock " + command + " passed");
+        };
+    var repairEngine = new AgentToolEngine(
+        (action, target) => { approvalEvents.Add(action); return true; },
+        codingRetryGuard: new CodingAgentRetryGuard(),
+        buildRunner: successfulRunner,
+        toolchainValidator: (adapter, command) => null,
+        auditPath: Path.Combine(repairIntegrationRoot, "approved-audit.log"));
+    var successfulRepair = repairEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = repairIntegrationRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int originalValue = 1;",
+            replacement_content = "int repairedValue = 1;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(successfulRepair.IsSuccess && File.ReadAllText(repairSource) == "int repairedValue = 1;" &&
+          buildCommands.SequenceEqual(new[] { "build", "test" }),
+        "approved coding repair applies an exact edit and runs its approved build and test");
+    Check(approvalEvents.SequenceEqual(new[]
+          {
+              "Review and approve coding repair proposal",
+              "Build project after reviewed fix",
+              "Run project tests after successful build"
+          }),
+        "coding repair requires separate approval for the edit, build, and test");
+    var repairBackups = Directory.GetFiles(Path.Combine(repairIntegrationRoot, ".shadow-backups"));
+    Check(repairBackups.Any(path => File.ReadAllText(path) == "int originalValue = 1;"),
+        "approved coding repair preserves the original file in a recoverable backup");
+
+    var deniedRoot = Path.Combine(repairIntegrationRoot, "denied");
+    Directory.CreateDirectory(Path.Combine(deniedRoot, "src"));
+    await File.WriteAllTextAsync(Path.Combine(deniedRoot, "Denied.csproj"), "<Project />");
+    var deniedSource = Path.Combine(deniedRoot, "src", "Program.cs");
+    await File.WriteAllTextAsync(deniedSource, "int unchanged = 1;");
+    var deniedCommands = new List<string>();
+    var deniedGuard = new CodingAgentRetryGuard();
+    Func<string, string, string, string, CancellationToken, Task<string>> deniedRunner =
+        (workspace, project, adapter, command, cancellationToken) =>
+        {
+            deniedCommands.Add(command);
+            return Task.FromResult("unexpected command");
+        };
+    var deniedEngine = new AgentToolEngine(
+        (action, target) => action != "Review and approve coding repair proposal",
+        codingRetryGuard: deniedGuard,
+        buildRunner: deniedRunner,
+        toolchainValidator: (adapter, command) => null,
+        auditPath: Path.Combine(deniedRoot, "audit.log"));
+    var deniedRepair = deniedEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = deniedRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int unchanged = 1;",
+            replacement_content = "int shouldNotBeApplied = 2;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(!deniedRepair.IsSuccess && File.ReadAllText(deniedSource) == "int unchanged = 1;" &&
+          deniedCommands.Count == 0 && deniedGuard.ProposalCount == 0,
+        "denied coding repair changes no file, runs no command, and consumes no proposal");
+
+    var retryRoot = Path.Combine(repairIntegrationRoot, "retry");
+    Directory.CreateDirectory(Path.Combine(retryRoot, "src"));
+    await File.WriteAllTextAsync(Path.Combine(retryRoot, "Retry.csproj"), "<Project />");
+    var retrySource = Path.Combine(retryRoot, "src", "Program.cs");
+    await File.WriteAllTextAsync(retrySource, "int originalValue = 1;");
+    var retryCommands = new List<string>();
+    var retryBuildCount = 0;
+    Func<string, string, string, string, CancellationToken, Task<string>> retryRunner =
+        (workspace, project, adapter, command, cancellationToken) =>
+        {
+            retryCommands.Add(command);
+            if (command == "build")
+            {
+                retryBuildCount++;
+                if (retryBuildCount == 1)
+                {
+                    var diagnostic = retrySource + "(1,14): error CS0103: The name 'missingValue' does not exist in the current context";
+                    return Task.FromException<string>(new InvalidOperationException(diagnostic));
+                }
+            }
+            return Task.FromResult("mock " + command + " passed");
+        };
+    var retryApprovals = new List<string>();
+    var retryGuardForFlow = new CodingAgentRetryGuard();
+    var retryEngine = new AgentToolEngine(
+        (action, target) => { retryApprovals.Add(action); return true; },
+        codingRetryGuard: retryGuardForFlow,
+        buildRunner: retryRunner,
+        toolchainValidator: (adapter, command) => null,
+        auditPath: Path.Combine(retryRoot, "audit.log"));
+    var firstAttempt = retryEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = retryRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int originalValue = 1;",
+            replacement_content = "int firstAttempt = missingValue;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(!firstAttempt.IsSuccess && firstAttempt.Message.Contains("CS0103") &&
+          File.ReadAllText(retrySource) == "int firstAttempt = missingValue;" &&
+          retryCommands.SequenceEqual(new[] { "build" }),
+        "failed first repair returns diagnostics, keeps its backup, and does not run tests");
+    var secondAttempt = retryEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = retryRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int firstAttempt = missingValue;",
+            replacement_content = "int repairedValue = 1;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(secondAttempt.IsSuccess && File.ReadAllText(retrySource) == "int repairedValue = 1;" &&
+          retryCommands.SequenceEqual(new[] { "build", "build", "test" }) &&
+          retryGuardForFlow.ProposalCount == 2 && retryGuardForFlow.IsFinished,
+        "one separately approved retry can recover from a failed build and then pass build and test");
+    var approvalsBeforeThirdAttempt = retryApprovals.Count;
+    var commandsBeforeThirdAttempt = retryCommands.Count;
+    var thirdAttempt = retryEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = retryRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int repairedValue = 1;",
+            replacement_content = "int thirdAttempt = 2;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(!thirdAttempt.IsSuccess && retryApprovals.Count == approvalsBeforeThirdAttempt &&
+          retryCommands.Count == commandsBeforeThirdAttempt,
+        "completed two-proposal coding repair refuses a third edit or command");
+}
+finally
+{
+    Directory.Delete(repairIntegrationRoot, recursive: true);
+}
+
+
 Check(SpeechLanguageSupport.ToTranscriptionLanguageCode("ur-PK") == "ur" &&
       SpeechLanguageSupport.ToTranscriptionLanguageCode("en-GB") == "en" &&
       SpeechLanguageSupport.ToTranscriptionLanguageCode("zh-CN") == "zh",

@@ -14,6 +14,9 @@ internal sealed class AgentToolEngine
     private readonly Func<string, string, bool> _requestApproval;
     private readonly CancellationToken _cancellationToken;
     private readonly CodingAgentRetryGuard _codingRetryGuard;
+    private readonly Func<string, string, string, string, CancellationToken, Task<string>> _runBuild;
+    private readonly Func<string, string, string?> _validateToolchain;
+    private readonly string _auditPath;
     private readonly CourseLessonStore _courseLessonStore;
     private readonly SkillLibraryStore _skillLibraryStore;
 
@@ -22,13 +25,21 @@ internal sealed class AgentToolEngine
         CancellationToken cancellationToken = default,
         CodingAgentRetryGuard? codingRetryGuard = null,
         CourseLessonStore? courseLessonStore = null,
-        SkillLibraryStore? skillLibraryStore = null)
+        SkillLibraryStore? skillLibraryStore = null,
+        Func<string, string, string, string, CancellationToken, Task<string>>? buildRunner = null,
+        Func<string, string, string?>? toolchainValidator = null,
+        string? auditPath = null)
     {
         _requestApproval = requestApproval ?? throw new ArgumentNullException(nameof(requestApproval));
         _cancellationToken = cancellationToken;
         _codingRetryGuard = codingRetryGuard ?? new CodingAgentRetryGuard();
         _courseLessonStore = courseLessonStore ?? new CourseLessonStore();
         _skillLibraryStore = skillLibraryStore ?? new SkillLibraryStore();
+        _runBuild = buildRunner ?? ProjectBuildAdapters.RunAsync;
+        _validateToolchain = toolchainValidator ?? ProjectBuildAdapters.ValidateToolchain;
+        _auditPath = string.IsNullOrWhiteSpace(auditPath)
+            ? ComputerControlWindow.AuditPath
+            : Path.GetFullPath(auditPath);
     }
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
@@ -77,7 +88,7 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}"""),
         new("apply_workspace_edit", "Apply an exact reviewed text replacement to an existing source/project file inside the selected workspace. Requires exact current file content, creates a recoverable backup, and requires user approval.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content read from the workspace"},"replacement_content":{"type":"string","description":"Complete proposed replacement file content"}},"required":["workspace","relative_path","expected_content","replacement_content"],"additionalProperties":false}"""),
-        new("apply_fix_and_verify", "Apply one exact reviewed source edit, create a recoverable backup, then separately request approval to run the fixed build and test adapters. Stops on first failure and returns bounded compiler diagnostics/source context; does not invent or auto-apply further fixes.",
+        new("apply_fix_and_verify", "Apply one exact reviewed source edit with a recoverable backup. Each edit, build, and test requires separate approval; a conversation allows at most two repair proposals. Stops on failure with bounded diagnostics and never auto-applies a retry.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content"},"replacement_content":{"type":"string","description":"Complete reviewed replacement file content"},"project_path":{"type":"string","description":"Project directory relative to workspace"},"adapter":{"type":"string","enum":["dotnet","node","flutter","gradle","android-native","python","cargo","go"]}},"required":["workspace","relative_path","expected_content","replacement_content","project_path","adapter"],"additionalProperties":false}"""),
         new("create_svg_design", "Create a standalone vector graphic as a validated SVG file inside the selected workspace. Requires user approval, never overwrites files, and blocks scripts, event handlers, external resources, and oversized canvases. Open the saved SVG in a browser or installed design editor to review it.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","minLength":1,"maxLength":240,"description":"New relative file path ending in .svg"},"svg":{"type":"string","minLength":1,"maxLength":131072,"description":"Complete standalone SVG markup using the standard SVG namespace"}}, "required":["workspace","relative_path","svg"],"additionalProperties":false}"""),
@@ -949,9 +960,9 @@ internal sealed class AgentToolEngine
         }
         _ = ProjectBuildAdapters.CreatePlan(adapter, "build", projectDirectory);
         _ = ProjectBuildAdapters.CreatePlan(adapter, "test", projectDirectory);
-        var buildToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "build");
+        var buildToolchainIssue = _validateToolchain(adapter, "build");
         if (buildToolchainIssue is not null) return AgentToolResult.Failure(buildToolchainIssue);
-        var testToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "test");
+        var testToolchainIssue = _validateToolchain(adapter, "test");
         if (testToolchainIssue is not null) return AgentToolResult.Failure(testToolchainIssue);
 
         var proposalSummary = "Target: " + relativePath + Environment.NewLine +
@@ -1012,7 +1023,7 @@ internal sealed class AgentToolEngine
         string buildOutput;
         try
         {
-            buildOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "build", _cancellationToken)
+            buildOutput = _runBuild(workspace, projectPath, adapter, "build", _cancellationToken)
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
         }
@@ -1046,7 +1057,7 @@ internal sealed class AgentToolEngine
 
         try
         {
-            var testOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "test", _cancellationToken)
+            var testOutput = _runBuild(workspace, projectPath, adapter, "test", _cancellationToken)
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.test", testTarget);
             var artifacts = ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter);
@@ -1221,11 +1232,11 @@ internal sealed class AgentToolEngine
         return result;
     }
 
-    private static bool WriteAudit(string result, string tool, string target)
+    private bool WriteAudit(string result, string tool, string target)
     {
         try
         {
-            var path = ComputerControlWindow.AuditPath;
+            var path = _auditPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.AppendAllText(path, $"{DateTime.UtcNow:O}\t{result}\t{tool}\t{Limit(target, 300)}{Environment.NewLine}");
             return true;
