@@ -114,7 +114,7 @@
 - [ ] Automated course/video intake with transcript or captions, chunked analysis, source/time references, and resumable progress
 - [x] Approval-gated saving of reviewed course transcript excerpts into the local lesson notebook
 - [x] Approval-gated reusable skill capture from an exact saved lesson excerpt; previews transcript, notes, proposal, URL, and time range, and preserves source attribution without model-weight changes
-- [ ] Skill retrieval in task planning and cross-session application
+- [x] Task-aware saved-skill retrieval in chat and across conversations (bounded, user-approved skills, untrusted context)
 - [x] Append-only skill practice records with success/partial/failed outcome, 1–5 rating, bounded feedback, and skill ownership validation
 - [x] Approval-gated practice feedback recording and read-only review history tools
 - [x] Skill Library practice-history UI with task, outcome, 1–5 rating, feedback capture, and per-skill history
