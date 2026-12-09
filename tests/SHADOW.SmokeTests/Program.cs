@@ -1701,7 +1701,7 @@ Check(restartedTaskStore.ListTasks().Any(task =>
 
 var privacyTask = new AgentTask(
     Guid.NewGuid().ToString("N"), "files",
-    "Task: Read private document containing user data\\nTool: read_text_file",
+    "Task: Read private document containing user data\nTool: read_text_file",
     AgentTaskStatus.Succeeded, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
     Result: "PRIVATE DOCUMENT BODY MUST NOT BE STORED");
 coordinatorTaskStore.SaveTask(privacyTask);
