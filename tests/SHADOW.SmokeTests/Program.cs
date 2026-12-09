@@ -695,6 +695,28 @@ try
             "workspace agent refuses executable file extensions");
     }
 
+    var externalWorkspaceTarget = Path.Combine(tempDirectory, "external-workspace-target");
+    Directory.CreateDirectory(externalWorkspaceTarget);
+    var workspaceLink = Path.Combine(workspace, "linked-outside");
+    try
+    {
+        Directory.CreateSymbolicLink(workspaceLink, externalWorkspaceTarget);
+        try
+        {
+            AgentWorkspaceService.CreateFile(workspace, Path.Combine("linked-outside", "escaped.cs"), "class Escaped {}");
+            throw new InvalidOperationException("FAIL: workspace creation must not follow a directory link");
+        }
+        catch (ArgumentException)
+        {
+            Check(!File.Exists(Path.Combine(externalWorkspaceTarget, "escaped.cs")),
+                "workspace agent rejects linked parent directories before creating files outside the workspace");
+        }
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or IOException)
+    {
+        Check(true, "workspace link-escape test skipped because the host does not permit directory symbolic links");
+    }
+
     Check(!ToolchainDiscovery.IsToolPresent("node", [tempDirectory]),
         "toolchain discovery reports a missing executable without running commands");
     var fakeToolDirectory = Path.Combine(tempDirectory, "fake-tools");
