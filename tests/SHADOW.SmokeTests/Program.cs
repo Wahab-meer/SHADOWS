@@ -1553,6 +1553,55 @@ var concurrentResults = await concurrentCoordinator.DelegateAsync(new[]
 Check(concurrentResults.All(task => task.Status == AgentTaskStatus.Succeeded) && peakReadOnly == 2,
     "agent coordinator runs approved read-only specialists concurrently within its configured limit");
 
+var activeReaders = 0;
+var activeWriters = 0;
+var peakWriters = 0;
+var writeOverlappedReader = 0;
+var mixedHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.CanWrite)
+        {
+            if (Volatile.Read(ref activeReaders) > 0)
+                Interlocked.Exchange(ref writeOverlappedReader, 1);
+            var active = Interlocked.Increment(ref activeWriters);
+            int observed;
+            do
+            {
+                observed = peakWriters;
+                if (observed >= active) break;
+            } while (Interlocked.CompareExchange(ref peakWriters, active, observed) != observed);
+            try
+            {
+                await Task.Delay(60, token);
+                return AgentExecutionResult.Completed("write complete");
+            }
+            finally { Interlocked.Decrement(ref activeWriters); }
+        }
+
+        Interlocked.Increment(ref activeReaders);
+        try
+        {
+            await Task.Delay(100, token);
+            return AgentExecutionResult.Completed("read complete");
+        }
+        finally { Interlocked.Decrement(ref activeReaders); }
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var mixedCoordinator = new AgentCoordinator(agentProfiles, mixedHandlers, (_, _) => true, maxParallel: 2);
+var mixedResults = await mixedCoordinator.DelegateAsync(new[]
+{
+    ("research", "Read a project file."),
+    ("programmer", "Apply a reviewed source edit."),
+    ("files", "Create a reviewed document.")
+});
+Check(mixedResults.All(task => task.Status == AgentTaskStatus.Succeeded) &&
+      writeOverlappedReader == 0 && peakWriters == 1,
+    "agent coordinator keeps write-capable specialists exclusive from readers and other writers");
+
+
+
 
 var approvalFailureCoordinator = new AgentCoordinator(agentProfiles, agentHandlers,
     (_, _) => throw new InvalidOperationException("approval UI unavailable"));
