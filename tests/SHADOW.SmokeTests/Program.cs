@@ -410,6 +410,15 @@ try
     Check(parsedSrt.Count == 1 && parsedSrt[0].StartSeconds == 1 && parsedSrt[0].EndSeconds == 6 &&
           parsedSrt[0].Text.Contains("Hello & welcome") && parsedSrt[0].Text.Contains("Second caption"),
         "SRT import parses timestamps, strips markup, and decodes caption entities");
+    await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse(
+        "1\n00:75:00.000 --> 00:75:02.000\nInvalid minutes")),
+        "caption parser rejects out-of-range minute fields in hour timestamps");
+    await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse(
+        "1\n00:00:80.000 --> 00:00:82.000\nInvalid seconds")),
+        "caption parser rejects out-of-range seconds in timestamps");
+    await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse(
+        "1\n12:80.000 --> 12:82.000\nInvalid seconds without hour field")),
+        "caption parser rejects out-of-range seconds in minute timestamps");
     var vttSample = "WEBVTT\n\n00:00:02.000 --> 00:00:04.500 align:start\nFirst line\n\n00:00:05.000 --> 00:00:07.000\nSecond line\n";
     var parsedVtt = TranscriptImportService.Parse(vttSample);
     Check(parsedVtt.Count == 1 && parsedVtt[0].StartSeconds == 2 && parsedVtt[0].EndSeconds == 7,
