@@ -1552,6 +1552,86 @@ var concurrentResults = await concurrentCoordinator.DelegateAsync(new[]
 Check(concurrentResults.All(task => task.Status == AgentTaskStatus.Succeeded) && peakReadOnly == 2,
     "agent coordinator runs approved read-only specialists concurrently within its configured limit");
 
+
+var approvalFailureCoordinator = new AgentCoordinator(agentProfiles, agentHandlers,
+    (_, _) => throw new InvalidOperationException("approval UI unavailable"));
+await CheckThrowsAsync<InvalidOperationException>(
+    () => approvalFailureCoordinator.DelegateAsync(new[]
+    {
+        ("research", "Approval callback failure."),
+        ("testing", "Must not remain pending.")
+    }),
+    "agent coordinator surfaces approval callback failures");
+var approvalFailureHistory = approvalFailureCoordinator.GetTasks();
+Check(approvalFailureHistory.Single(task => task.Description == "Approval callback failure.").Status == AgentTaskStatus.Failed &&
+      approvalFailureHistory.Single(task => task.Description == "Must not remain pending.").Status == AgentTaskStatus.Cancelled &&
+      approvalFailureHistory.All(task => task.Status != AgentTaskStatus.Pending),
+    "agent coordinator records approval failure and closes every unstarted task");
+
+var preCancelledCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true);
+using (var preCancelled = new CancellationTokenSource())
+{
+    preCancelled.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => preCancelledCoordinator.DelegateAsync(new[]
+        {
+            ("research", "Cancel before approval."),
+            ("testing", "Also cancel before approval.")
+        }, preCancelled.Token),
+        "agent coordinator propagates cancellation before approval");
+}
+Check(preCancelledCoordinator.GetTasks().Count == 2 &&
+      preCancelledCoordinator.GetTasks().All(task => task.Status == AgentTaskStatus.Cancelled),
+    "agent coordinator does not leave pending tasks after pre-approval cancellation");
+
+var blockingHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)(async (_, token) =>
+    {
+        await Task.Delay(Timeout.Infinite, token);
+        return AgentExecutionResult.Completed("unexpected completion");
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var runningCancelCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true);
+using (var runningCancellation = new CancellationTokenSource())
+{
+    var runningTask = runningCancelCoordinator.DelegateAsync(
+        new[] { ("research", "Cancel active specialist work.") }, runningCancellation.Token);
+    await Task.Delay(50);
+    runningCancellation.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => runningTask,
+        "agent coordinator propagates cancellation to active specialist handlers");
+}
+Check(runningCancelCoordinator.GetTasks().Single().Status == AgentTaskStatus.Cancelled,
+    "agent coordinator records active cancelled work accurately");
+
+var timeoutCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true,
+    executionTimeout: TimeSpan.FromMilliseconds(150));
+var timedOut = await timeoutCoordinator.DelegateAsync(
+    new[] { ("research", "This task intentionally exceeds its time budget.") });
+Check(timedOut.Single().Status == AgentTaskStatus.Failed &&
+      timedOut.Single().Error!.Contains("time limit", StringComparison.OrdinalIgnoreCase),
+    "agent coordinator applies a bounded per-task execution timeout without reporting success");
+
+var oversizedOutputHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)((_, _) =>
+        Task.FromResult(AgentExecutionResult.Completed(new string('x', 20_000)))),
+    StringComparer.OrdinalIgnoreCase);
+var boundedOutputCoordinator = new AgentCoordinator(agentProfiles, oversizedOutputHandlers, (_, _) => true);
+var boundedOutput = await boundedOutputCoordinator.DelegateAsync(
+    new[] { ("research", "Return an oversized result.") });
+Check(boundedOutput.Single().Status == AgentTaskStatus.Succeeded &&
+      boundedOutput.Single().Result!.Length < 16_100 &&
+      boundedOutput.Single().Result!.Contains("truncated", StringComparison.OrdinalIgnoreCase),
+    "agent coordinator bounds specialist result size before retaining task history");
+
+await CheckThrowsAsync<ArgumentOutOfRangeException>(
+    () => Task.Run(() => new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true,
+        executionTimeout: TimeSpan.FromSeconds(20))),
+    "agent coordinator rejects execution timeouts above its hard maximum");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
