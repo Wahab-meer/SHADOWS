@@ -88,7 +88,11 @@ internal static class AgentWorkspaceService
         return (fullPath, backupPath);
     }
 
-    public static async Task<string> RunDotnetAsync(string root, string projectPath, bool test, CancellationToken cancellationToken)
+    public static Task<string> RunDotnetAsync(string root, string projectPath, bool test, CancellationToken cancellationToken) =>
+        RunDotnetAsync(root, projectPath, test, cancellationToken, null);
+
+    public static async Task<string> RunDotnetAsync(string root, string projectPath, bool test,
+        CancellationToken cancellationToken, Action<string>? progress)
     {
         var workspace = ResolveRoot(root);
         if (string.IsNullOrWhiteSpace(projectPath) || Path.IsPathFullyQualified(projectPath))
@@ -119,8 +123,15 @@ internal static class AgentWorkspaceService
         if (!process.Start()) throw new InvalidOperationException("The .NET CLI could not be started.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
+        var progressSent = 0;
+        void OnOutput()
+        {
+            if (Interlocked.Exchange(ref progressSent, 1) == 0)
+                progress?.Invoke("Build output received");
+        }
+        progress?.Invoke(test ? ".NET tests started" : ".NET build started");
+        var stdout = ReadBoundedOutputAsync(process.StandardOutput, 12000, OnOutput);
+        var stderr = ReadBoundedOutputAsync(process.StandardError, 12000, OnOutput);
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException)
         {
@@ -131,7 +142,24 @@ internal static class AgentWorkspaceService
         }
         var output = (await stdout) + Environment.NewLine + (await stderr);
         if (output.Length > 12000) output = output[..12000] + Environment.NewLine + "[output truncated]";
+        progress?.Invoke(test ? ".NET tests finished" : ".NET build finished");
         return $"dotnet {(test ? "test" : "build")} exit code: {process.ExitCode}{Environment.NewLine}{output}";
+    }
+
+    private static async Task<string> ReadBoundedOutputAsync(StreamReader reader, int limit, Action? onOutput)
+    {
+        var result = new StringBuilder(Math.Min(limit, 4096));
+        var buffer = new char[2048];
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length));
+            if (read == 0) break;
+            onOutput?.Invoke();
+            var remaining = limit - result.Length;
+            if (remaining > 0)
+                result.Append(buffer, 0, Math.Min(remaining, read));
+        }
+        return result.ToString();
     }
 
     private static void EnsureInside(string root, string path)
