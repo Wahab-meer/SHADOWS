@@ -332,17 +332,14 @@ public partial class SubAgentsWindow : Window
             $"{tasks.Length} tasks · prerequisite arrows show execution order only; earlier tool output is not automatically passed to later tasks.";
     }
 
-    private static bool IsSafeCancelableTask(AgentTask task) =>
-        task.AgentId == "research" &&
-        task.Description is (
-            "Tool: analyze_project_request" or
-            "Tool: search_learned_skills" or
-            "Tool: search_course_lessons" or
-            "Tool: search_course_progress" or
-            "Tool: search_skill_practice" or
-            "Tool: list_skill_versions" or
-            "Tool: inspect_build_diagnostic_source" or
-            "Tool: analyze_build_diagnostics");
+    private static bool IsSafeCancelableTask(AgentTask task)
+    {
+        const string prefix = "Tool:";
+        if (!task.Description.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+        var toolName = task.Description[prefix.Length..].Trim();
+        return AgentToolEngine.IsSafeReadOnlyCancellationTool(task.AgentId, toolName);
+    }
 
     private static string AgentLabel(string agentId) => agentId switch
     {
