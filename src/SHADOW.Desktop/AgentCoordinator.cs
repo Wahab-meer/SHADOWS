@@ -13,7 +13,7 @@ internal sealed class AgentCoordinator
     private const int MaxResultCharacters = 16_000;
     private const int MaxErrorCharacters = 4_000;
     private readonly IReadOnlyDictionary<string, AgentProfile> _profiles;
-    private readonly IReadOnlyDictionary<string, Func<string, CancellationToken, Task<AgentExecutionResult>>> _handlers;
+    private readonly IReadOnlyDictionary<string, Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>> _handlers;
     private readonly ConcurrentDictionary<string, AgentTask> _tasks = new();
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly SemaphoreSlim _parallelGate;
@@ -22,7 +22,7 @@ internal sealed class AgentCoordinator
 
     public AgentCoordinator(
         IEnumerable<AgentProfile> profiles,
-        IReadOnlyDictionary<string, Func<string, CancellationToken, Task<AgentExecutionResult>>> handlers,
+        IReadOnlyDictionary<string, Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>> handlers,
         Func<AgentProfile, AgentTask, bool> approve,
         int maxParallel = 2,
         TimeSpan? executionTimeout = null)
@@ -48,31 +48,42 @@ internal sealed class AgentCoordinator
     public IReadOnlyList<AgentProfile> GetProfiles() => _profiles.Values.OrderBy(p => p.DisplayName).ToArray();
     public IReadOnlyList<AgentTask> GetTasks() => _tasks.Values.OrderByDescending(t => t.CreatedUtc).ToArray();
 
-    public async Task<IReadOnlyList<AgentTask>> DelegateAsync(
+    public Task<IReadOnlyList<AgentTask>> DelegateAsync(
         IEnumerable<(string AgentId, string Description)> requests,
+        CancellationToken cancellationToken = default)
+    {
+        var items = requests?.Select(item => new AgentDelegationRequest(item.AgentId, item.Description)).ToArray()
+            ?? throw new ArgumentNullException(nameof(requests));
+        return DelegateAsync(items, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AgentTask>> DelegateAsync(
+        IEnumerable<AgentDelegationRequest> requests,
         CancellationToken cancellationToken = default)
     {
         var items = requests?.ToArray() ?? throw new ArgumentNullException(nameof(requests));
         if (items.Length is < 1 or > MaxTasksPerRequest)
             throw new ArgumentOutOfRangeException(nameof(requests), $"A delegation must contain 1 to {MaxTasksPerRequest} tasks.");
 
-        var planned = new List<(AgentProfile Profile, AgentTask Task)>();
+        var planned = new List<(AgentProfile Profile, AgentTask Task, string? InputJson)>();
         foreach (var item in items)
         {
             if (!_profiles.TryGetValue(item.AgentId, out var profile))
                 throw new InvalidOperationException($"Agent '{item.AgentId}' is not registered.");
             if (string.IsNullOrWhiteSpace(item.Description) || item.Description.Length > 4000)
                 throw new ArgumentException("Task descriptions must contain 1 to 4000 characters.", nameof(requests));
+            if (item.InputJson?.Length > 32_000)
+                throw new ArgumentException("Specialist task input must be 32,000 characters or fewer.", nameof(requests));
             var now = DateTimeOffset.UtcNow;
             var task = new AgentTask(Guid.NewGuid().ToString("N"), profile.Id,
                 item.Description.Trim(), AgentTaskStatus.Pending, now, now);
-            planned.Add((profile, task));
+            planned.Add((profile, task, item.InputJson));
             _tasks[task.Id] = task;
         }
 
         // Obtain approval before any specialist handler starts. Never leave queued tasks pending
         // if cancellation or an approval callback failure interrupts this phase.
-        var approved = new List<(AgentProfile Profile, AgentTask Task)>();
+        var approved = new List<(AgentProfile Profile, AgentTask Task, string? InputJson)>();
         try
         {
             foreach (var item in planned)
@@ -103,12 +114,16 @@ internal sealed class AgentCoordinator
             throw;
         }
 
-        await Task.WhenAll(approved.Select(item => ExecuteApprovedAsync(item.Profile, item.Task, cancellationToken)))
-            .ConfigureAwait(false);
+        await Task.WhenAll(approved.Select(item =>
+            ExecuteApprovedAsync(item.Profile, item.Task, item.InputJson, cancellationToken))).ConfigureAwait(false);
         return planned.Select(p => _tasks[p.Task.Id]).ToArray();
     }
 
-    private async Task ExecuteApprovedAsync(AgentProfile profile, AgentTask task, CancellationToken cancellationToken)
+    private async Task ExecuteApprovedAsync(
+        AgentProfile profile,
+        AgentTask task,
+        string? inputJson,
+        CancellationToken cancellationToken)
     {
         var parallelHeld = false;
         var writeHeld = false;
@@ -127,7 +142,7 @@ internal sealed class AgentCoordinator
             }
 
             SetStatus(task, AgentTaskStatus.Running);
-            var result = await _handlers[profile.Id](task.Description, taskToken).ConfigureAwait(false);
+            var result = await _handlers[profile.Id](task, inputJson, taskToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (timeoutSource.IsCancellationRequested)
             {
@@ -138,7 +153,8 @@ internal sealed class AgentCoordinator
 
             SetStatus(task, result.Success ? AgentTaskStatus.Succeeded : AgentTaskStatus.Failed,
                 Limit(result.Output, MaxResultCharacters),
-                result.Error is null ? null : Limit(result.Error, MaxErrorCharacters));
+                result.Error is null ? null : Limit(result.Error, MaxErrorCharacters),
+                result.RequiresUserAction);
         }
         catch (OperationCanceledException)
         {
@@ -172,7 +188,7 @@ internal sealed class AgentCoordinator
         }
     }
 
-    private void CancelPending(IEnumerable<(AgentProfile Profile, AgentTask Task)> planned, string reason)
+    private void CancelPending(IEnumerable<(AgentProfile Profile, AgentTask Task, string? InputJson)> planned, string reason)
     {
         foreach (var item in planned)
         {
@@ -187,14 +203,20 @@ internal sealed class AgentCoordinator
         return value.Length <= maximum ? value : value[..maximum] + "… [truncated]";
     }
 
-    private void SetStatus(AgentTask task, AgentTaskStatus status, string? result = null, string? error = null)
+    private void SetStatus(
+        AgentTask task,
+        AgentTaskStatus status,
+        string? result = null,
+        string? error = null,
+        bool requiresUserAction = false)
     {
         _tasks[task.Id] = task with
         {
             Status = status,
             UpdatedUtc = DateTimeOffset.UtcNow,
             Result = result,
-            Error = error
+            Error = error,
+            RequiresUserAction = requiresUserAction
         };
     }
 }
