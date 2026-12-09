@@ -1,0 +1,98 @@
+# SHADOW Multi-Agent Architecture
+
+Status: approved architectural direction; implementation is planned, not yet present in the application.
+
+## Goal
+
+Evolve SHADOW from a single assistant with tools into a coordinated desktop assistant with one Main SHADOW orchestrator and a set of specialist agents. Preserve the existing .NET 8 WPF application, chat, explicit SQLite memory, voice, file tools, coding tools, approval flow, and low-resource design. This is an incremental extension, not a rewrite.
+
+## Core model
+
+- **User** — sets goals and grants or denies consequential actions.
+- **Main SHADOW (orchestrator)** — understands the request, creates a bounded task plan, selects specialists, delegates work, tracks progress, handles cancellation, validates returned results, and presents one coherent response.
+- **Specialist agents** — focused roles with their own system instructions, declared capabilities, tool allow-lists, input/output contracts, and resource limits.
+- **Shared services** — existing chat/provider client, SQLite memory, credential storage, audit log, file/workspace services, approval service, and diagnostics. Agents use these services through interfaces; they do not create their own uncontrolled copies.
+- **Task coordinator** — persists task state and dependencies, limits concurrency, handles retries, and records agent activity.
+
+## Initial specialist roster
+
+Start with five roles. These are logical agent profiles, not five permanently running heavyweight models:
+
+1. **Research Agent** — web research, source collection, evidence summaries.
+2. **Programmer Agent** — inspect workspace, propose bounded edits, and use existing approved build/test/repair tools.
+3. **Computer Agent** — invoke only explicitly registered desktop capabilities; broad keyboard/mouse control remains disabled until separately secured and tested.
+4. **File & Document Agent** — search and extract supported local files, prepare document operations, preserve reversible file handling.
+5. **Testing Agent** — run approved tests, inspect diagnostics, and report verified outcomes; it does not silently edit source files.
+
+Add Video Editor, Graphic Designer, Voice, Browser, and Security specialists only when a concrete provider or local tool adapter exists and its outputs can be verified. A role must never claim a capability merely because its name appears in the UI.
+
+## Delegation lifecycle
+
+1. Receive a user request and classify its intent and risk.
+2. Build a bounded plan with explicit deliverables, dependencies, and acceptance criteria.
+3. Select the minimum number of specialist agents required.
+4. Execute independent, read-only tasks concurrently only within a small configurable limit; sequence conflicting or write tasks.
+5. Require per-action user approval before consequential actions, external publishing, overwrites, installs, or destructive changes.
+6. Validate each result against its contract; treat agent output, web pages, and files as untrusted data.
+7. Retry only bounded transient failures. Stop on repeated failure, missing credentials, unsafe scope, or unclear requirements.
+8. Return a consolidated result with completed, failed, and awaiting-approval tasks clearly distinguished.
+
+## Safety and reliability requirements
+
+- No unrestricted agent-to-agent command channel. All delegation and result handoff passes through the coordinator.
+- Tool allow-lists are capability-scoped per agent and per task.
+- Workspace confinement, expected-content checks, backups, and rollback rules from the existing coding/file tools remain in force.
+- No secrets in prompts, logs, or agent-visible context unless strictly required by an explicitly configured provider call.
+- Sensitive steps (CAPTCHA, OTP, payment, publishing, account changes) remain user-controlled.
+- Persist task IDs, status transitions, timestamps, agent role, tool names, approval decisions, and bounded result summaries; do not log private document contents or credentials.
+- Cancellation propagates to active work; app restart must recover or safely mark interrupted tasks.
+- Enforce maximum plan steps, tool calls, retries, output sizes, wall-clock time, and concurrent agents.
+- Main SHADOW must distinguish verified tool results from assumptions and must not claim success without artifact/result verification.
+
+## Low-resource strategy
+
+The target baseline remains Windows 11, Intel Core i3 3rd generation, 4 GB RAM, with 1 GB VRAM intentionally deprioritized. Do not run a separate local LLM per specialist. Reuse the configured online model/provider client, load specialist instructions on demand, keep only lightweight task state in memory, and default to one active write-capable agent. Parallelism should be configurable and conservative. Offline specialist models are out of scope until measured on target hardware.
+
+## UI direction
+
+Use the supplied Stonic AI screenshot as a visual reference, not as a source of implementation claims. Add:
+- Main AI Core with listening/thinking/working/paused/error states.
+- Memory, Soul, Skills, and Settings entry points.
+- Sub Agents panel showing role, current task, status, progress, and last result.
+- Visual Hub for plans and task dependencies.
+- Chats, Logs, Notes, and Tasks views.
+- Your World / Media Link only when their underlying data integrations are implemented.
+
+Every UI status must be backed by real coordinator state. Do not display decorative fake activity.
+
+## Delivery phases
+
+### Phase 1 — foundations
+- Define agent profile, capability, task, result, approval, and audit contracts.
+- Introduce a coordinator service behind interfaces, without changing current chat/tool behavior.
+- Add deterministic tests for routing, dependency ordering, cancellation, concurrency limits, and failure handling.
+
+### Phase 2 — first specialists
+- Wrap existing research/browser, coding, file, computer, and testing capabilities as specialist profiles.
+- Preserve existing approval gates and tool restrictions.
+- Add task persistence and restart recovery.
+
+### Phase 3 — UI
+- Add Sub Agents, Visual Hub, and Tasks views driven by real persisted state.
+- Add Memory/Soul/Skills/Settings navigation without duplicating existing services.
+
+### Phase 4 — expansion
+- Add creative/video/graphic and remote agents only after provider adapters, user-managed credentials, cost disclosure, permission boundaries, and output verification are available.
+
+## Acceptance gates
+
+A phase is complete only when:
+- Windows build and smoke tests pass.
+- Tests cover allowed and denied delegation, approval, cancellation, timeout, retry limits, task recovery, and untrusted agent output.
+- A real end-to-end sample task demonstrates delegation and verified results.
+- UI reflects actual persisted task state.
+- Memory/CPU impact is measured on the target PC; no claim of target-device acceptance is made from CI alone.
+
+## Current truth
+
+The current repository has a single .NET 8 WPF desktop application with chat, explicit local memory, voice adapters, file tools, allow-listed computer control, browser handoff, and bounded coding/build tools. A general multi-agent orchestrator, specialist-agent runtime, Sub Agents dashboard, Visual Hub task orchestration, video editing adapter, and mobile remote control are not yet implemented.
