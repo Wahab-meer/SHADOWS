@@ -19,6 +19,7 @@ internal sealed class AgentToolEngine
     private readonly string _auditPath;
     private readonly CourseLessonStore _courseLessonStore;
     private readonly SkillLibraryStore _skillLibraryStore;
+    private readonly AgentCoordinator? _specialistCoordinator;
 
     public AgentToolEngine(
         Func<string, string, bool> requestApproval,
@@ -28,7 +29,8 @@ internal sealed class AgentToolEngine
         SkillLibraryStore? skillLibraryStore = null,
         Func<string, string, string, string, CancellationToken, Task<string>>? buildRunner = null,
         Func<string, string, string?>? toolchainValidator = null,
-        string? auditPath = null)
+        string? auditPath = null,
+        bool enableSpecialistDelegation = true)
     {
         _requestApproval = requestApproval ?? throw new ArgumentNullException(nameof(requestApproval));
         _cancellationToken = cancellationToken;
@@ -40,6 +42,24 @@ internal sealed class AgentToolEngine
         _auditPath = string.IsNullOrWhiteSpace(auditPath)
             ? ComputerControlWindow.AuditPath
             : Path.GetFullPath(auditPath);
+
+        if (enableSpecialistDelegation)
+        {
+            var profiles = DefaultAgentProfiles.Create();
+            var handlers = profiles.ToDictionary(
+                profile => profile.Id,
+                profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)
+                    ((task, inputJson, token) => ExecuteSpecialistTaskAsync(profile, task, inputJson, token)),
+                StringComparer.OrdinalIgnoreCase);
+            _specialistCoordinator = new AgentCoordinator(
+                profiles,
+                handlers,
+                (profile, task) => _requestApproval(
+                    $"Delegate task to {profile.DisplayName}",
+                    task.Description),
+                maxParallel: 2,
+                executionTimeout: TimeSpan.FromMinutes(2));
+        }
     }
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
@@ -134,6 +154,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"reason":{"type":"string","enum":["captcha","otp","payment"]}},"required":["reason"],"additionalProperties":false}"""),
         new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
             """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"properties":{"start_at":{"type":"integer","minimum":1,"maximum":8,"description":"Resume at this 1-based step after reviewing the last checkpoint; earlier steps are skipped."}},"additionalProperties":false}"""),
+        new("delegate_specialist_tasks", "Delegate 1–5 bounded tasks to SHADOW's focused Research, Programmer, Computer, File & Document, or Testing specialist. The main SHADOW model plans the tasks; specialists execute exactly one existing allow-listed SHADOW tool each. Every task requires approval, writes are serialized, and read-only work may run in parallel. This does not start separate local LLMs.",
+            """{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":5,"items":{"type":"object","properties":{"agent_id":{"type":"string","enum":["research","programmer","computer","files","testing"]},"description":{"type":"string","minLength":1,"maxLength":1000},"tool_name":{"type":"string","minLength":1,"maxLength":80},"arguments":{"type":"object","description":"The exact JSON arguments required by the selected existing SHADOW tool."}},"required":["agent_id","description","tool_name","arguments"],"additionalProperties":false}}},"required":["tasks"],"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -196,6 +218,7 @@ internal sealed class AgentToolEngine
                 "browser_saved_session_status" => BrowserSavedSessionStatus(ReadOptionalString(root, "browser", 20)),
                 "browser_handoff_to_user" => BrowserHandoffToUser(ReadRequiredString(root, "reason")),
                 "browser_workflow" => BrowserWorkflow(root),
+                "delegate_specialist_tasks" => DelegateSpecialistTasks(root),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -214,6 +237,127 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("The requested action failed: " + Limit(ex.Message, 240));
         }
     }
+
+    private AgentToolResult DelegateSpecialistTasks(JsonElement root)
+    {
+        if (_specialistCoordinator is null)
+            return AgentToolResult.Failure("Specialist delegation is unavailable in this execution context.");
+        if (!root.TryGetProperty("tasks", out var taskArray) ||
+            taskArray.ValueKind != JsonValueKind.Array ||
+            taskArray.GetArrayLength() is < 1 or > 5)
+            return AgentToolResult.Failure("Provide between 1 and 5 specialist tasks.");
+
+        var requests = new List<AgentDelegationRequest>();
+        foreach (var item in taskArray.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                return AgentToolResult.Failure("Each specialist task must be an object.");
+            var agentId = ReadRequiredString(item, "agent_id");
+            var description = ReadRequiredString(item, "description");
+            var toolName = ReadRequiredString(item, "tool_name");
+            if (!item.TryGetProperty("arguments", out var arguments) ||
+                arguments.ValueKind != JsonValueKind.Object)
+                return AgentToolResult.Failure("Each specialist task requires an arguments object.");
+            if (!IsSpecialistToolAllowed(agentId, toolName))
+                return AgentToolResult.Failure($"Tool '{toolName}' is not allowed for the '{agentId}' specialist.");
+            if ((toolName is "browser_workflow" or "browser_handoff_to_user") && taskArray.GetArrayLength() != 1)
+                return AgentToolResult.Failure("Browser handoff/workflow tasks must be delegated alone so no parallel task continues during a user handoff.");
+
+            var inputJson = JsonSerializer.Serialize(new { tool_name = toolName, arguments = arguments.Clone() });
+            if (inputJson.Length > 32_000)
+                return AgentToolResult.Failure("A specialist tool request exceeds the 32 KB input limit.");
+            requests.Add(new AgentDelegationRequest(agentId, description, inputJson));
+        }
+
+        var results = _specialistCoordinator.DelegateAsync(requests, _cancellationToken)
+            .GetAwaiter().GetResult();
+        var profiles = _specialistCoordinator.GetProfiles().ToDictionary(profile => profile.Id, StringComparer.OrdinalIgnoreCase);
+        var lines = results.Select(task =>
+        {
+            var displayName = profiles.TryGetValue(task.AgentId, out var profile) ? profile.DisplayName : task.AgentId;
+            var detail = task.Status switch
+            {
+                AgentTaskStatus.Succeeded => task.Result ?? "Completed without a text result.",
+                AgentTaskStatus.Failed => task.Error ?? "The specialist task failed.",
+                AgentTaskStatus.Cancelled => task.Error ?? "The specialist task was cancelled.",
+                _ => $"Unexpected final state: {task.Status}."
+            };
+            return $"{displayName} [{task.Status}]: {Limit(detail, 2500)}";
+        });
+        var summary = string.Join(Environment.NewLine, lines);
+        return results.Any(task => task.RequiresUserAction)
+            ? AgentToolResult.Handoff(summary)
+            : AgentToolResult.Success(summary);
+    }
+
+    private async Task<AgentExecutionResult> ExecuteSpecialistTaskAsync(
+        AgentProfile profile,
+        AgentTask task,
+        string? inputJson,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(inputJson))
+            return AgentExecutionResult.Failed("The specialist task did not include a structured tool request.");
+
+        using var payload = JsonDocument.Parse(inputJson);
+        var root = payload.RootElement;
+        var toolName = ReadRequiredString(root, "tool_name");
+        if (!IsSpecialistToolAllowed(profile.Id, toolName))
+            return AgentExecutionResult.Failed($"Tool '{toolName}' is not allowed for this specialist.");
+        if (!root.TryGetProperty("arguments", out var arguments) || arguments.ValueKind != JsonValueKind.Object)
+            return AgentExecutionResult.Failed("The specialist tool arguments must be a JSON object.");
+
+        var specialistEngine = new AgentToolEngine(
+            _requestApproval,
+            cancellationToken,
+            _codingRetryGuard,
+            _courseLessonStore,
+            _skillLibraryStore,
+            _runBuild,
+            _validateToolchain,
+            _auditPath,
+            enableSpecialistDelegation: false);
+        var result = await Task.Run(
+            () => specialistEngine.Execute(toolName, arguments.GetRawText()),
+            cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result.IsSuccess
+            ? AgentExecutionResult.Completed(result.Message, result.RequiresUserAction)
+            : AgentExecutionResult.Failed(result.Message);
+    }
+
+    private static bool IsSpecialistToolAllowed(string agentId, string toolName) => agentId switch
+    {
+        "research" => toolName is
+            "analyze_project_request" or "discover_toolchains" or "search_learned_skills" or
+            "search_course_lessons" or "search_course_progress" or "search_skill_practice" or
+            "list_skill_versions" or "inspect_build_diagnostic_source" or "analyze_build_diagnostics" or
+            "browser_navigate" or "browser_read_page" or "browser_list_tabs",
+        "programmer" => toolName is
+            "review_failed_fix" or "inspect_build_diagnostic_source" or "analyze_build_diagnostics" or
+            "discover_toolchains" or "create_workspace_file" or "apply_workspace_edit" or
+            "apply_fix_and_verify" or "run_dotnet_build" or "run_project_build" or
+            "open_project_in_ide" or "create_ios_build_handoff",
+        "computer" => toolName is
+            "open_browser" or "launch_app" or "browser_navigate" or "browser_read_page" or
+            "browser_click" or "browser_fill" or "browser_new_tab" or "browser_list_tabs" or
+            "browser_switch_tab" or "browser_close_tab" or "browser_session_status" or
+            "browser_end_session" or "browser_save_session" or "browser_restore_session" or
+            "browser_delete_saved_session" or "browser_saved_session_status" or
+            "browser_handoff_to_user" or "browser_workflow",
+        "files" => toolName is
+            "search_files" or "read_text_file" or "save_learned_skill" or "capture_skill_from_lesson" or
+            "search_learned_skills" or "revise_learned_skill" or "list_skill_versions" or
+            "delete_learned_skill" or "record_skill_practice" or "search_skill_practice" or
+            "save_course_lesson" or "search_course_lessons" or "start_or_resume_course" or
+            "update_course_progress" or "search_course_progress" or "create_svg_design" or
+            "create_workspace_file",
+        "testing" => toolName is
+            "inspect_build_diagnostic_source" or "analyze_build_diagnostics" or
+            "discover_toolchains" or "review_failed_fix" or "run_dotnet_build" or "run_project_build",
+        _ => false
+    };
 
     private AgentToolResult ReviewFailedFix(JsonElement root)
     {
