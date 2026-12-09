@@ -1362,6 +1362,14 @@ await CheckThrowsAsync<ArgumentException>(
     () => Task.Run(() => SpeechLanguageSupport.ToTranscriptionLanguageCode("not-a-culture")),
     "cloud transcription rejects unknown speech cultures");
 
+Check(CloudSpeechRecorder.MaxRecordingBytes == 24 * 1024 * 1024 &&
+      CloudSpeechRecorder.GetSafeWriteLength(0, 4097) == 4096 &&
+      CloudSpeechRecorder.GetSafeWriteLength(CloudSpeechRecorder.MaxRecordingBytes - 3, 100) == 2 &&
+      CloudSpeechRecorder.GetSafeWriteLength(CloudSpeechRecorder.MaxRecordingBytes, 100) == 0 &&
+      CloudSpeechRecorder.GetSafeWriteLength(-1, 100) == 0 &&
+      CloudSpeechRecorder.GetSafeWriteLength(0, -1) == 0,
+    "cloud voice recorder enforces a bounded 24 MB limit and writes only complete 16-bit PCM samples");
+
 var speechTestRoot = Path.Combine(Path.GetTempPath(), "SHADOW-SPEECH-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(speechTestRoot);
 try
