@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 namespace SHADOW.Desktop;
 
 /// <summary>
-/// Local SQLite history for bounded specialist task metadata and results.
+/// Local SQLite history for bounded specialist task lifecycle metadata only.
 /// Raw tool arguments are deliberately never persisted.
 /// </summary>
 internal sealed class AgentTaskStore
