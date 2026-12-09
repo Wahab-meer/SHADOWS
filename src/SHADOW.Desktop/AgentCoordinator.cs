@@ -5,6 +5,7 @@ namespace SHADOW.Desktop;
 /// <summary>
 /// Lightweight, bounded coordinator for specialist profiles. It delegates only to
 /// explicitly registered handlers; no agent can invoke another agent or arbitrary tool.
+/// Read-only tasks may run concurrently; write-capable tasks are serialized.
 /// </summary>
 internal sealed class AgentCoordinator
 {
@@ -15,7 +16,6 @@ internal sealed class AgentCoordinator
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly SemaphoreSlim _parallelGate;
     private readonly Func<AgentProfile, AgentTask, bool> _approve;
-    private readonly int _maxParallel;
 
     public AgentCoordinator(
         IEnumerable<AgentProfile> profiles,
@@ -27,7 +27,6 @@ internal sealed class AgentCoordinator
         _profiles = profiles.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
         _handlers = handlers ?? throw new ArgumentNullException(nameof(handlers));
         _approve = approve ?? throw new ArgumentNullException(nameof(approve));
-        _maxParallel = maxParallel;
         _parallelGate = new SemaphoreSlim(maxParallel, maxParallel);
         foreach (var profile in _profiles.Values)
         {
@@ -63,46 +62,55 @@ internal sealed class AgentCoordinator
             _tasks[task.Id] = task;
         }
 
+        // Obtain approval before any specialist handler starts.
+        var approved = new List<(AgentProfile Profile, AgentTask Task)>();
         foreach (var item in planned)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_approve(item.Profile, item.Task))
-            {
+            if (_approve(item.Profile, item.Task))
+                approved.Add(item);
+            else
                 SetStatus(item.Task, AgentTaskStatus.Cancelled, error: "User approval was not granted.");
-                continue;
-            }
-            var parallelHeld = false;
-            var writeHeld = false;
-            try
-            {
-                await _parallelGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                parallelHeld = true;
-                if (item.Profile.CanWrite)
-                {
-                    await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                    writeHeld = true;
-                }
-                SetStatus(item.Task, AgentTaskStatus.Running);
-                var result = await _handlers[item.Profile.Id](item.Task.Description, cancellationToken).ConfigureAwait(false);
-                SetStatus(item.Task, result.Success ? AgentTaskStatus.Succeeded : AgentTaskStatus.Failed,
-                    result.Output, result.Error);
-            }
-            catch (OperationCanceledException)
-            {
-                SetStatus(item.Task, AgentTaskStatus.Cancelled, error: "Task was cancelled.");
-                throw;
-            }
-            catch (Exception ex)
-            {
-                SetStatus(item.Task, AgentTaskStatus.Failed, error: ex.Message);
-            }
-            finally
-            {
-                if (writeHeld) _writeGate.Release();
-                if (parallelHeld) _parallelGate.Release();
-            }
         }
+
+        await Task.WhenAll(approved.Select(item => ExecuteApprovedAsync(item.Profile, item.Task, cancellationToken)))
+            .ConfigureAwait(false);
         return planned.Select(p => _tasks[p.Task.Id]).ToArray();
+    }
+
+    private async Task ExecuteApprovedAsync(AgentProfile profile, AgentTask task, CancellationToken cancellationToken)
+    {
+        var parallelHeld = false;
+        var writeHeld = false;
+        try
+        {
+            await _parallelGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            parallelHeld = true;
+            if (profile.CanWrite)
+            {
+                await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                writeHeld = true;
+            }
+
+            SetStatus(task, AgentTaskStatus.Running);
+            var result = await _handlers[profile.Id](task.Description, cancellationToken).ConfigureAwait(false);
+            SetStatus(task, result.Success ? AgentTaskStatus.Succeeded : AgentTaskStatus.Failed,
+                result.Output, result.Error);
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus(task, AgentTaskStatus.Cancelled, error: "Task was cancelled.");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            SetStatus(task, AgentTaskStatus.Failed, error: ex.Message);
+        }
+        finally
+        {
+            if (writeHeld) _writeGate.Release();
+            if (parallelHeld) _parallelGate.Release();
+        }
     }
 
     private void SetStatus(AgentTask task, AgentTaskStatus status, string? result = null, string? error = null)
