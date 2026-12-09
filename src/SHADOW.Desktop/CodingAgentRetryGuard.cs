@@ -108,6 +108,21 @@ internal sealed class CodingAgentRetryGuard
         return true;
     }
 
+    /// <summary>
+    /// Starts a distinct repair task only after the previous task has ended.
+    /// An active or interrupted verification cannot be reset.
+    /// </summary>
+    public bool TryResetForNewTask()
+    {
+        if (!_finished || _verificationPending || _pendingId is not null || _approvedId is not null)
+            return false;
+
+        _proposals = 0;
+        _finished = false;
+        StateChanged?.Invoke();
+        return true;
+    }
+
     /// <summary>Rejects unsafe or protected paths before any patch writer is called.</summary>
     public static bool IsAllowedWorkspacePath(string workspaceRoot, string candidatePath)
     {
