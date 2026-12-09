@@ -663,17 +663,20 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("The proposed skill exceeds its field size limit; shorten it before requesting approval.");
 
         var source = CourseSkillCapturePolicy.FormatSource(lesson);
-        var approvalDetails = string.Join(Environment.NewLine,
-        [
+        var approvalLines = new List<string>
+        {
             "Lesson: " + lesson.Title + " (" + lesson.Platform + ")",
             "Source attribution: " + source,
             "Saved transcript excerpt: " + lesson.Transcript,
-            string.IsNullOrWhiteSpace(lesson.Notes) ? null : "Lesson notes: " + lesson.Notes,
             "Proposed skill: " + name + " [" + category + "]",
             "Summary: " + summary,
-            "Techniques: " + techniques,
-            string.IsNullOrWhiteSpace(examples) ? null : "Examples: " + examples
-        ].Where(line => line is not null)!);
+            "Techniques: " + techniques
+        };
+        if (!string.IsNullOrWhiteSpace(lesson.Notes))
+            approvalLines.Add("Lesson notes: " + lesson.Notes);
+        if (!string.IsNullOrWhiteSpace(examples))
+            approvalLines.Add("Examples: " + examples);
+        var approvalDetails = string.Join(Environment.NewLine, approvalLines);
         if (!_requestApproval("Capture reviewed course lesson as a reusable skill", approvalDetails))
         {
             WriteAudit("denied", "capture_skill_from_lesson", "lesson_id=" + lessonId);
