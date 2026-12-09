@@ -529,6 +529,11 @@ try
     Check(ProjectBuildAdapters.GetRequiredTools("dotnet", "build").SequenceEqual(["dotnet"]) &&
           ProjectBuildAdapters.GetRequiredTools("dotnet", "test").SequenceEqual(["dotnet"]),
         ".NET build and test preflight require the .NET SDK");
+    Check(AgentWorkspaceService.FormatDotnetResult(false, 0, "Build succeeded").Contains("exit code: 0"),
+        ".NET build reports success only for exit code zero");
+    await CheckThrowsAsync<InvalidOperationException>(
+        () => Task.Run(() => AgentWorkspaceService.FormatDotnetResult(true, 1, "Failed: test assertion")),
+        ".NET test non-zero exit code is surfaced as a failed tool result");
 
     var nodeProject = Path.Combine(workspace, "node-project");
     Directory.CreateDirectory(nodeProject);
