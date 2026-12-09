@@ -178,7 +178,7 @@ internal sealed class AgentTaskStore
 
     private static string SafeTaskLabel(string description)
     {
-        foreach (var line in description.Split('\\n'))
+        foreach (var line in description.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = line.Trim();
             if (candidate.StartsWith("Tool:", StringComparison.OrdinalIgnoreCase))
