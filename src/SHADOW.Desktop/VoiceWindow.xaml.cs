@@ -180,7 +180,7 @@ public partial class VoiceWindow : Window
 
         var consent = MessageBox.Show(
             this,
-            "SHADOW will record from the selected microphone. When you press Stop & transcribe, the recording will be sent over HTTPS to the AI provider configured in Settings for Urdu transcription. The audio is not sent before you press Stop. Continue?",
+            $"SHADOW will record from the selected microphone. When you press Stop & transcribe, the recording will be sent over HTTPS to the AI provider configured in Settings for {settings.SpeechRecognitionCulture} transcription. The audio is not sent before you press Stop. Continue?",
             "Permission to send voice recording",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -198,7 +198,7 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = false;
             StartCloudButton.IsEnabled = false;
             StopCloudButton.IsEnabled = true;
-            StatusText.Text = $"Recording Urdu audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
+            StatusText.Text = $"Recording {settings.SpeechRecognitionCulture} audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
             AppLog.Info("voice.cloud_recording.started", $"device={device.DeviceNumber}");
         }
         catch (Exception ex)

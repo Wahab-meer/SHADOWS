@@ -1,0 +1,48 @@
+# Windows installation and setup
+
+## Choose a package
+
+SHADOW targets Windows 10 and Windows 11. Select the package for the Windows architecture:
+
+- **x64 installer**: `SHADOW-Setup-x64` for 64-bit Windows (recommended).
+- **x86 installer**: `SHADOW-Setup-x86` for 32-bit Windows.
+- **Portable x64/x86**: use the matching `SHADOW-win-x64-portable` or `SHADOW-win-x86-portable` package.
+
+The packages are self-contained; a separate .NET runtime installation is not required. The installer installs under Program Files and requests administrator approval. The installers are currently unsigned, and a clean-machine install has not yet been verified.
+
+## Download from GitHub Actions
+
+1. Open the [Windows release packages workflow](https://github.com/Wahab-meer/SHADOWS/actions/workflows/release-packages.yml).
+2. Open the latest successful run on the project branch or release.
+3. In **Artifacts**, download the installer or portable package for your architecture. GitHub downloads each artifact as a ZIP file.
+4. Extract the ZIP. For an installer, run `SHADOW-Setup-x64.exe` or `SHADOW-Setup-x86.exe`. For portable, extract the publish folder and run `SHADOW.exe`.
+
+Pull-request and manual workflow artifacts are retained for 14 days. The current verified artifacts for this branch are in [run 48222840700](https://github.com/Wahab-meer/SHADOWS/actions/runs/48222840700).
+
+## First-run setup
+
+1. Launch SHADOW from the Start menu or desktop shortcut.
+2. Open **Settings** and enter the OpenAI-compatible provider's API base URL and model.
+3. Enter the API key in the password field and choose **Save settings**. SHADOW stores it in the current Windows user's Credential Manager, not in the plain-text settings file.
+4. Open **AI Chat** and send a short message to verify the provider connection.
+
+Cloud AI, online speech recognition, and cloud speech synthesis need a compatible provider, a valid API key, network access, and provider support for the selected model. Usage may incur provider charges. Never paste API keys into chat, screenshots, source files, or public issues.
+
+## Voice setup and privacy
+
+- Select an input language and microphone in **Settings** or the Voice window.
+- Local Windows speech recognition requires the matching Windows speech component. If it is missing, local recognition reports that fact instead of silently switching Urdu to Hindi or English.
+- Online transcription is disabled until explicitly enabled in Settings. Starting an online recording first asks for permission. Audio stays on the PC while recording; it is sent over HTTPS only after pressing **Stop & transcribe**. Recordings are limited to 25 MB and temporary audio is deleted after the request.
+- Cloud speech output uses the configured synthesis model and voice. Urdu voice quality depends on the chosen provider and has not been verified on a physical target PC.
+- Wake-word listening is not implemented; voice control is push-to-talk.
+
+## Updates, uninstall, and local data
+
+- To update an installed copy, download and run the newer installer for the same architecture.
+- Uninstall SHADOW from **Windows Settings → Apps → Installed apps**.
+- Chat history, memories, skills, and settings are stored under `%LOCALAPPDATA%\SHADOW`; the API key is stored separately in Windows Credential Manager. Uninstalling SHADOW does not remove those user data or credentials. Remove the saved key in SHADOW Settings before uninstalling if you want to revoke it.
+- Chat history and saved memories are not encrypted. Do not store passwords or other secrets in SHADOW chat or memory.
+
+## Build verification
+
+GitHub Actions currently verifies the solution build and smoke tests, and creates x86/x64 self-contained installers and portable artifacts. This is not a substitute for verifying install, upgrade, launch, and uninstall on a separate Windows PC. Code signing, real microphone tests, Urdu voice-quality checks, wake-word false-positive tests, and low-memory performance testing remain outstanding.
