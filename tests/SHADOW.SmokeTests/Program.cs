@@ -130,6 +130,7 @@ finally { Directory.Delete(diagnosticWorkspace, recursive: true); }
 var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewGuid().ToString("N"));
 try
 {
+    Directory.CreateDirectory(tempDirectory);
     var safeSvg = """
         <svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">
           <defs><linearGradient id="paint"><stop offset="0" stop-color="#3366ff" /></linearGradient></defs>
