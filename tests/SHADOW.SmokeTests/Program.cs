@@ -1795,7 +1795,12 @@ var monitorCancellationHandlers = agentProfiles.ToDictionary(
 var monitorCancellationCoordinator = new AgentCoordinator(
     agentProfiles, monitorCancellationHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 var monitorCancellationRun = monitorCancellationCoordinator.DelegateAsync(
-    new[] { ("research", "A long-running read-only lookup.") });
+    new[]
+    {
+        new AgentDelegationRequest(
+            "research", "A long-running read-only lookup.",
+            AllowIndividualCancellation: true)
+    });
 await readOnlyStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
 var monitorCancellationTask = monitorCancellationCoordinator.GetTasks().Single();
 Check(AgentCoordinator.TryCancelReadOnlyTask(monitorCancellationTask.Id),
