@@ -428,6 +428,20 @@ try
     Check(parsedSrt.Count == 1 && parsedSrt[0].StartSeconds == 1 && parsedSrt[0].EndSeconds == 6 &&
           parsedSrt[0].Text.Contains("Hello & welcome") && parsedSrt[0].Text.Contains("Second caption"),
         "SRT import parses timestamps, strips markup, and decodes caption entities");
+    var srtLessonId = await lessonStore.SaveAsync("Imported SRT lesson",
+        "https://example.com/course/srt-video", "SRT", parsedSrt[0].Section, parsedSrt[0].Text,
+        "Imported from a user-provided SRT caption file.", parsedSrt[0].StartSeconds, parsedSrt[0].EndSeconds);
+    var storedSrtLesson = await lessonStore.GetByIdAsync(srtLessonId);
+    Check(storedSrtLesson is not null && storedSrtLesson.Transcript.Contains("Hello & welcome") &&
+          storedSrtLesson.Transcript.Contains("Second caption") && storedSrtLesson.StartSeconds == 1 &&
+          storedSrtLesson.EndSeconds == 6 && storedSrtLesson.SourceUrl == "https://example.com/course/srt-video",
+        "SRT captions can be saved and reopened with their original source and timestamp range");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => TranscriptImportService.Parse(new string('x', 2_000_001))),
+        "caption parser rejects files larger than its 2 MB safety limit");
+    await CheckThrowsAsync<FormatException>(
+        () => Task.Run(() => TranscriptImportService.Parse("This file has no caption timestamps")),
+        "caption parser rejects files with no valid timestamped cues");
     await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse(
         "1\n00:75:00.000 --> 00:75:02.000\nInvalid minutes")),
         "caption parser rejects out-of-range minute fields in hour timestamps");
