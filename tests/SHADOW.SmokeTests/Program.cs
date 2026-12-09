@@ -1140,7 +1140,7 @@ try
     var deniedSource = Path.Combine(deniedRoot, "src", "Program.cs");
     await File.WriteAllTextAsync(deniedSource, "int unchanged = 1;");
     var deniedCommands = new List<string>();
-    var deniedGuard = new CodingAgentRetryGuard();
+    var deniedIntegrationGuard = new CodingAgentRetryGuard();
     Func<string, string, string, string, CancellationToken, Task<string>> deniedRunner =
         (workspace, project, adapter, command, cancellationToken) =>
         {
@@ -1149,7 +1149,7 @@ try
         };
     var deniedEngine = new AgentToolEngine(
         (action, target) => action != "Review and approve coding repair proposal",
-        codingRetryGuard: deniedGuard,
+        codingRetryGuard: deniedIntegrationGuard,
         buildRunner: deniedRunner,
         toolchainValidator: (adapter, command) => null,
         auditPath: Path.Combine(deniedRoot, "audit.log"));
@@ -1164,7 +1164,7 @@ try
             adapter = "dotnet"
         }));
     Check(!deniedRepair.IsSuccess && File.ReadAllText(deniedSource) == "int unchanged = 1;" &&
-          deniedCommands.Count == 0 && deniedGuard.ProposalCount == 0,
+          deniedCommands.Count == 0 && deniedIntegrationGuard.ProposalCount == 0,
         "denied coding repair changes no file, runs no command, and consumes no proposal");
 
     var retryRoot = Path.Combine(repairIntegrationRoot, "retry");
