@@ -1472,7 +1472,7 @@ Check(agentProfiles.Count == 5 &&
 Check(agentProfiles.Single(profile => profile.Id == "programmer").CanWrite &&
       !agentProfiles.Single(profile => profile.Id == "testing").CanWrite,
     "multi-agent profiles distinguish write-capable roles from read-only testing");
-var agentCalls = new List<string>();
+var agentCalls = new System.Collections.Concurrent.ConcurrentBag<string>();
 var agentHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
     profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)((description, token) =>
