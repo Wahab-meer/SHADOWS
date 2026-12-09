@@ -133,15 +133,15 @@
 A checked item means code or workflow configuration exists; it does not mean a downloadable installer or real-device test is verified. GitHub CI is not a substitute for testing on the user's own computers.
 
 
-## Milestone 11 — Multi-Agent SHADOW (initial coordinator foundation implemented)
-- [x] Define typed agent profile, capability, task, result, and execution contracts with approval callback support
-- [x] Add an initial bounded specialist coordinator with explicit handler registration, per-task approval, maximum five tasks per request, at most two concurrent tasks, and serialized write-capable tasks
-- [x] Add deterministic smoke coverage for allowed/denied delegation, unknown agents, missing handlers, task caps, handler failures, bounded read-only concurrency, approval callback failure, cancellation, per-task timeout, and bounded result size
-- [ ] Connect existing research/browser, coding, file/document, computer, and testing tools as real scoped specialist handlers
-- [ ] Add dependency-aware plans, durable task persistence, and restart recovery
-- [ ] Add persisted Sub Agents and Tasks views driven by real coordinator state
+## Milestone 11 — Multi-Agent SHADOW (initial tool-backed delegation implemented)
+- [x] Define typed agent profile, capability, task, result, structured-input, and handoff contracts
+- [x] Add a bounded coordinator with per-task approval, maximum five tasks per request, two concurrent read-only tasks, exclusive write-capable execution, cancellation, timeouts, and bounded outputs
+- [x] Connect five focused roles to selected existing SHADOW tools through the chat tool `delegate_specialist_tasks`, with per-role allow-lists and existing per-action approvals
+- [x] Add smoke coverage for each specialist role, allowed/denied delegation, tool allow-lists, browser handoff isolation, cancellation, timeout, read concurrency, write exclusivity, and output limits
+- [ ] Add dependency-aware multi-step plans, durable task persistence, and restart recovery
+- [ ] Add Sub Agents and Tasks views driven by real coordinator state
 - [ ] Add Visual Hub for plans and task dependencies with truthful execution status
 - [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
 - [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
 
-See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for current implementation boundaries, safety requirements, the initial five-agent roster, and acceptance gates. This is an early coordinator foundation only; no natural-language planner, production tool adapters, durable task store, or operational specialist UI is claimed yet.
+See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for the current tool-backed delegation model, safety boundaries, and remaining acceptance gates. This is an initial constrained delegation runtime: the main SHADOW model plans tool-backed specialist tasks, but separate specialist LLMs, durable task history, dependency-aware planning, and specialist UI are not implemented yet.
