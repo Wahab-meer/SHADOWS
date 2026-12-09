@@ -85,7 +85,7 @@
 - [x] Approval-gated Unity Windows x64 player build adapter (batch mode; requires installed Editor and valid Unity project)
 - [x] Approval-gated Unreal Windows x64 packaging adapter (RunUAT BuildCookRun; requires installed engine and valid .uproject)
 - [x] Approval-gated iOS/macOS Xcode build handoff document generator (documents inspection, simulator build/test, archive/export, signing prerequisites, and explicit host limitations; does not claim to run a remote Mac build)
-- [x] Bounded artifact discovery and file-existence verification for Node, Flutter APK, generic Gradle APK/bundles, native Android APK/AAB, Python distributions, Cargo outputs, Unity Windows players, and Unreal Windows packages (only after successful build; no artifact means explicitly reported)
+- [x] Bounded artifact discovery and file-existence verification for .NET outputs, Node, Flutter APK, generic Gradle APK/bundles, native Android APK/AAB, Python distributions, Cargo outputs, Unity Windows players, and Unreal Windows packages (only after successful build; no artifact means explicitly reported)
 
 ## Milestone 9 — Browser and platform integrations (planned)
 - [x] Chat-integrated tool/function calling with bounded 8-round / 16-call runtime and per-action approvals

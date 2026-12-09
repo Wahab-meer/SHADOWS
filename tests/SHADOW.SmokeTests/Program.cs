@@ -1102,6 +1102,12 @@ try
         (workspace, project, adapter, command, cancellationToken) =>
         {
             buildCommands.Add(command);
+            if (command == "build")
+            {
+                var outputDirectory = Path.Combine(repairIntegrationRoot, "bin", "Debug", "net8.0");
+                Directory.CreateDirectory(outputDirectory);
+                File.WriteAllText(Path.Combine(outputDirectory, "Repair.dll"), "mock assembly");
+            }
             return Task.FromResult("mock " + command + " passed");
         };
     var repairEngine = new AgentToolEngine(
@@ -1121,8 +1127,10 @@ try
             adapter = "dotnet"
         }));
     Check(successfulRepair.IsSuccess && File.ReadAllText(repairSource) == "int repairedValue = 1;" &&
-          buildCommands.SequenceEqual(new[] { "build", "test" }),
-        "approved coding repair applies an exact edit and runs its approved build and test");
+          buildCommands.SequenceEqual(new[] { "build", "test" }) &&
+          successfulRepair.Message.Contains("Verified artifacts:", StringComparison.Ordinal) &&
+          successfulRepair.Message.Contains("Repair.dll", StringComparison.Ordinal),
+        "approved coding repair applies an exact edit, runs its build and test, and reports .NET artifacts");
     Check(approvalEvents.SequenceEqual(new[]
           {
               "Review and approve coding repair proposal",
