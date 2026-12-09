@@ -1917,6 +1917,20 @@ var durableTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
 var interruptedTask = new AgentTask(
     Guid.NewGuid().ToString("N"), "research", "Simulate a task interrupted by app restart",
     AgentTaskStatus.Running, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+var progressNotices = new List<AgentTaskProgressEventArgs>();
+EventHandler<AgentTaskProgressEventArgs> progressHandler = (_, e) => progressNotices.Add(e);
+AgentCoordinator.TaskProgressChanged += progressHandler;
+try
+{
+    AgentCoordinator.ReportProgress(interruptedTask, new string('x', 200));
+}
+finally
+{
+    AgentCoordinator.TaskProgressChanged -= progressHandler;
+}
+Check(progressNotices.Count == 1 && progressNotices[0].TaskId == interruptedTask.Id &&
+      progressNotices[0].Message.Length == 120,
+    "specialist live progress notices are transient, correlated to task ID, and length bounded");
 var historyNotifications = 0;
 EventHandler historyChanged = (_, _) => historyNotifications++;
 AgentTaskStore.TaskHistoryChanged += historyChanged;
