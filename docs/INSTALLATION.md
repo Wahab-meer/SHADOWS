@@ -45,4 +45,4 @@ Cloud AI, online speech recognition, and cloud speech synthesis need a compatibl
 
 ## Build verification
 
-GitHub Actions currently verifies the solution build and smoke tests, and creates x86/x64 self-contained installers and portable artifacts. This is not a substitute for verifying install, upgrade, launch, and uninstall on a separate Windows PC. Code signing, real microphone tests, Urdu voice-quality checks, wake-word false-positive tests, and low-memory performance testing remain outstanding.
+GitHub Actions verifies the solution build and smoke tests, creates x86/x64 self-contained installers and portable artifacts, and performs install/reinstall/uninstall smoke tests in temporary folders. These CI checks do not test GUI launch or in-place upgrade on the target PC. Code signing, real microphone tests, Urdu voice-quality checks, wake-word false-positive tests, and low-memory performance testing remain outstanding.

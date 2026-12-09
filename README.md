@@ -30,7 +30,7 @@ Chat history and saved memories are stored locally in SQLite and are **not encry
 - CI verifies x86/x64 installer install, reinstall, and uninstall in temporary directories. Target-PC upgrade and launch checks, code signing, and low-memory performance tests remain outstanding.
 - Windows Actions artifacts are temporary and retained for 14 days; see the [installation guide](docs/INSTALLATION.md) for download and setup steps.
 
-CI success does not prove a clean-machine installation or real microphone, Urdu voice-quality, wake-word, or performance behavior.
+CI install checks use clean hosted runners and temporary folders; they do not verify launching SHADOW or installation on your target PC, nor real microphone, Urdu voice-quality, wake-word, or performance behavior.
 
 
 ## Install a packaged Windows build
