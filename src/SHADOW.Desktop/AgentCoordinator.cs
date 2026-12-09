@@ -57,8 +57,10 @@ internal sealed class AgentCoordinator
             if (string.IsNullOrWhiteSpace(item.Description) || item.Description.Length > 4000)
                 throw new ArgumentException("Task descriptions must contain 1 to 4000 characters.", nameof(requests));
             var now = DateTimeOffset.UtcNow;
-            planned.Add((profile, new AgentTask(Guid.NewGuid().ToString("N"), profile.Id,
-                item.Description.Trim(), AgentTaskStatus.Pending, now, now)));
+            var task = new AgentTask(Guid.NewGuid().ToString("N"), profile.Id,
+                item.Description.Trim(), AgentTaskStatus.Pending, now, now);
+            planned.Add((profile, task));
+            _tasks[task.Id] = task;
         }
 
         foreach (var item in planned)
@@ -69,10 +71,12 @@ internal sealed class AgentCoordinator
                 SetStatus(item.Task, AgentTaskStatus.Cancelled, error: "User approval was not granted.");
                 continue;
             }
+            var parallelHeld = false;
             var writeHeld = false;
             try
             {
                 await _parallelGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                parallelHeld = true;
                 if (item.Profile.CanWrite)
                 {
                     await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -95,7 +99,7 @@ internal sealed class AgentCoordinator
             finally
             {
                 if (writeHeld) _writeGate.Release();
-                if (_parallelGate.CurrentCount < _maxParallel) _parallelGate.Release();
+                if (parallelHeld) _parallelGate.Release();
             }
         }
         return planned.Select(p => _tasks[p.Task.Id]).ToArray();
