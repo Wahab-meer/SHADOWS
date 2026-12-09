@@ -1549,6 +1549,24 @@ await CheckThrowsAsync<ArgumentException>(
     }),
     "agent coordinator rejects cyclic task dependencies before persisting or executing tasks");
 
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Unknown dependency", TaskKey: "orphan", DependsOn: new[] { "missing-task" })
+    }),
+    "agent coordinator rejects unknown dependency IDs before task execution");
+
+var deniedDependencyCoordinator = new AgentCoordinator(agentProfiles, agentHandlers,
+    (profile, task) => task.Description != "Deny prerequisite", taskStore: coordinatorTaskStore);
+var deniedDependencyResults = await deniedDependencyCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("research", "Deny prerequisite", TaskKey: "denied-root"),
+    new AgentDelegationRequest("testing", "Skip denied dependent", TaskKey: "denied-child", DependsOn: new[] { "denied-root" })
+});
+Check(deniedDependencyResults.Single(task => task.Description == "Deny prerequisite").Status == AgentTaskStatus.Cancelled &&
+      deniedDependencyResults.Single(task => task.Description == "Skip denied dependent").Status == AgentTaskStatus.Cancelled,
+    "agent coordinator cancels dependent tasks when the user denies a prerequisite");
+
 var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false, taskStore: coordinatorTaskStore);
 var denied = await deniedCoordinator.DelegateAsync(new[] { ("programmer", "Modify a source file.") });
 Check(denied.Single().Status == AgentTaskStatus.Cancelled &&
