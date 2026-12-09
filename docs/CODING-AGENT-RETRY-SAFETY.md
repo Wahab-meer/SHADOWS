@@ -1,6 +1,6 @@
 # SHADOW Coding Agent: Bounded Fix-and-Retry Safety
 
-Status: the bounded two-proposal runtime is integrated with exact-edit review, separate build/test approvals, recoverable backups, persisted per-conversation limits, fail-closed restart behavior, and smoke tests for guard and path safety. An end-to-end approved-fix simulation and target-workspace verification remain outstanding.
+Status: the bounded two-proposal runtime is integrated with exact-edit review, separate build/test approvals, recoverable backups, persisted per-conversation limits, and fail-closed restart behavior. Windows smoke tests now exercise the tool flow with a deterministic injected runner for approval and denial, backups, build/test success, failed-build diagnostics, one approved retry, third-proposal refusal, and .NET artifact reporting. The simulated runner does not execute an external compiler; validation on representative real projects remains outstanding.
 
 ## Goal
 
@@ -30,7 +30,9 @@ When a project build or test fails after an approved code change, SHADOW may per
 
 Any cancellation or denied approval transitions to `AwaitingUser`; a failed second verification transitions to `Failed` and does not loop.
 
-## Remaining end-to-end acceptance tests
+## Acceptance tests and remaining validation
+
+Windows CI covers the approval-gated repair tool flow through `AgentToolEngine` with an injected deterministic runner. The tests verify workflow ordering and bounded recovery; they do not claim that a real project compiler or test process was executed in that simulation. The scenarios below remain the safety contract for further validation.
 
 - First build succeeds: no repair proposal is generated.
 - First build fails: diagnosis and proposal are produced, but files remain unchanged before approval.
