@@ -11,7 +11,7 @@ internal static class AgentWorkspaceService
         ".cs", ".csproj", ".sln", ".json", ".md", ".txt", ".xaml", ".xml", ".config", ".props", ".targets",
         ".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".scss", ".dart", ".kt", ".kts",
         ".java", ".swift", ".m", ".mm", ".rs", ".go", ".mod", ".sum", ".cpp", ".c", ".h", ".hpp",
-        ".sql", ".yaml", ".yml", ".toml", ".ini"
+        ".sql", ".yaml", ".yml", ".toml", ".ini", ".svg"
     };
 
     public static string ResolveRoot(string root)
