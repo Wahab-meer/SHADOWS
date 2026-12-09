@@ -815,13 +815,13 @@ try
     Directory.CreateDirectory(Path.Combine(endToEndRepairProject, "scripts"));
     await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "package.json"),
         """{"scripts":{"build":"node scripts/build.js","test":"node scripts/test.js"}}""");
-    const string e2eOriginalSource = "module.exports = { Value: 1 };\\n";
-    const string e2eReplacementSource = "module.exports = { Value: 46 };\\n";
+    const string e2eOriginalSource = "module.exports = { Value: 1 };\n";
+    const string e2eReplacementSource = "module.exports = { Value: 46 };\n";
     await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "src", "RepairSample.js"), e2eOriginalSource);
     await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "scripts", "build.js"),
-        "require('../src/RepairSample');\\n");
+        "require('../src/RepairSample');\n");
     await File.WriteAllTextAsync(Path.Combine(endToEndRepairProject, "scripts", "test.js"),
-        "const assert = require('assert'); assert.strictEqual(require('../src/RepairSample').Value, 46);\\n");
+        "const assert = require('assert'); assert.strictEqual(require('../src/RepairSample').Value, 46);\n");
     var endToEndApprovals = new List<string>();
     var endToEndRepairGuard = new CodingAgentRetryGuard();
     var endToEndRepairEngine = new AgentToolEngine((title, _) =>
