@@ -26,7 +26,10 @@
 - [x] Configurable speech-recognition language with exact installed Windows recognizer selection and no silent Hindi/English fallback
 - [x] Settings diagnostics show whether the selected Windows speech recognizer and spoken voice are actually installed
 - [x] Automatic spoken-voice choice distinguishes Urdu script from English text and respects explicit language selection
-- [ ] Dedicated Urdu-capable online/offline speech-to-text engine and verified Urdu text-to-speech voice; Windows built-in recognizer availability varies by installed language components
+- [x] Optional cloud speech-to-text for user-confirmed WAV recordings using HTTPS, configured credentials, a 24 MB recording-time hard cap (below the provider's 25 MB upload ceiling), sample-aligned PCM truncation, and a language hint derived from the selected culture (including Urdu, English, and Chinese)
+- [x] Allow users to discard an online voice recording locally without uploading it; the recorder also enforces a single stop path when manual stop and automatic size-limit stop race
+- [x] Configurable cloud speech synthesis for chat replies with model and voice selection; smoke tests verify an Urdu-text request, while actual voice quality depends on the chosen provider voice
+- [ ] Offline Urdu recognition and target-device verification of natural Urdu speech quality
 - [x] Local Windows speech-to-text and text-to-speech adapters
 - [x] Push-to-talk start/stop controls
 - [x] Microphone device selection with explicit input device selection and refresh
@@ -55,10 +58,11 @@
 - [x] Add Inno Setup installer definition
 - [x] Add CI workflow for self-contained x64 and x86 packages/installers
 - [x] Verify initial x64 and x86 package generation in GitHub Actions; repeat against the final release commit
-- [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
+- [x] CI install/reinstall/uninstall smoke tests for x86 and x64 installers on clean hosted Windows runners (temporary folders; GUI launch is not tested)
+- [ ] Target-PC upgrade, application launch, and performance verification
 - [ ] Code signing
 - [ ] Low-memory performance testing
-- [ ] Final user documentation and release notes
+- [x] Initial user installation documentation and pre-release notes (target-device acceptance and production release remain separate gates)
 
 ## Milestone 7 — Mobile and multi-device access (planned; not implemented)
 - [ ] Secure device identity, QR/one-time pairing, device list, and revocation
@@ -83,14 +87,14 @@
 - [x] Approval-gated Unity Windows x64 player build adapter (batch mode; requires installed Editor and valid Unity project)
 - [x] Approval-gated Unreal Windows x64 packaging adapter (RunUAT BuildCookRun; requires installed engine and valid .uproject)
 - [x] Approval-gated iOS/macOS Xcode build handoff document generator (documents inspection, simulator build/test, archive/export, signing prerequisites, and explicit host limitations; does not claim to run a remote Mac build)
-- [x] Bounded artifact discovery and file-existence verification for Node, Flutter APK, generic Gradle APK/bundles, native Android APK/AAB, Python distributions, Cargo outputs, Unity Windows players, and Unreal Windows packages (only after successful build; no artifact means explicitly reported)
+- [x] Bounded artifact discovery and file-existence verification for .NET outputs, Node, Flutter APK, generic Gradle APK/bundles, native Android APK/AAB, Python distributions, Cargo outputs, Unity Windows players, and Unreal Windows packages (only after successful build; no artifact means explicitly reported)
 
 ## Milestone 9 — Browser and platform integrations (planned)
 - [x] Chat-integrated tool/function calling with bounded 8-round / 16-call runtime and per-action approvals
 - [ ] Full IDE-aware coding agent: autonomous diagnostic analysis, propose targeted fixes, and bounded verified retry loop
 - [x] Approval-gated single-fix verification cycle: apply exact reviewed edit with backup, separately approve build and test, stop on failure, and return bounded diagnostics/source context; no autonomous second edit
 - [x] Read-only failed-fix review: compare the previous change summary with fresh bounded diagnostics/source context and prepare a revised proposal; no automatic edits or commands
-- [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
+- [x] Explicit visible-browser user handoff for CAPTCHA, one-time codes, and payment confirmation; SHADOW pauses and does not read, fill, click, or submit sensitive values
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
 - [x] Approval-gated exact source-file edits with expected-content conflict checks and automatic recoverable backups
 - [x] Multi-language source/configuration file reading for IDE project analysis
@@ -111,13 +115,14 @@
 - [x] Resumable course checkpoints with source deduplication, saved position/status, searchable progress, and no-backwards checkpoint updates
 - [ ] Automated course/video intake with transcript or captions, chunked analysis, source/time references, and resumable progress
 - [x] Approval-gated saving of reviewed course transcript excerpts into the local lesson notebook
-- [ ] User-approved skill capture from lessons and practical demonstrations
-- [ ] Skill retrieval in task planning and cross-session application
+- [x] Approval-gated reusable skill capture from an exact saved lesson excerpt; previews transcript, notes, proposal, URL, and time range, and preserves source attribution without model-weight changes
+- [x] Task-aware saved-skill retrieval in chat and across conversations (bounded, user-approved skills, untrusted context)
 - [x] Append-only skill practice records with success/partial/failed outcome, 1–5 rating, bounded feedback, and skill ownership validation
 - [x] Approval-gated practice feedback recording and read-only review history tools
 - [x] Skill Library practice-history UI with task, outcome, 1–5 rating, feedback capture, and per-skill history
 - [x] Guided practice plan generation with bounded success criteria, reversible task framing, and explicit human review guidance
-- [ ] Guided practice tasks, explicit quality criteria, and reviewed skill version updates
+- [x] Approval-gated offline SVG vector design creation with script/external-resource validation and workspace-confined no-overwrite export
+- [x] Guided practice tasks, explicit quality criteria, and reviewed skill version updates
 - [ ] Graphic design, video editing, and content creation adapters with export verification
 - [ ] Supported YouTube/Meta publishing workflows with final confirmation and status checks
 
@@ -127,3 +132,24 @@
 - [ ] Evaluate a separate legacy branch only if XP/Vista/7/8 support remains a requirement
 
 A checked item means code or workflow configuration exists; it does not mean a downloadable installer or real-device test is verified. GitHub CI is not a substitute for testing on the user's own computers.
+
+
+## Milestone 11 — Multi-Agent SHADOW (initial tool-backed delegation implemented)
+- [x] Define typed agent profile, capability, task, result, structured-input, and handoff contracts
+- [x] Add a bounded coordinator with per-task approval, maximum five tasks per request, two concurrent read-only tasks, exclusive write-capable execution, cancellation, timeouts, and bounded outputs
+- [x] Connect five focused roles to selected existing SHADOW tools through the chat tool `delegate_specialist_tasks`, with per-role allow-lists and existing per-action approvals
+- [x] Add smoke coverage for each specialist role, allowed/denied delegation, tool allow-lists, browser handoff isolation, cancellation, timeout, read concurrency, write exclusivity, and output limits
+- [x] Persist specialist task lifecycle and plan metadata (plan ID, task key, prerequisite IDs) in the existing local SQLite database; cap history at 500 records, migrate earlier task-store schemas safely, and mark unfinished tasks as interrupted on process restart (raw tool arguments, task prompts, and tool outputs are not persisted)
+- [x] Add dependency-aware multi-step plans with unique task IDs, cycle/unknown-dependency validation, dependency-ready execution waves, and automatic cancellation when a prerequisite fails or is denied
+- [x] Add Sub Agents / task monitor with five specialist role cards, status counters, filters, and SQLite history showing plan IDs, prerequisite links, and lifecycle states
+- [x] Add graphical dependency view with task cards, prerequisite arrows, status colors, saved-plan selection, and execution-stage labels derived from actual lifecycle state
+- [x] Add committed task-state change notifications and a modeless Sub Agents monitor that auto-refreshes alongside an active chat
+- [x] Add guarded individual cancellation only for an explicit allow-list of active, pure read-only Research tools; browser navigation, toolchain discovery, and write-capable tasks are excluded
+- [x] Adapt specialist read-only concurrency to the .NET runtime memory limit: one slot at or below 6 GiB (including the 4 GB target PC), two slots above it
+- [x] Show truthful execution-stage labels in task history and dependency cards; do not invent percentage completion while tools lack measured progress callbacks
+- [x] Forward transient, generic lifecycle notices from approved project and .NET builds to the Sub Agents monitor; process output is bounded, raw lines are never sent to the monitor or persisted
+- [ ] Add percentage progress stages and safe, operation-aware cancellation for write-capable work
+- [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
+- [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
+
+See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for the current tool-backed delegation model, safety boundaries, and remaining acceptance gates. This is an initial constrained delegation runtime: the main SHADOW model plans tool-backed specialist tasks, but separate specialist LLMs and the Visual Hub/cancellation controls are not implemented yet. Durable history stores lifecycle and dependency metadata only; task prompts, tool arguments, and tool outputs remain transient for privacy.

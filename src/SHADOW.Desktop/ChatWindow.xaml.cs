@@ -24,6 +24,7 @@ public partial class ChatWindow : Window
     private IReadOnlyList<ChatConversation> _conversations = Array.Empty<ChatConversation>();
     private string _currentConversationId = "default";
     private bool _loadingConversations;
+    private SubAgentsWindow? _subAgentsWindow;
 
     public string? InitialPrompt { get; set; }
 
@@ -32,6 +33,24 @@ public partial class ChatWindow : Window
         InitializeComponent();
         AppLog.Info("chat.window.opened");
         PromptInput.Focus();
+    }
+
+    private void SubAgents_Click(object sender, RoutedEventArgs e)
+    {
+        if (_subAgentsWindow is { IsVisible: true })
+        {
+            _subAgentsWindow.Activate();
+            return;
+        }
+
+        var window = new SubAgentsWindow { Owner = this };
+        _subAgentsWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_subAgentsWindow, window))
+                _subAgentsWindow = null;
+        };
+        window.Show();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -397,6 +416,7 @@ public partial class ChatWindow : Window
             }).ToArray();
 
             var completed = false;
+            var userActionRequired = false;
             var lastStatusCode = 200;
             var toolCallCount = 0;
             for (var turn = 0; turn < 8; turn++)
@@ -502,7 +522,20 @@ public partial class ChatWindow : Window
                         tool_call_id = callId ?? "invalid-call",
                         content = result.Message
                     });
+
+                    if (result.RequiresUserAction)
+                    {
+                        streamedText.AppendLine(result.Message);
+                        AddMessage("SHADOW", result.Message, false);
+                        StatusText.Text = "Browser handoff • Complete the step yourself, then tell SHADOW to continue.";
+                        userActionRequired = true;
+                        completed = true;
+                        break;
+                    }
                 }
+
+                if (completed)
+                    break;
             }
 
             if (!completed || streamedText.Length == 0)
@@ -510,8 +543,10 @@ public partial class ChatWindow : Window
             _history.Add(new ChatMessage("assistant", streamedText.ToString()));
             TrimHistory();
             if (await SaveHistorySafelyAsync())
-                StatusText.Text = "Connected • Response received • Conversation saved on this PC.";
-            if (SpeakRepliesCheckBox.IsChecked == true)
+                StatusText.Text = userActionRequired
+                    ? "Browser handoff • Complete the step yourself, then tell SHADOW to continue. Conversation saved on this PC."
+                    : "Connected • Response received • Conversation saved on this PC.";
+            if (!userActionRequired && SpeakRepliesCheckBox.IsChecked == true)
                 await SpeakAssistantReplyAsync(streamedText.ToString());
             AppLog.Info("chat.request.completed", $"status={lastStatusCode} chars={streamedText.Length} toolCalls={toolCallCount}");
         }

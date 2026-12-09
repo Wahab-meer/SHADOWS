@@ -14,20 +14,27 @@ SHADOW is a lightweight Windows desktop assistant with a JARVIS-inspired command
 - Local file search and bounded PDF/DOCX text extraction; selected files can be moved into a reversible adjacent SHADOW Bin; persistent recovery history lets you select and restore any quarantined file across nested folders and app restarts
 - Protected computer-control panel limited to Calculator, Notepad, and File Explorer; confirmation and audit logging required
 - Dashboard CPU, RAM, and network-availability monitoring
-- Windows release workflow is configured to build self-contained x64 and x86 packages and Inno Setup installers in GitHub Actions
+- Windows release workflow builds self-contained x64/x86 packages and installers; GitHub Actions generates temporary downloadable artifacts
+- Browser automation uses per-action approval, blocks sensitive fields, and can hand CAPTCHA, one-time-code, and payment steps to the user.
+- Workspace coding tools support approved file edits, bounded build/test adapters, and reviewable recovery.
+- Local course and skill libraries support lesson excerpts, reviewed skill capture, and practice history.
+- Approval-gated offline SVG export validates markup and prevents external resources and overwrites.
+- Optional cloud speech recognition follows the selected input culture; cloud speech synthesis uses configured provider, model, and voice.
 
-Chat history and saved memories are stored locally in SQLite and are **not encrypted**. API keys entered in Settings are stored separately in Windows Credential Manager. Diagnostic logs rotate under `%LOCALAPPDATA%\SHADOW\Logs`. Do not store passwords or other secrets in chat.
+Chat history and saved memories are stored locally in SQLite and are **not encrypted**. API keys entered in Settings are stored separately in Windows Credential Manager. Diagnostic logs rotate under `%LOCALAPPDATA%\\SHADOW\\Logs`. Do not store passwords or other secrets in chat.
 
-## Not implemented / not release-verified
-- Wake-word activation
-- Broader computer automation with scoped permissions and rollback
-- Offline language-model chat
-- Code signing
-- Clean-machine installer, upgrade, uninstall, and low-memory performance verification
-- User-side testing on the target PCs
+## Remaining limitations
+- Wake-word activation is not implemented; voice remains push-to-talk.
+- Offline Urdu speech recognition is not implemented. Cloud speech requests have mocked CI coverage, but live provider behavior and natural Urdu voice quality have not been tested on a target PC.
+- Broader keyboard/mouse automation, YouTube/Meta publishing, video editing, and mobile/multi-device access are not implemented.
+- CI verifies x86/x64 installer install, reinstall, and uninstall in temporary directories. Target-PC upgrade and launch checks, code signing, and low-memory performance tests remain outstanding.
+- Windows Actions artifacts are temporary and retained for 14 days; see the [installation guide](docs/INSTALLATION.md) for download and setup steps.
 
-Open the [Windows release workflow](https://github.com/Wahab-meer/SHADOWS/actions/workflows/release-packages.yml) and select the latest successful run for downloadable x86/x64 artifacts. Artifacts are temporary (14-day retention). GitHub Actions artifacts are temporary (14-day retention). CI success does not prove clean-machine installation or testing on your PC; those checks remain outstanding.
+CI install checks use clean hosted runners and temporary folders; they do not verify launching SHADOW or installation on your target PC, nor real microphone, Urdu voice-quality, wake-word, or performance behavior.
 
+## Install a packaged Windows build
+
+See [Windows installation and setup](docs/INSTALLATION.md) for x86/x64 installer and portable instructions, first-run API configuration, microphone setup, updates, and uninstall/data-retention details.
 
 ## Laptop installation and mobile access
 
@@ -44,7 +51,7 @@ The current application uses .NET 8 WPF. Supported target: Windows 10 and Window
 - Chat replies default to Pakistani Urdu in Urdu script. English and automatic reply-language modes are configurable.
 - The assistant instruction is designed to understand Urdu script, Roman Urdu, English, and mixed Urdu-English requests.
 - Local push-to-talk recognition uses the exact Windows speech recognizer selected in Settings. A matching recognizer must be installed; SHADOW will not silently substitute Hindi or English for Urdu.
-- Urdu speech-to-text and Urdu text-to-speech are not yet verified on Windows. A dedicated Urdu-capable speech engine and real-device voice tests remain on the roadmap.
+- Optional cloud speech-to-text and cloud text-to-speech adapters are available and their request formats are covered by mocked smoke tests. Live provider operation and Urdu voice quality have not been verified on a physical Windows PC; offline Urdu recognition is not implemented.
 - Windows microphone privacy settings must allow desktop applications to access the microphone.
 - See [Urdu and multilingual command guide](docs/URDU-AND-LANGUAGES.md) for examples and current limitations.
 
@@ -67,13 +74,13 @@ Never put secrets in source files or GitHub commits.
 ## Project documentation
 - [Roadmap](ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) — implemented constrained tool-backed specialist delegation, safety limits, task monitoring, and remaining acceptance gates
 - [AI Chat setup](docs/AI-CHAT-SETUP.md)
+- [Windows installation and setup](docs/INSTALLATION.md)
+- [Pre-release notes and verified limitations](docs/RELEASE-NOTES.md)
 - [Urdu and multilingual command guide](docs/URDU-AND-LANGUAGES.md)
 - [Windows support policy](docs/WINDOWS-SUPPORT.md)
 - [Security policy](SECURITY.md)
 
 ## Hardware approach
-The baseline target is a Windows 11 PC with 4 GB RAM and an older Intel CPU. SHADOW does not bundle a large local LLM. Wake-word and offline model features remain deferred until resource testing demonstrates they are practical.
-
-## Safety
-Computer-control actions remain allow-listed and confirmation-gated. File deletion, overwrite, administrative commands, and system-setting changes are not enabled. Model output and retrieved documents are untrusted and must never be executed directly.
+The baseline target is a Windows 11 PC with 4 GB RAM and an older Intel CPU. SHADOW does not bundle a large local LLM. Wake-word and offline model features remain deferred until resource use and reliability are measured on target hardware.

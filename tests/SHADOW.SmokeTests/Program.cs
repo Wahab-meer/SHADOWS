@@ -1,5 +1,7 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SHADOW.Desktop;
 
@@ -16,6 +18,19 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
     catch (TException) { Console.WriteLine("PASS: " + message); return; }
     throw new InvalidOperationException("FAIL: " + message);
 }
+
+var handoffResult = AgentToolResult.Handoff("Please finish the step yourself.");
+Check(handoffResult.IsSuccess && handoffResult.RequiresUserAction,
+    "browser handoff result stops the current agent turn for user action");
+Check(BrowserHumanHandoffPolicy.NormalizeReason(" CAPTCHA ") == "CAPTCHA or visual verification",
+    "browser handoff recognizes CAPTCHA as a human-only step");
+Check(BrowserHumanHandoffPolicy.NormalizeReason("OTP") == "one-time verification code",
+    "browser handoff recognizes one-time verification as a human-only step");
+Check(BrowserHumanHandoffPolicy.NormalizeReason("payment") == "payment or purchase confirmation",
+    "browser handoff recognizes payment confirmation as a human-only step");
+await CheckThrowsAsync<ArgumentException>(
+    () => Task.Run(() => BrowserHumanHandoffPolicy.NormalizeReason("arbitrary")),
+    "browser handoff rejects unsupported handoff reasons");
 
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
@@ -117,6 +132,64 @@ finally { Directory.Delete(diagnosticWorkspace, recursive: true); }
 var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewGuid().ToString("N"));
 try
 {
+    Directory.CreateDirectory(tempDirectory);
+    var videoWorkspace = Path.Combine(tempDirectory, "video-edit");
+    Directory.CreateDirectory(videoWorkspace);
+    var videoInput = Path.Combine(videoWorkspace, "source.mov");
+    await File.WriteAllBytesAsync(videoInput, new byte[] { 0, 1, 2, 3 });
+    var videoPlan = VideoClipEditor.CreatePlan(tempDirectory, Path.Combine("video-edit", "source.mov"),
+        Path.Combine("video-edit", "clip.mp4"), 1.25, 20, @"C:\Tools\ffmpeg.exe");
+    Check(videoPlan.StartInfo.FileName == @"C:\Tools\ffmpeg.exe" &&
+          videoPlan.StartInfo.ArgumentList.Contains("-ss") &&
+          videoPlan.StartInfo.ArgumentList.Contains("1.25") &&
+          videoPlan.StartInfo.ArgumentList.Contains("-n") &&
+          videoPlan.OutputPath.EndsWith("clip.mp4", StringComparison.OrdinalIgnoreCase),
+        "creative video export builds a fixed no-overwrite ffmpeg clip plan inside the workspace");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => VideoClipEditor.CreatePlan(tempDirectory, "../outside.mov",
+            Path.Combine("video-edit", "clip.mp4"), 0, 10, @"C:\Tools\ffmpeg.exe")),
+        "creative video export rejects source paths outside the workspace");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => VideoClipEditor.CreatePlan(tempDirectory, Path.Combine("video-edit", "source.mov"),
+            Path.Combine("video-edit", "clip.mp4"), 0, 301, @"C:\Tools\ffmpeg.exe")),
+        "creative video export bounds each render to five minutes");
+
+    var safeSvg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">
+          <defs><linearGradient id="paint"><stop offset="0" stop-color="#3366ff" /></linearGradient></defs>
+          <rect width="160" height="100" fill="url(#paint)" />
+          <circle cx="80" cy="50" r="24" fill="#fff" />
+        </svg>
+        """;
+    Check(CreativeAssetPolicy.ValidateSvg(safeSvg).Contains("<circle"),
+        "creative SVG policy accepts bounded vector shapes and internal paint references");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>
+            """)),
+        "creative SVG policy blocks script elements");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg"><circle onclick="alert(1)" /></svg>
+            """)),
+        "creative SVG policy blocks event-handler attributes");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg"><a href="https://example.com"><text>link</text></a></svg>
+            """)),
+        "creative SVG policy blocks external links");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="9000" height="100"></svg>
+            """)),
+        "creative SVG policy caps rendered canvas dimensions");
+    var svgPath = AgentWorkspaceService.CreateFile(tempDirectory, Path.Combine("creative", "shadow.svg"), safeSvg);
+    Check(File.Exists(svgPath) && svgPath.EndsWith("shadow.svg", StringComparison.OrdinalIgnoreCase),
+        "approved workspace file service creates a standalone SVG design");
+    await CheckThrowsAsync<IOException>(
+        () => Task.Run(() => AgentWorkspaceService.CreateFile(tempDirectory, Path.Combine("creative", "shadow.svg"), safeSvg)),
+        "SVG export never overwrites an existing design");
+
     var skillStore = new SkillLibraryStore(tempDirectory);
     Check((await skillStore.SearchAsync()).Count == 0, "new skill library starts empty");
     var skillId = await skillStore.SaveAsync("DaVinci Resolve basics", "Video Editing",
@@ -158,9 +231,86 @@ try
     await CheckThrowsAsync<ArgumentException>(() => practiceStore.SaveAsync(skillId, "Bad rating", "success", 6, "Invalid"),
         "skill practice enforces a one-to-five rating");
 
+    var initialSkillRevision = await skillStore.GetByIdAsync(skillId);
+    var initialSkillVersions = await skillStore.ListVersionsAsync(skillId);
+    Check(initialSkillRevision is not null && initialSkillVersions.Count == 1 &&
+          initialSkillVersions[0].Version == 1 && initialSkillVersions[0].Source == initialSkillRevision.Source,
+        "new saved skills start with a source-attributed version-one snapshot");
+
+    var deniedRevisionEngine = new AgentToolEngine((action, target) => false,
+        skillLibraryStore: skillStore, auditPath: Path.Combine(tempDirectory, "denied-skill-revision-audit.log"));
+    var deniedRevision = deniedRevisionEngine.Execute("revise_learned_skill",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            skill_id = skillId,
+            expected_updated_utc = initialSkillRevision!.UpdatedUtc.ToString("O"),
+            name = "Unapproved skill change",
+            category = "Video Editing",
+            summary = "Must not be saved",
+            techniques = "This proposed change is not approved.",
+            examples = ""
+        }));
+    Check(!deniedRevision.IsSuccess && (await skillStore.ListVersionsAsync(skillId)).Count == 1 &&
+          (await skillStore.GetByIdAsync(skillId))!.Name == "DaVinci Resolve basics",
+        "denied skill revisions do not change the current skill or append a version");
+
+    var revisionApprovalCount = 0;
+    var revisionPreview = "";
+    var revisionEngine = new AgentToolEngine((action, target) =>
+        {
+            revisionApprovalCount++;
+            revisionPreview = target;
+            return true;
+        },
+        skillLibraryStore: skillStore, auditPath: Path.Combine(tempDirectory, "approved-skill-revision-audit.log"));
+    var revisionResult = revisionEngine.Execute("revise_learned_skill",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            skill_id = skillId,
+            expected_updated_utc = initialSkillRevision.UpdatedUtc.ToString("O"),
+            name = "DaVinci Resolve timeline editing",
+            category = "Video Editing",
+            summary = "Updated reviewed timeline workflow.",
+            techniques = "Use a timeline; trim clips; inspect audio levels; save a copy before delivery.",
+            examples = "Trim a short sample clip."
+        }));
+    var revisedSkill = await skillStore.GetByIdAsync(skillId);
+    var skillVersions = await skillStore.ListVersionsAsync(skillId);
+    Check(revisionResult.IsSuccess && revisedSkill is not null && skillVersions.Count == 2 &&
+          skillVersions[0].Version == 2 && skillVersions[0].Name == "DaVinci Resolve timeline editing" &&
+          skillVersions[0].Source == initialSkillRevision.Source &&
+          revisedSkill.Name == skillVersions[0].Name,
+        "approved skill revision updates the current record and appends an attributed version snapshot");
+    Check(revisionApprovalCount == 1 && revisionPreview.Contains("Current summary") &&
+          revisionPreview.Contains("Proposed summary") && revisionPreview.Contains(initialSkillRevision.Source),
+        "skill revision approval preview includes before/after content and preserved source attribution");
+
+    var approvalsBeforeStaleRevision = revisionApprovalCount;
+    var staleRevision = revisionEngine.Execute("revise_learned_skill",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            skill_id = skillId,
+            expected_updated_utc = initialSkillRevision.UpdatedUtc.ToString("O"),
+            name = "Stale revision",
+            category = "Video Editing",
+            summary = "Must be rejected.",
+            techniques = "This stale edit cannot replace the approved revision.",
+            examples = ""
+        }));
+    Check(!staleRevision.IsSuccess && revisionApprovalCount == approvalsBeforeStaleRevision &&
+          (await skillStore.ListVersionsAsync(skillId)).Count == 2,
+        "stale skill revisions are rejected before approval and cannot overwrite newer versions");
+
+    var versionHistoryResult = revisionEngine.Execute("list_skill_versions",
+        System.Text.Json.JsonSerializer.Serialize(new { skill_id = skillId, limit = 10 }));
+    Check(versionHistoryResult.IsSuccess && versionHistoryResult.Message.Contains("Version 2") &&
+          versionHistoryResult.Message.Contains("Version 1"),
+        "chat tools can review the saved skill version history");
+
     await skillStore.DeleteAsync(skillId);
-    Check((await skillStore.SearchAsync()).Count == 0,
-        "skill library deletes the selected skill by ID");
+    Check((await skillStore.SearchAsync()).Count == 0 &&
+          (await skillStore.ListVersionsAsync(skillId)).Count == 0,
+        "deleting a skill also removes its saved revision history");
 
     var lessonStore = new CourseLessonStore(tempDirectory);
     var lessonId = await lessonStore.SaveAsync("DaVinci Resolve Color Basics",
@@ -171,6 +321,64 @@ try
           lessons[0].StartSeconds == 125 && lessons[0].EndSeconds == 210 &&
           lessons[0].SourceUrl.Contains("youtube.com"),
         "course notebook stores searchable transcript excerpts with source URL and time range");
+    var selectedLesson = await lessonStore.GetByIdAsync(lessonId);
+    Check(selectedLesson is not null && selectedLesson.Transcript.Contains("lift, gamma, and gain") &&
+          selectedLesson.StartSeconds == 125 && selectedLesson.EndSeconds == 210,
+        "course notebook can load the exact reviewed lesson excerpt by ID for skill capture");
+    Check(await lessonStore.GetByIdAsync(999999) is null,
+        "course notebook returns no lesson for an unknown capture ID");
+    var lessonSource = CourseSkillCapturePolicy.FormatSource(selectedLesson!);
+    Check(lessonSource.Contains("https://www.youtube.com/watch?v=example") &&
+          lessonSource.Contains("125-210 seconds") && lessonSource.Contains("Color wheels"),
+        "lesson skill source attribution preserves the exact URL, section, and transcript time range");
+    string captureApprovalDetails = "";
+    var captureAgent = new AgentToolEngine((_, details) =>
+    {
+        captureApprovalDetails = details;
+        return true;
+    }, courseLessonStore: lessonStore, skillLibraryStore: skillStore);
+    var captureResult = captureAgent.Execute("capture_skill_from_lesson",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            lesson_id = lessonId,
+            name = "Color wheel correction",
+            category = "Color Grading",
+            summary = "Use separate controls for lift, gamma, and gain.",
+            techniques = "Adjust lift, gamma, and gain independently. Verify exposure with scopes.",
+            examples = "Compare the result before and after."
+        }));
+    var capturedSkills = await skillStore.SearchAsync("Color wheel correction");
+    Check(captureResult.IsSuccess && capturedSkills.Count == 1 &&
+          capturedSkills[0].Source == lessonSource &&
+          captureApprovalDetails.Contains("https://www.youtube.com/watch?v=example") &&
+          captureApprovalDetails.Contains("Adjust lift, gamma, and gain independently") &&
+          captureApprovalDetails.Contains("Adjust lift, gamma, and gain independently. Verify exposure with scopes."),
+        "approved lesson skill capture previews evidence and saves the source-attributed reviewed skill");
+    var deniedCaptureAgent = new AgentToolEngine((_, _) => false,
+        courseLessonStore: lessonStore, skillLibraryStore: skillStore);
+    var deniedCapture = deniedCaptureAgent.Execute("capture_skill_from_lesson",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            lesson_id = lessonId,
+            name = "Denied lesson skill",
+            category = "Color Grading",
+            summary = "Not approved",
+            techniques = "Do not persist."
+        }));
+    Check(!deniedCapture.IsSuccess &&
+          (await skillStore.SearchAsync("Denied lesson skill")).Count == 0,
+        "denied lesson skill capture writes no learned skill");
+    var missingCapture = captureAgent.Execute("capture_skill_from_lesson",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            lesson_id = 999999,
+            name = "Missing lesson",
+            category = "General",
+            summary = "Missing",
+            techniques = "Missing."
+        }));
+    Check(!missingCapture.IsSuccess,
+        "lesson skill capture rejects unknown lesson IDs before asking for approval");
     await CheckThrowsAsync<ArgumentException>(
         () => lessonStore.SaveAsync("Unsafe source", "http://example.com", "Web", "",
             "Transcript excerpt", "", 0, 10),
@@ -202,6 +410,15 @@ try
     Check(parsedSrt.Count == 1 && parsedSrt[0].StartSeconds == 1 && parsedSrt[0].EndSeconds == 6 &&
           parsedSrt[0].Text.Contains("Hello & welcome") && parsedSrt[0].Text.Contains("Second caption"),
         "SRT import parses timestamps, strips markup, and decodes caption entities");
+    await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse(
+        "1\n00:75:00.000 --> 00:75:02.000\nInvalid minutes")),
+        "caption parser rejects out-of-range minute fields in hour timestamps");
+    await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse(
+        "1\n00:00:80.000 --> 00:00:82.000\nInvalid seconds")),
+        "caption parser rejects out-of-range seconds in timestamps");
+    await CheckThrowsAsync<FormatException>(() => Task.Run(() => TranscriptImportService.Parse(
+        "1\n12:80.000 --> 12:82.000\nInvalid seconds without hour field")),
+        "caption parser rejects out-of-range seconds in minute timestamps");
     var vttSample = "WEBVTT\n\n00:00:02.000 --> 00:00:04.500 align:start\nFirst line\n\n00:00:05.000 --> 00:00:07.000\nSecond line\n";
     var parsedVtt = TranscriptImportService.Parse(vttSample);
     Check(parsedVtt.Count == 1 && parsedVtt[0].StartSeconds == 2 && parsedVtt[0].EndSeconds == 7,
@@ -321,6 +538,11 @@ try
     Check(ProjectBuildAdapters.GetRequiredTools("dotnet", "build").SequenceEqual(["dotnet"]) &&
           ProjectBuildAdapters.GetRequiredTools("dotnet", "test").SequenceEqual(["dotnet"]),
         ".NET build and test preflight require the .NET SDK");
+    Check(AgentWorkspaceService.FormatDotnetResult(false, 0, "Build succeeded").Contains("exit code: 0"),
+        ".NET build reports success only for exit code zero");
+    await CheckThrowsAsync<InvalidOperationException>(
+        () => Task.Run(() => AgentWorkspaceService.FormatDotnetResult(true, 1, "Failed: test assertion")),
+        ".NET test non-zero exit code is surfaced as a failed tool result");
 
     var nodeProject = Path.Combine(workspace, "node-project");
     Directory.CreateDirectory(nodeProject);
@@ -480,6 +702,64 @@ try
     {
         Check(!File.Exists(Path.Combine(workspace, "payload.exe")),
             "workspace agent refuses executable file extensions");
+    }
+
+    var externalWorkspaceTarget = Path.Combine(tempDirectory, "external-workspace-target");
+    Directory.CreateDirectory(externalWorkspaceTarget);
+    var workspaceLink = Path.Combine(workspace, "linked-outside");
+    var directoryLinkCreated = false;
+    try
+    {
+        Directory.CreateSymbolicLink(workspaceLink, externalWorkspaceTarget);
+        directoryLinkCreated = true;
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or IOException)
+    {
+        Check(true, "workspace link-escape test skipped because the host does not permit directory symbolic links");
+    }
+    if (directoryLinkCreated)
+    {
+        try
+        {
+            AgentWorkspaceService.CreateFile(workspace, Path.Combine("linked-outside", "escaped.cs"), "class Escaped {}");
+            throw new InvalidOperationException("FAIL: workspace creation must not follow a directory link");
+        }
+        catch (ArgumentException)
+        {
+            Check(!File.Exists(Path.Combine(externalWorkspaceTarget, "escaped.cs")),
+                "workspace agent rejects linked parent directories before creating files outside the workspace");
+        }
+    }
+
+    var backupLinkWorkspace = Path.Combine(tempDirectory, "backup-link-workspace");
+    var externalBackupTarget = Path.Combine(tempDirectory, "external-backup-target");
+    Directory.CreateDirectory(backupLinkWorkspace);
+    Directory.CreateDirectory(externalBackupTarget);
+    var backupLinkSource = Path.Combine(backupLinkWorkspace, "Sample.cs");
+    await File.WriteAllTextAsync(backupLinkSource, "class Original {}");
+    var backupLinkCreated = false;
+    try
+    {
+        Directory.CreateSymbolicLink(Path.Combine(backupLinkWorkspace, ".shadow-backups"), externalBackupTarget);
+        backupLinkCreated = true;
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or IOException)
+    {
+        Check(true, "workspace backup-link test skipped because the host does not permit directory symbolic links");
+    }
+    if (backupLinkCreated)
+    {
+        try
+        {
+            AgentWorkspaceService.ReplaceFile(backupLinkWorkspace, "Sample.cs", "class Original {}", "class Edited {}");
+            throw new InvalidOperationException("FAIL: workspace edit must not create backups through a linked directory");
+        }
+        catch (ArgumentException)
+        {
+            Check(await File.ReadAllTextAsync(backupLinkSource) == "class Original {}" &&
+                  Directory.GetFileSystemEntries(externalBackupTarget).Length == 0,
+                "workspace edit rejects linked backup folders before creating external backup files");
+        }
     }
 
     Check(!ToolchainDiscovery.IsToolPresent("node", [tempDirectory]),
@@ -853,6 +1133,31 @@ try
     await CheckThrowsAsync<ArgumentException>(
         () => BrowserAutomationService.ValidatePublicWebAsync("http://127.0.0.1"),
         "browser request policy blocks loopback HTTP destinations");
+    using var cancelledBrowserValidation = new CancellationTokenSource();
+    cancelledBrowserValidation.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("https://example.com", cancelledBrowserValidation.Token),
+        "browser DNS validation respects cancellation before resolving a hostname");
+    var blockedAddresses = new[]
+    {
+        "0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
+        "172.16.0.1", "192.0.0.1", "192.0.2.1", "192.88.99.1", "192.168.1.1",
+        "198.18.0.1", "198.19.0.1", "198.51.100.1", "203.0.113.1", "224.0.0.1",
+        "240.0.0.1", "::", "::1", "fc00::1", "fe80::1", "ff02::1",
+        "2001:db8::1", "2001:2::1", "2001:0::1", "2001:1::1",
+        "2002::1", "3fff:0:1::1", "::ffff:127.0.0.1",
+        "::ffff:10.0.0.1", "::ffff:192.168.1.1"
+    };
+    foreach (var value in blockedAddresses)
+        Check(BrowserAutomationService.IsNonPublic(IPAddress.Parse(value)),
+            $"browser destination policy blocks reserved address {value}");
+    var allowedAddresses = new[] { "1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:4700:4700::1111" };
+    foreach (var value in allowedAddresses)
+        Check(!BrowserAutomationService.IsNonPublic(IPAddress.Parse(value)),
+            $"browser destination policy allows public address {value}");
+    await CheckThrowsAsync<ArgumentException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("http://[::ffff:127.0.0.1]"),
+        "browser request policy blocks IPv4-mapped IPv6 loopback destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"http://127.0.0.1"}""").IsSuccess,
         "browser navigation still requires explicit approval for HTTP destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"https://example.com"}""").IsSuccess,
@@ -977,30 +1282,225 @@ finally
 }
 
 
+
+var repairIntegrationRoot = Path.Combine(Path.GetTempPath(), "SHADOW-REPAIR-INTEGRATION-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(repairIntegrationRoot);
+try
+{
+    var repairProject = Path.Combine(repairIntegrationRoot, "Repair.csproj");
+    var repairSource = Path.Combine(repairIntegrationRoot, "src", "Program.cs");
+    Directory.CreateDirectory(Path.GetDirectoryName(repairSource)!);
+    await File.WriteAllTextAsync(repairProject, "<Project />");
+    await File.WriteAllTextAsync(repairSource, "int originalValue = 1;");
+
+    var approvalEvents = new List<string>();
+    var buildCommands = new List<string>();
+    Func<string, string, string, string, CancellationToken, Task<string>> successfulRunner =
+        (workspace, project, adapter, command, cancellationToken) =>
+        {
+            buildCommands.Add(command);
+            if (command == "build")
+            {
+                var outputDirectory = Path.Combine(repairIntegrationRoot, "bin", "Debug", "net8.0");
+                Directory.CreateDirectory(outputDirectory);
+                File.WriteAllText(Path.Combine(outputDirectory, "Repair.dll"), "mock assembly");
+            }
+            return Task.FromResult("mock " + command + " passed");
+        };
+    var repairEngine = new AgentToolEngine(
+        (action, target) => { approvalEvents.Add(action); return true; },
+        codingRetryGuard: new CodingAgentRetryGuard(),
+        buildRunner: successfulRunner,
+        toolchainValidator: (adapter, command) => null,
+        auditPath: Path.Combine(repairIntegrationRoot, "approved-audit.log"));
+    var successfulRepair = repairEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = repairIntegrationRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int originalValue = 1;",
+            replacement_content = "int repairedValue = 1;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(successfulRepair.IsSuccess && File.ReadAllText(repairSource) == "int repairedValue = 1;" &&
+          buildCommands.SequenceEqual(new[] { "build", "test" }) &&
+          successfulRepair.Message.Contains("Verified artifacts:", StringComparison.Ordinal) &&
+          successfulRepair.Message.Contains("Repair.dll", StringComparison.Ordinal),
+        "approved coding repair applies an exact edit, runs its build and test, and reports .NET artifacts");
+    Check(approvalEvents.SequenceEqual(new[]
+          {
+              "Review and approve coding repair proposal",
+              "Build project after reviewed fix",
+              "Run project tests after successful build"
+          }),
+        "coding repair requires separate approval for the edit, build, and test");
+    var repairBackups = Directory.GetFiles(Path.Combine(repairIntegrationRoot, ".shadow-backups"));
+    Check(repairBackups.Any(path => File.ReadAllText(path) == "int originalValue = 1;"),
+        "approved coding repair preserves the original file in a recoverable backup");
+
+    var deniedRoot = Path.Combine(repairIntegrationRoot, "denied");
+    Directory.CreateDirectory(Path.Combine(deniedRoot, "src"));
+    await File.WriteAllTextAsync(Path.Combine(deniedRoot, "Denied.csproj"), "<Project />");
+    var deniedSource = Path.Combine(deniedRoot, "src", "Program.cs");
+    await File.WriteAllTextAsync(deniedSource, "int unchanged = 1;");
+    var deniedCommands = new List<string>();
+    var deniedIntegrationGuard = new CodingAgentRetryGuard();
+    Func<string, string, string, string, CancellationToken, Task<string>> deniedRunner =
+        (workspace, project, adapter, command, cancellationToken) =>
+        {
+            deniedCommands.Add(command);
+            return Task.FromResult("unexpected command");
+        };
+    var deniedEngine = new AgentToolEngine(
+        (action, target) => action != "Review and approve coding repair proposal",
+        codingRetryGuard: deniedIntegrationGuard,
+        buildRunner: deniedRunner,
+        toolchainValidator: (adapter, command) => null,
+        auditPath: Path.Combine(deniedRoot, "audit.log"));
+    var deniedRepair = deniedEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = deniedRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int unchanged = 1;",
+            replacement_content = "int shouldNotBeApplied = 2;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(!deniedRepair.IsSuccess && File.ReadAllText(deniedSource) == "int unchanged = 1;" &&
+          deniedCommands.Count == 0 && deniedIntegrationGuard.ProposalCount == 0,
+        "denied coding repair changes no file, runs no command, and consumes no proposal");
+
+    var retryRoot = Path.Combine(repairIntegrationRoot, "retry");
+    Directory.CreateDirectory(Path.Combine(retryRoot, "src"));
+    await File.WriteAllTextAsync(Path.Combine(retryRoot, "Retry.csproj"), "<Project />");
+    var retrySource = Path.Combine(retryRoot, "src", "Program.cs");
+    await File.WriteAllTextAsync(retrySource, "int originalValue = 1;");
+    var retryCommands = new List<string>();
+    var retryBuildCount = 0;
+    Func<string, string, string, string, CancellationToken, Task<string>> retryRunner =
+        (workspace, project, adapter, command, cancellationToken) =>
+        {
+            retryCommands.Add(command);
+            if (command == "build")
+            {
+                retryBuildCount++;
+                if (retryBuildCount == 1)
+                {
+                    var diagnostic = retrySource + "(1,14): error CS0103: The name 'missingValue' does not exist in the current context";
+                    return Task.FromException<string>(new InvalidOperationException(diagnostic));
+                }
+            }
+            return Task.FromResult("mock " + command + " passed");
+        };
+    var retryApprovals = new List<string>();
+    var retryGuardForFlow = new CodingAgentRetryGuard();
+    var retryEngine = new AgentToolEngine(
+        (action, target) => { retryApprovals.Add(action); return true; },
+        codingRetryGuard: retryGuardForFlow,
+        buildRunner: retryRunner,
+        toolchainValidator: (adapter, command) => null,
+        auditPath: Path.Combine(retryRoot, "audit.log"));
+    var firstAttempt = retryEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = retryRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int originalValue = 1;",
+            replacement_content = "int firstAttempt = missingValue;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(!firstAttempt.IsSuccess && firstAttempt.Message.Contains("CS0103") &&
+          File.ReadAllText(retrySource) == "int firstAttempt = missingValue;" &&
+          retryCommands.SequenceEqual(new[] { "build" }),
+        "failed first repair returns diagnostics, keeps its backup, and does not run tests");
+    var secondAttempt = retryEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = retryRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int firstAttempt = missingValue;",
+            replacement_content = "int repairedValue = 1;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(secondAttempt.IsSuccess && File.ReadAllText(retrySource) == "int repairedValue = 1;" &&
+          retryCommands.SequenceEqual(new[] { "build", "build", "test" }) &&
+          retryGuardForFlow.ProposalCount == 2 && retryGuardForFlow.IsFinished,
+        "one separately approved retry can recover from a failed build and then pass build and test");
+    var approvalsBeforeThirdAttempt = retryApprovals.Count;
+    var commandsBeforeThirdAttempt = retryCommands.Count;
+    var thirdAttempt = retryEngine.Execute("apply_fix_and_verify",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspace = retryRoot,
+            relative_path = "src/Program.cs",
+            expected_content = "int repairedValue = 1;",
+            replacement_content = "int thirdAttempt = 2;",
+            project_path = ".",
+            adapter = "dotnet"
+        }));
+    Check(!thirdAttempt.IsSuccess && retryApprovals.Count == approvalsBeforeThirdAttempt &&
+          retryCommands.Count == commandsBeforeThirdAttempt,
+        "completed two-proposal coding repair refuses a third edit or command");
+}
+finally
+{
+    Directory.Delete(repairIntegrationRoot, recursive: true);
+}
+
+
+Check(SpeechLanguageSupport.ToTranscriptionLanguageCode("ur-PK") == "ur" &&
+      SpeechLanguageSupport.ToTranscriptionLanguageCode("en-GB") == "en" &&
+      SpeechLanguageSupport.ToTranscriptionLanguageCode("zh-CN") == "zh",
+    "selected speech cultures map to valid two-letter transcription language codes");
+await CheckThrowsAsync<ArgumentException>(
+    () => Task.Run(() => SpeechLanguageSupport.ToTranscriptionLanguageCode("not-a-culture")),
+    "cloud transcription rejects unknown speech cultures");
+
+Check(CloudSpeechRecorder.MaxRecordingBytes == 24 * 1024 * 1024 &&
+      CloudSpeechRecorder.GetSafeWriteLength(0, 4097) == 4096 &&
+      CloudSpeechRecorder.GetSafeWriteLength(CloudSpeechRecorder.MaxRecordingBytes - 2, 100) == 2 &&
+      CloudSpeechRecorder.GetSafeWriteLength(CloudSpeechRecorder.MaxRecordingBytes, 100) == 0 &&
+      CloudSpeechRecorder.GetSafeWriteLength(-1, 100) == 0 &&
+      CloudSpeechRecorder.GetSafeWriteLength(0, -1) == 0,
+    "cloud voice recorder enforces a bounded 24 MB limit and writes only complete 16-bit PCM samples");
+
 var speechTestRoot = Path.Combine(Path.GetTempPath(), "SHADOW-SPEECH-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(speechTestRoot);
 try
 {
     var wavPath = Path.Combine(speechTestRoot, "sample.wav");
     await File.WriteAllBytesAsync(wavPath, [0x52, 0x49, 0x46, 0x46]);
+    var expectedCloudLanguage = "ur";
     var speechHandler = new StubHttpMessageHandler(async request =>
     {
-        var body = await request.Content!.ReadAsStringAsync();
+        var multipart = request.Content as MultipartFormDataContent;
+        var modelPart = multipart?.FirstOrDefault(part =>
+            string.Equals(part.Headers.ContentDisposition?.Name?.Trim('"'), "model", StringComparison.OrdinalIgnoreCase));
+        var languagePart = multipart?.FirstOrDefault(part =>
+            string.Equals(part.Headers.ContentDisposition?.Name?.Trim('"'), "language", StringComparison.OrdinalIgnoreCase));
+        var filePart = multipart?.FirstOrDefault(part =>
+            string.Equals(part.Headers.ContentDisposition?.FileName?.Trim('"'), "sample.wav", StringComparison.Ordinal));
+        var modelValue = modelPart is null ? "" : await modelPart.ReadAsStringAsync();
+        var languageValue = languagePart is null ? "" : await languagePart.ReadAsStringAsync();
         Check(request.RequestUri!.AbsoluteUri == "https://speech.example/v1/audio/transcriptions",
             "Urdu transcription targets the configured HTTPS provider endpoint");
         Check(request.Headers.Authorization?.Scheme == "Bearer" &&
               request.Headers.Authorization.Parameter == "test-api-key",
             "Urdu transcription sends the configured API key as a bearer credential");
-        Check(body.Contains("test-urdu-model", StringComparison.Ordinal) &&
-              body.Contains("ur", StringComparison.Ordinal) &&
-              body.Contains("model", StringComparison.OrdinalIgnoreCase) &&
-              body.Contains("language", StringComparison.OrdinalIgnoreCase),
-            "Urdu transcription explicitly sends the selected model and Urdu language code");
-        Check(body.Contains("sample.wav", StringComparison.Ordinal),
-            "Urdu transcription uploads the selected WAV recording");
+        Check(modelValue == (expectedCloudLanguage == "ur" ? "test-urdu-model" : "test-english-model") &&
+              languageValue == expectedCloudLanguage,
+            "cloud transcription sends the configured model and selected speech language code");
+        Check(filePart is not null,
+            "cloud transcription uploads the selected WAV recording");
         return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent("{\"text\":\"السلام علیکم\"}", System.Text.Encoding.UTF8, "application/json")
+            Content = new StringContent(
+                expectedCloudLanguage == "ur" ? "{\"text\":\"السلام علیکم\"}" : "{\"text\":\"hello\"}",
+                System.Text.Encoding.UTF8, "application/json")
         };
     });
     using (var speechClient = new HttpClient(speechHandler))
@@ -1008,7 +1508,12 @@ try
         var transcript = await new CloudSpeechTranscriptionService(speechClient)
             .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-urdu-model");
         Check(transcript == "السلام علیکم",
-            "Urdu transcription returns the provider's Urdu text without language substitution");
+            "cloud Urdu transcription returns the provider's original-language text");
+        expectedCloudLanguage = "en";
+        var englishTranscript = await new CloudSpeechTranscriptionService(speechClient)
+            .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-english-model", "en-GB");
+        Check(englishTranscript == "hello",
+            "cloud transcription honors an explicitly selected English speech culture");
     }
 
     var blockedHandler = new StubHttpMessageHandler(_ =>
@@ -1064,6 +1569,693 @@ await CheckThrowsAsync<InvalidOperationException>(
 await CheckThrowsAsync<InvalidOperationException>(
     () => new CloudSpeechSynthesisService().SynthesizeAsync("السلام", "https://speech.example/v1", "", "tts-1", "nova"),
     "natural speech synthesis refuses requests without a provider key");
+
+
+Check(AgentCoordinator.GetRecommendedParallelism(4L * 1024 * 1024 * 1024) == 1 &&
+      AgentCoordinator.GetRecommendedParallelism(6L * 1024 * 1024 * 1024) == 1 &&
+      AgentCoordinator.GetRecommendedParallelism(8L * 1024 * 1024 * 1024) == 2,
+    "4 GB memory profile limits specialist concurrency while higher-memory PCs retain two read-only slots");
+
+var agentProfiles = DefaultAgentProfiles.Create();
+Check(agentProfiles.Count == 5 &&
+      agentProfiles.Select(profile => profile.Id).ToHashSet(StringComparer.OrdinalIgnoreCase)
+          .SetEquals(new[] { "research", "programmer", "computer", "files", "testing" }),
+    "multi-agent foundation registers five focused specialist profiles");
+Check(!agentProfiles.Single(profile => profile.Id == "research").CanWrite &&
+      agentProfiles.Where(profile => profile.Id != "research").All(profile => profile.CanWrite),
+    "multi-agent profiles classify research as read-only and execution roles as write-capable");
+Check(AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "analyze_project_request") &&
+      AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "search_course_lessons") &&
+      !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "browser_navigate") &&
+      !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "discover_toolchains") &&
+      !AgentToolEngine.IsSafeReadOnlyCancellationTool("programmer", "analyze_build_diagnostics"),
+    "individual cancellation allow-list includes only pure read-only Research tools");
+
+var coordinatorTaskStoreDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-COORDINATOR-" + Guid.NewGuid().ToString("N"));
+var coordinatorTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory, persistEnabled: false);
+var agentCalls = new System.Collections.Concurrent.ConcurrentBag<string>();
+var agentHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, token) =>
+    {
+        token.ThrowIfCancellationRequested();
+        agentCalls.Add(profile.Id + ":" + task.Description);
+        return Task.FromResult(AgentExecutionResult.Completed(profile.DisplayName + " completed: " + task.Description));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var coordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var delegated = await coordinator.DelegateAsync(new[]
+{
+    ("research", "Find the official .NET 8 support policy."),
+    ("testing", "Review the smoke test plan.")
+});
+Check(delegated.Count == 2 && delegated.All(task => task.Status == AgentTaskStatus.Succeeded) &&
+      agentCalls.Count == 2,
+    "agent coordinator delegates to registered specialists and records successful results");
+Check(coordinator.GetTasks().Count == 2 &&
+      coordinator.GetTasks().All(task => !string.IsNullOrWhiteSpace(task.Result)),
+    "agent coordinator exposes task history and verified handler output");
+var dependencyOrder = new System.Collections.Concurrent.ConcurrentQueue<string>();
+var dependencyHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, token) =>
+    {
+        token.ThrowIfCancellationRequested();
+        dependencyOrder.Enqueue(task.Description);
+        return Task.FromResult(AgentExecutionResult.Completed(task.Description));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var dependencyCoordinator = new AgentCoordinator(agentProfiles, dependencyHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var dependencyResults = await dependencyCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("programmer", "Build after analysis", TaskKey: "build", DependsOn: new[] { "analyze" }),
+    new AgentDelegationRequest("research", "Analyze project", TaskKey: "analyze"),
+    new AgentDelegationRequest("research", "Independent reference lookup", TaskKey: "reference")
+});
+var dependencyExecutionOrder = dependencyOrder.ToArray();
+Check(dependencyResults.All(task => task.Status == AgentTaskStatus.Succeeded) &&
+      Array.IndexOf(dependencyExecutionOrder, "Analyze project") < Array.IndexOf(dependencyExecutionOrder, "Build after analysis"),
+    "agent coordinator runs dependent tasks only after all prerequisites succeed while keeping independent tasks runnable");
+Check(dependencyResults.Select(task => task.PlanId).Distinct().Count() == 1 &&
+      dependencyResults.Single(task => task.TaskKey == "build").DependsOn!.SequenceEqual(new[] { "analyze" }),
+    "agent coordinator attaches stable plan IDs and prerequisite keys to every task");
+
+
+var failedDependencyCalls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+var failedDependencyHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, _) =>
+    {
+        failedDependencyCalls.Enqueue(task.Description);
+        return Task.FromResult(task.Description == "Fail prerequisite"
+            ? AgentExecutionResult.Failed("controlled prerequisite failure")
+            : AgentExecutionResult.Completed("unexpected dependent execution"));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var failedDependencyCoordinator = new AgentCoordinator(agentProfiles, failedDependencyHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var failedDependencyResults = await failedDependencyCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("research", "Fail prerequisite", TaskKey: "prerequisite"),
+    new AgentDelegationRequest("testing", "Must be skipped", TaskKey: "dependent", DependsOn: new[] { "prerequisite" })
+});
+Check(failedDependencyResults.Single(task => task.Description == "Fail prerequisite").Status == AgentTaskStatus.Failed &&
+      failedDependencyResults.Single(task => task.Description == "Must be skipped").Status == AgentTaskStatus.Cancelled &&
+      failedDependencyCalls.Count == 1,
+    "agent coordinator cancels dependent tasks when a prerequisite fails and never invokes their handlers");
+
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Cycle A", TaskKey: "cycle-a", DependsOn: new[] { "cycle-b" }),
+        new AgentDelegationRequest("research", "Cycle B", TaskKey: "cycle-b", DependsOn: new[] { "cycle-a" })
+    }),
+    "agent coordinator rejects cyclic task dependencies before persisting or executing tasks");
+
+var priorTaskCount = coordinator.GetTasks().Count;
+await CheckThrowsAsync<InvalidOperationException>(
+    () => coordinator.DelegateAsync(new[]
+    {
+        ("research", "Must not remain pending."),
+        ("unknown-agent", "Invalid later item.")
+    }),
+    "agent coordinator validates every specialist before persisting any task");
+Check(coordinator.GetTasks().Count == priorTaskCount,
+    "invalid later plan items do not leave earlier tasks pending");
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Invalid key", TaskKey: "bad task key")
+    }),
+    "agent coordinator rejects task keys containing unsupported characters");
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Unknown prerequisite", TaskKey: "child", DependsOn: new[] { "missing" })
+    }),
+    "agent coordinator rejects dependencies that reference unknown task keys");
+
+
+
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Unknown dependency", TaskKey: "orphan", DependsOn: new[] { "missing-task" })
+    }),
+    "agent coordinator rejects unknown dependency IDs before task execution");
+
+var deniedDependencyCoordinator = new AgentCoordinator(agentProfiles, agentHandlers,
+    (profile, task) => task.Description != "Deny prerequisite", taskStore: coordinatorTaskStore);
+var deniedDependencyResults = await deniedDependencyCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("research", "Deny prerequisite", TaskKey: "denied-root"),
+    new AgentDelegationRequest("testing", "Skip denied dependent", TaskKey: "denied-child", DependsOn: new[] { "denied-root" })
+});
+Check(deniedDependencyResults.Single(task => task.Description == "Deny prerequisite").Status == AgentTaskStatus.Cancelled &&
+      deniedDependencyResults.Single(task => task.Description == "Skip denied dependent").Status == AgentTaskStatus.Cancelled,
+    "agent coordinator cancels dependent tasks when the user denies a prerequisite");
+
+var deniedPrerequisiteCalls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+var deniedPrerequisiteHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, _) =>
+    {
+        deniedPrerequisiteCalls.Enqueue(task.Description);
+        return Task.FromResult(AgentExecutionResult.Completed("unexpected execution"));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var deniedPrerequisiteCoordinator = new AgentCoordinator(
+    agentProfiles, deniedPrerequisiteHandlers,
+    (_, task) => task.Description != "Deny prerequisite",
+    taskStore: coordinatorTaskStore);
+var deniedPrerequisiteResults = await deniedPrerequisiteCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("research", "Deny prerequisite", TaskKey: "denied-root"),
+    new AgentDelegationRequest("testing", "Skip denied dependent", TaskKey: "denied-child", DependsOn: new[] { "denied-root" })
+});
+Check(deniedPrerequisiteResults.All(task => task.Status == AgentTaskStatus.Cancelled) &&
+      deniedPrerequisiteCalls.IsEmpty,
+    "agent coordinator cancels dependent tasks when a prerequisite is denied without invoking handlers");
+
+var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false, taskStore: coordinatorTaskStore);
+var denied = await deniedCoordinator.DelegateAsync(new[] { ("programmer", "Modify a source file.") });
+Check(denied.Single().Status == AgentTaskStatus.Cancelled &&
+      denied.Single().Error!.Contains("approval", StringComparison.OrdinalIgnoreCase),
+    "agent coordinator refuses a specialist task when user approval is denied");
+await CheckThrowsAsync<InvalidOperationException>(
+    () => coordinator.DelegateAsync(new[] { ("unknown-agent", "Do something.") }),
+    "agent coordinator rejects unregistered specialist identities");
+await CheckThrowsAsync<ArgumentOutOfRangeException>(
+    () => coordinator.DelegateAsync(Enumerable.Range(0, 6).Select(_ => ("research", "Too many tasks."))),
+    "agent coordinator bounds the number of tasks in one delegation request");
+var failingHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, _, _) =>
+        Task.FromResult(AgentExecutionResult.Failed("simulated specialist failure"))),
+    StringComparer.OrdinalIgnoreCase);
+var failingCoordinator = new AgentCoordinator(agentProfiles, failingHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var failedTask = await failingCoordinator.DelegateAsync(new[] { ("research", "Run a controlled failure test.") });
+Check(failedTask.Single().Status == AgentTaskStatus.Failed &&
+      failedTask.Single().Error == "simulated specialist failure",
+    "agent coordinator records specialist failures without claiming success");
+await CheckThrowsAsync<ArgumentException>(
+    () => Task.Run(() => new AgentCoordinator(agentProfiles,
+        new Dictionary<string, Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>>(),
+        (_, _) => true)),
+    "agent coordinator refuses profiles without registered execution handlers");
+
+var activeReadOnly = 0;
+var peakReadOnly = 0;
+var concurrencyHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.CanWrite) return AgentExecutionResult.Completed("write complete");
+        var active = Interlocked.Increment(ref activeReadOnly);
+        int observed;
+        do
+        {
+            observed = peakReadOnly;
+            if (observed >= active) break;
+        } while (Interlocked.CompareExchange(ref peakReadOnly, active, observed) != observed);
+        try
+        {
+            await Task.Delay(100, token);
+            return AgentExecutionResult.Completed("read complete");
+        }
+        finally { Interlocked.Decrement(ref activeReadOnly); }
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var concurrentCoordinator = new AgentCoordinator(agentProfiles, concurrencyHandlers, (_, _) => true, maxParallel: 2, taskStore: coordinatorTaskStore);
+var concurrentResults = await concurrentCoordinator.DelegateAsync(new[]
+{
+    ("research", "Read source A."),
+    ("research", "Read source B.")
+});
+Check(concurrentResults.All(task => task.Status == AgentTaskStatus.Succeeded) && peakReadOnly == 2,
+    "agent coordinator runs approved read-only specialists concurrently within its configured limit");
+
+var activeReaders = 0;
+var activeWriters = 0;
+var peakWriters = 0;
+var writeOverlappedReader = 0;
+var mixedHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.CanWrite)
+        {
+            if (Volatile.Read(ref activeReaders) > 0)
+                Interlocked.Exchange(ref writeOverlappedReader, 1);
+            var active = Interlocked.Increment(ref activeWriters);
+            int observed;
+            do
+            {
+                observed = peakWriters;
+                if (observed >= active) break;
+            } while (Interlocked.CompareExchange(ref peakWriters, active, observed) != observed);
+            try
+            {
+                await Task.Delay(60, token);
+                return AgentExecutionResult.Completed("write complete");
+            }
+            finally { Interlocked.Decrement(ref activeWriters); }
+        }
+
+        Interlocked.Increment(ref activeReaders);
+        try
+        {
+            await Task.Delay(100, token);
+            return AgentExecutionResult.Completed("read complete");
+        }
+        finally { Interlocked.Decrement(ref activeReaders); }
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var mixedCoordinator = new AgentCoordinator(agentProfiles, mixedHandlers, (_, _) => true, maxParallel: 2, taskStore: coordinatorTaskStore);
+var mixedResults = await mixedCoordinator.DelegateAsync(new[]
+{
+    ("research", "Read a project file."),
+    ("programmer", "Apply a reviewed source edit."),
+    ("files", "Create a reviewed document.")
+});
+Check(mixedResults.All(task => task.Status == AgentTaskStatus.Succeeded) &&
+      writeOverlappedReader == 0 && peakWriters == 1,
+    "agent coordinator keeps write-capable specialists exclusive from readers and other writers");
+
+
+
+
+var approvalFailureCoordinator = new AgentCoordinator(agentProfiles, agentHandlers,
+    (_, _) => throw new InvalidOperationException("approval UI unavailable"), taskStore: coordinatorTaskStore);
+await CheckThrowsAsync<InvalidOperationException>(
+    () => approvalFailureCoordinator.DelegateAsync(new[]
+    {
+        ("research", "Approval callback failure."),
+        ("testing", "Must not remain pending.")
+    }),
+    "agent coordinator surfaces approval callback failures");
+var approvalFailureHistory = approvalFailureCoordinator.GetTasks();
+Check(approvalFailureHistory.Single(task => task.Description == "Approval callback failure.").Status == AgentTaskStatus.Failed &&
+      approvalFailureHistory.Single(task => task.Description == "Must not remain pending.").Status == AgentTaskStatus.Cancelled &&
+      approvalFailureHistory.All(task => task.Status != AgentTaskStatus.Pending),
+    "agent coordinator records approval failure and closes every unstarted task");
+
+var preCancelledCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+using (var preCancelled = new CancellationTokenSource())
+{
+    preCancelled.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => preCancelledCoordinator.DelegateAsync(new[]
+        {
+            ("research", "Cancel before approval."),
+            ("testing", "Also cancel before approval.")
+        }, preCancelled.Token),
+        "agent coordinator propagates cancellation before approval");
+}
+Check(preCancelledCoordinator.GetTasks().Count == 2 &&
+      preCancelledCoordinator.GetTasks().All(task => task.Status == AgentTaskStatus.Cancelled),
+    "agent coordinator does not leave pending tasks after pre-approval cancellation");
+
+var blockingHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        await Task.Delay(Timeout.Infinite, token);
+        return AgentExecutionResult.Completed("unexpected completion");
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var runningCancelCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+using (var runningCancellation = new CancellationTokenSource())
+{
+    var runningTask = runningCancelCoordinator.DelegateAsync(
+        new[] { ("research", "Cancel active specialist work.") }, runningCancellation.Token);
+    await Task.Delay(50);
+    runningCancellation.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => runningTask,
+        "agent coordinator propagates cancellation to active specialist handlers");
+}
+Check(runningCancelCoordinator.GetTasks().Single().Status == AgentTaskStatus.Cancelled,
+    "agent coordinator records active cancelled work accurately");
+
+var readOnlyStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var monitorCancellationHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.Id == "research")
+        {
+            readOnlyStarted.TrySetResult(true);
+            await Task.Delay(Timeout.Infinite, token);
+        }
+        return AgentExecutionResult.Completed("completed");
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var monitorCancellationCoordinator = new AgentCoordinator(
+    agentProfiles, monitorCancellationHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var monitorCancellationRun = monitorCancellationCoordinator.DelegateAsync(
+    new[]
+    {
+        new AgentDelegationRequest(
+            "research", "A long-running read-only lookup.",
+            AllowIndividualCancellation: true)
+    });
+await readOnlyStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+var monitorCancellationTask = monitorCancellationCoordinator.GetTasks().Single();
+Check(AgentCoordinator.TryCancelReadOnlyTask(monitorCancellationTask.Id),
+    "task monitor can request cancellation for an active read-only Research task");
+var monitorCancellationResult = await monitorCancellationRun;
+Check(monitorCancellationResult.Single().Status == AgentTaskStatus.Cancelled &&
+      !AgentCoordinator.TryCancelReadOnlyTask(monitorCancellationTask.Id),
+    "read-only task cancellation is reflected in history and cannot be repeated after completion");
+
+var unoptedReadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var unoptedReadHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.Id == "research")
+        {
+            unoptedReadStarted.TrySetResult(true);
+            await Task.Delay(Timeout.Infinite, token);
+        }
+        return AgentExecutionResult.Completed("completed");
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var unoptedReadOnlyCoordinator = new AgentCoordinator(
+    agentProfiles, unoptedReadHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+using (var unoptedReadCancellation = new CancellationTokenSource())
+{
+    var unoptedReadRun = unoptedReadOnlyCoordinator.DelegateAsync(
+        new[] { ("research", "Read-only work without individual-cancel opt-in.") },
+        unoptedReadCancellation.Token);
+    await unoptedReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    var unoptedReadTask = unoptedReadOnlyCoordinator.GetTasks().Single();
+    Check(!AgentCoordinator.TryCancelReadOnlyTask(unoptedReadTask.Id),
+        "read-only tasks are not individually cancellable unless their tool is explicitly allow-listed");
+    unoptedReadCancellation.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => unoptedReadRun,
+        "non-allow-listed read-only tasks remain cancellable through whole-request Stop only");
+}
+
+var writerStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+var writerCancellationHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)(async (_, _, token) =>
+    {
+        if (profile.Id == "programmer")
+        {
+            writerStarted.TrySetResult(true);
+            await Task.Delay(Timeout.Infinite, token);
+        }
+        return AgentExecutionResult.Completed("completed");
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var writerCancellationCoordinator = new AgentCoordinator(
+    agentProfiles, writerCancellationHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+using (var writerRequestCancellation = new CancellationTokenSource())
+{
+    var writerRun = writerCancellationCoordinator.DelegateAsync(
+        new[] { ("programmer", "A write-capable source edit.") }, writerRequestCancellation.Token);
+    await writerStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    var writerTask = writerCancellationCoordinator.GetTasks().Single();
+    Check(!AgentCoordinator.TryCancelReadOnlyTask(writerTask.Id),
+        "task monitor cannot individually cancel write-capable specialist tasks");
+    writerRequestCancellation.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => writerRun,
+        "write-capable tasks remain cancellable only through the existing whole-request Stop action");
+}
+
+
+
+var timeoutCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true,
+    executionTimeout: TimeSpan.FromMilliseconds(150), taskStore: coordinatorTaskStore);
+var timedOut = await timeoutCoordinator.DelegateAsync(
+    new[] { ("research", "This task intentionally exceeds its time budget.") });
+Check(timedOut.Single().Status == AgentTaskStatus.Failed &&
+      timedOut.Single().Error!.Contains("time limit", StringComparison.OrdinalIgnoreCase),
+    "agent coordinator applies a bounded per-task execution timeout without reporting success");
+
+var oversizedOutputHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, _, _) =>
+        Task.FromResult(AgentExecutionResult.Completed(new string('x', 20_000)))),
+    StringComparer.OrdinalIgnoreCase);
+var boundedOutputCoordinator = new AgentCoordinator(agentProfiles, oversizedOutputHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var boundedOutput = await boundedOutputCoordinator.DelegateAsync(
+    new[] { ("research", "Return an oversized result.") });
+Check(boundedOutput.Single().Status == AgentTaskStatus.Succeeded &&
+      boundedOutput.Single().Result!.Length < 16_100 &&
+      boundedOutput.Single().Result!.Contains("truncated", StringComparison.OrdinalIgnoreCase),
+    "agent coordinator bounds specialist result size before retaining task history");
+
+await CheckThrowsAsync<ArgumentOutOfRangeException>(
+    () => Task.Run(() => new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true,
+        executionTimeout: TimeSpan.FromMinutes(16))),
+    "agent coordinator rejects execution timeouts above its hard maximum");
+
+
+var durableTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
+var interruptedTask = new AgentTask(
+    Guid.NewGuid().ToString("N"), "research", "Simulate a task interrupted by app restart",
+    AgentTaskStatus.Running, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+var progressNotices = new List<AgentTaskProgressEventArgs>();
+EventHandler<AgentTaskProgressEventArgs> progressHandler = (_, e) => progressNotices.Add(e);
+AgentCoordinator.TaskProgressChanged += progressHandler;
+try
+{
+    AgentCoordinator.ReportProgress(interruptedTask, new string('x', 200));
+}
+finally
+{
+    AgentCoordinator.TaskProgressChanged -= progressHandler;
+}
+Check(progressNotices.Count == 1 && progressNotices[0].TaskId == interruptedTask.Id &&
+      progressNotices[0].Message.Length == 120,
+    "specialist live progress notices are transient, correlated to task ID, and length bounded");
+var historyNotifications = 0;
+EventHandler historyChanged = (_, _) => historyNotifications++;
+AgentTaskStore.TaskHistoryChanged += historyChanged;
+try
+{
+    durableTaskStore.SaveTask(interruptedTask);
+}
+finally
+{
+    AgentTaskStore.TaskHistoryChanged -= historyChanged;
+}
+Check(historyNotifications == 1,
+    "task store notifies an open monitor after each committed lifecycle update");
+var privacyTask = new AgentTask(
+    Guid.NewGuid().ToString("N"), "files",
+    "Task: Read private document containing user data\nTool: read_text_file",
+    AgentTaskStatus.Succeeded, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+    Result: "PRIVATE DOCUMENT BODY MUST NOT BE STORED",
+    PlanId: "plan-safe", TaskKey: "read",
+    DependsOn: new[] { "prepare", "inspect" });
+durableTaskStore.SaveTask(privacyTask);
+var restartedTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
+var recoveredTask = restartedTaskStore.ListTasks().Single(task => task.Id == interruptedTask.Id);
+Check(recoveredTask.Status == AgentTaskStatus.Failed &&
+      recoveredTask.Error!.Contains("restarted", StringComparison.OrdinalIgnoreCase),
+    "SQLite task history survives store recreation and marks unfinished tasks interrupted on restart");
+var persistedPrivacyTask = restartedTaskStore.ListTasks().Single(task => task.Id == privacyTask.Id);
+Check(persistedPrivacyTask.Description == "Tool: read_text_file" &&
+      persistedPrivacyTask.Status == AgentTaskStatus.Succeeded &&
+      persistedPrivacyTask.Result is null &&
+      persistedPrivacyTask.PlanId == "plan-safe" &&
+      persistedPrivacyTask.TaskKey == "read" &&
+      persistedPrivacyTask.DependsOn!.SequenceEqual(new[] { "prepare", "inspect" }) &&
+      !restartedTaskStore.ListTasks().Any(task => task.Result?.Contains("PRIVATE DOCUMENT BODY") == true),
+    "persistent task records keep only the tool label and never store private prompts or tool output: " +
+    $"label={persistedPrivacyTask.Description}; status={persistedPrivacyTask.Status}; result={(persistedPrivacyTask.Result is null ? "null" : "present")}");
+
+var legacyTaskStoreDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-LEGACY-TASKS-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(legacyTaskStoreDirectory);
+var legacyDatabasePath = Path.Combine(legacyTaskStoreDirectory, "shadow.db");
+using (var legacyConnection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = legacyDatabasePath }.ToString()))
+{
+    legacyConnection.Open();
+    using var legacySchema = legacyConnection.CreateCommand();
+    legacySchema.CommandText = """
+        CREATE TABLE AgentTasks (
+            Id TEXT PRIMARY KEY,
+            AgentId TEXT NOT NULL,
+            Description TEXT NOT NULL,
+            Status TEXT NOT NULL,
+            CreatedUtc TEXT NOT NULL,
+            UpdatedUtc TEXT NOT NULL,
+            Result TEXT NULL,
+            Error TEXT NULL,
+            RequiresUserAction INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO AgentTasks
+            (Id, AgentId, Description, Status, CreatedUtc, UpdatedUtc, Result, Error, RequiresUserAction)
+        VALUES
+            ('legacy-task', 'research', 'Specialist task', 'Succeeded',
+             '2026-12-09T00:00:00.0000000+00:00', '2026-12-09T00:00:00.0000000+00:00',
+             NULL, 'Completed; output was not stored.', 0);
+        """;
+    legacySchema.ExecuteNonQuery();
+}
+var migratedTaskStore = new AgentTaskStore(legacyTaskStoreDirectory);
+var migratedLegacyTask = migratedTaskStore.ListTasks().Single(task => task.Id == "legacy-task");
+Check(migratedLegacyTask.Status == AgentTaskStatus.Succeeded &&
+      migratedLegacyTask.PlanId is null && migratedLegacyTask.TaskKey is null &&
+      migratedLegacyTask.DependsOn!.Count == 0,
+    "SQLite schema migration adds plan metadata columns without losing earlier task history");
+
+var structuredHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, inputJson, token) =>
+    {
+        token.ThrowIfCancellationRequested();
+        return Task.FromResult(AgentExecutionResult.Completed(inputJson ?? "missing input", requiresUserAction: true));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var structuredCoordinator = new AgentCoordinator(agentProfiles, structuredHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var structuredTask = await structuredCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("computer", "Pass a structured action payload.", "{\"action\":\"inspect\",\"scope\":\"current tab\"}")
+});
+Check(structuredTask.Single().Result!.Contains("\"action\":\"inspect\"") &&
+      structuredTask.Single().RequiresUserAction,
+    "agent coordinator passes structured tool input and preserves human-handoff state");
+
+var specialistApprovals = new System.Collections.Concurrent.ConcurrentBag<string>();
+var specialistWorkspace = Path.Combine(Path.GetTempPath(), "SHADOW-SPECIALIST-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(specialistWorkspace);
+try
+{
+    var specialistEngine = new AgentToolEngine(
+        (action, target) => { specialistApprovals.Add(action + "|" + target); return true; },
+        auditPath: Path.Combine(specialistWorkspace, "specialist-audit.log"));
+    Check(specialistEngine.GetTools().Any(tool => tool.Name == "delegate_specialist_tasks"),
+        "chat tool registry exposes bounded specialist delegation");
+    var researchDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"research","description":"Classify a Windows app request","tool_name":"analyze_project_request","arguments":{"request":"Create a small Windows desktop calculator"}}]}
+        """);
+    Check(researchDelegation.IsSuccess &&
+          researchDelegation.Message.Contains("Research Agent [Succeeded]") &&
+          specialistApprovals.Any(value =>
+              value.StartsWith("Delegate task to Research Agent|", StringComparison.Ordinal) &&
+              value.Contains("Tool: analyze_project_request", StringComparison.Ordinal)),
+        "research specialist executes an allow-listed SHADOW analysis tool after task approval");
+
+    var dependencyDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[
+          {"agent_id":"testing","task_id":"diagnostics","depends_on":["project-analysis"],"description":"Analyze diagnostics after project analysis","tool_name":"analyze_build_diagnostics","arguments":{"output":"src/App.cs(2,1): error CS0103: The name 'missingValue' does not exist in the current context"}},
+          {"agent_id":"research","task_id":"project-analysis","description":"Classify the project request first","tool_name":"analyze_project_request","arguments":{"request":"Create a small Windows desktop calculator"}}
+        ]}
+        """);
+    Check(dependencyDelegation.IsSuccess &&
+          dependencyDelegation.Message.Contains("Research Agent [Succeeded]") &&
+          dependencyDelegation.Message.Contains("Testing Agent [Succeeded]"),
+        "chat delegation parser accepts task IDs and runs specialist prerequisites before dependents");
+    var computerDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"computer","description":"Inspect current SHADOW browser tabs","tool_name":"browser_list_tabs","arguments":{}}]}
+        """);
+    Check(computerDelegation.IsSuccess && computerDelegation.Message.Contains("No SHADOW browser tabs are open"),
+        "computer specialist is connected to the safe browser-session inspection tool");
+
+    var fileToRead = Path.Combine(specialistWorkspace, "lesson.txt");
+    await File.WriteAllTextAsync(fileToRead, "SHADOW specialist file test");
+    var fileDelegation = specialistEngine.Execute("delegate_specialist_tasks", JsonSerializer.Serialize(new
+    {
+        tasks = new[]
+        {
+            new
+            {
+                agent_id = "files",
+                description = "Read the user-selected lesson note",
+                tool_name = "read_text_file",
+                arguments = new { path = fileToRead }
+            }
+        }
+    }));
+    Check(fileDelegation.IsSuccess && fileDelegation.Message.Contains("SHADOW specialist file test"),
+        "file specialist uses the existing approval-gated text-file reader");
+
+    var sourceDirectory = Path.Combine(specialistWorkspace, "src");
+    Directory.CreateDirectory(sourceDirectory);
+    var sourceFile = Path.Combine(sourceDirectory, "Sample.cs");
+    await File.WriteAllTextAsync(sourceFile, "line one\nint broken = missingValue;\nline three");
+    var programmerDelegation = specialistEngine.Execute("delegate_specialist_tasks", JsonSerializer.Serialize(new
+    {
+        tasks = new[]
+        {
+            new
+            {
+                agent_id = "programmer",
+                description = "Inspect the compiler error and nearby source",
+                tool_name = "inspect_build_diagnostic_source",
+                arguments = new
+                {
+                    workspace = specialistWorkspace,
+                    output = $"{sourceFile}(2,13): error CS0103: The name 'missingValue' does not exist in the current context"
+                }
+            }
+        }
+    }));
+    Check(programmerDelegation.IsSuccess &&
+          programmerDelegation.Message.Contains("Sample.cs") &&
+          programmerDelegation.Message.Contains("CS0103"),
+        "programmer specialist is connected to bounded workspace diagnostic inspection: " + programmerDelegation.Message);
+
+    var testingDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"testing","description":"Analyze a compiler diagnostic","tool_name":"analyze_build_diagnostics","arguments":{"output":"src/App.cs(2,1): error CS0103: The name 'missingValue' does not exist in the current context"}}]}
+        """);
+    Check(testingDelegation.IsSuccess && testingDelegation.Message.Contains("CS0103"),
+        "testing specialist is connected to compiler diagnostic analysis");
+
+    var blockedDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"research","description":"Try an unrelated desktop action","tool_name":"launch_app","arguments":{"app":"notepad.exe"}}]}
+        """);
+    Check(!blockedDelegation.IsSuccess && blockedDelegation.Message.Contains("not allowed", StringComparison.OrdinalIgnoreCase),
+        "specialist tool routing rejects capabilities outside the agent-specific allow-list");
+    var longGameBuild = specialistEngine.Execute("delegate_specialist_tasks", JsonSerializer.Serialize(new
+    {
+        tasks = new[]
+        {
+            new
+            {
+                agent_id = "testing",
+                description = "Package a Unity project",
+                tool_name = "run_project_build",
+                arguments = new
+                {
+                    workspace = specialistWorkspace,
+                    project_path = ".",
+                    adapter = "unity",
+                    command = "build"
+                }
+            }
+        }
+    }));
+    Check(!longGameBuild.IsSuccess && longGameBuild.Message.Contains("30 minutes") &&
+          specialistEngine.GetTools().Any(tool => tool.Name == "run_project_build"),
+        "long Unity/Unreal builds remain available through direct approval but are not misrouted into the shorter specialist timeout");
+
+    var unsafeBatch = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"computer","description":"Pause for CAPTCHA","tool_name":"browser_handoff_to_user","arguments":{"reason":"captcha"}},{"agent_id":"research","description":"Continue another task","tool_name":"analyze_project_request","arguments":{"request":"A desktop app"}}]}
+        """);
+    Check(!unsafeBatch.IsSuccess && unsafeBatch.Message.Contains("delegated alone", StringComparison.OrdinalIgnoreCase),
+        "specialist browser handoff cannot be mixed with parallel tasks");
+}
+finally
+{
+    if (Directory.Exists(specialistWorkspace))
+        Directory.Delete(specialistWorkspace, recursive: true);
+}
+
+var deniedSpecialistEngine = new AgentToolEngine((_, _) => false);
+var deniedSpecialistResult = deniedSpecialistEngine.Execute("delegate_specialist_tasks", """
+    {"tasks":[{"agent_id":"research","description":"This delegation should be denied","tool_name":"analyze_project_request","arguments":{"request":"A Windows app"}}]}
+    """);
+Check(deniedSpecialistResult.IsSuccess &&
+      deniedSpecialistResult.Message.Contains("Cancelled", StringComparison.OrdinalIgnoreCase),
+    "specialist delegation records a denied task without invoking its handler");
 
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 

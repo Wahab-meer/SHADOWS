@@ -87,13 +87,28 @@ internal static class TranscriptImportService
     {
         var normalized = value.Replace(',', '.');
         var parts = normalized.Split(':');
+        int minutes;
         double seconds;
         if (parts.Length == 3)
-            seconds = int.Parse(parts[0]) * 3600d + int.Parse(parts[1]) * 60d + double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
+        {
+            minutes = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            seconds = double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
+            if (minutes >= 60 || seconds >= 60)
+                throw new FormatException("Caption minutes and seconds must be below 60 when an hour field is present.");
+            seconds += int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture) * 3600d + minutes * 60d;
+        }
         else if (parts.Length == 2)
-            seconds = int.Parse(parts[0]) * 60d + double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+        {
+            minutes = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+            seconds = double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            if (seconds >= 60)
+                throw new FormatException("Caption seconds must be below 60.");
+            seconds += minutes * 60d;
+        }
         else throw new FormatException("Unsupported caption timestamp.");
-        if (seconds < 0 || seconds > 86400) throw new FormatException("Caption timestamp exceeds 24 hours.");
+
+        if (seconds < 0 || seconds > 86400)
+            throw new FormatException("Caption timestamp exceeds 24 hours.");
         return (int)Math.Floor(seconds);
     }
 

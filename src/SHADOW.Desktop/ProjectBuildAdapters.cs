@@ -67,8 +67,12 @@ internal static class ProjectBuildAdapters
         return null;
     }
 
+    public static Task<string> RunAsync(string workspace, string projectPath, string adapter,
+        string command, CancellationToken cancellationToken) =>
+        RunAsync(workspace, projectPath, adapter, command, cancellationToken, null);
+
     public static async Task<string> RunAsync(string workspace, string projectPath, string adapter,
-        string command, CancellationToken cancellationToken)
+        string command, CancellationToken cancellationToken, Action<string>? progress)
     {
         var root = AgentWorkspaceService.ResolveRoot(workspace);
         if (string.IsNullOrWhiteSpace(projectPath) || Path.IsPathFullyQualified(projectPath))
@@ -97,8 +101,15 @@ internal static class ProjectBuildAdapters
             throw new InvalidOperationException("The selected build tool could not be started.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(adapter is "unity" or "unreal" ? TimeSpan.FromMinutes(30) : TimeSpan.FromMinutes(5));
-        var stdout = ReadBoundedAsync(process.StandardOutput, 12000);
-        var stderr = ReadBoundedAsync(process.StandardError, 12000);
+        var progressSent = 0;
+        void OnOutput()
+        {
+            if (Interlocked.Exchange(ref progressSent, 1) == 0)
+                progress?.Invoke("Build output received");
+        }
+        progress?.Invoke("Build process started");
+        var stdout = ReadBoundedAsync(process.StandardOutput, 12000, OnOutput);
+        var stderr = ReadBoundedAsync(process.StandardError, 12000, OnOutput);
         try
         {
             await process.WaitForExitAsync(timeout.Token);
@@ -277,7 +288,7 @@ internal static class ProjectBuildAdapters
         return path;
     }
 
-    private static async Task<string> ReadBoundedAsync(StreamReader reader, int limit)
+    private static async Task<string> ReadBoundedAsync(StreamReader reader, int limit, Action? onOutput = null)
     {
         var result = new StringBuilder(limit + 32);
         var buffer = new char[2048];
@@ -285,6 +296,7 @@ internal static class ProjectBuildAdapters
         int read;
         while ((read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
         {
+            if (read > 0) onOutput?.Invoke();
             var remaining = limit - result.Length;
             if (remaining > 0)
                 result.Append(buffer, 0, Math.Min(remaining, read));

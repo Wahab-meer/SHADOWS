@@ -29,7 +29,7 @@ internal sealed class BrowserAutomationService
     public async Task<string> NavigateAsync(string rawUrl, string browser = "auto", CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var uri = await ValidatePublicWebAsync(rawUrl);
+        var uri = await ValidatePublicWebAsync(rawUrl, cancellationToken);
         browser = NormalizeBrowser(browser);
         await _gate.WaitAsync(cancellationToken);
         try
@@ -61,6 +61,25 @@ internal sealed class BrowserAutomationService
             {
                 var text = await page.Locator("body").InnerTextAsync(new LocatorInnerTextOptions { Timeout = 10000 });
                 return $"Browser: {DisplayBrowser(_activeBrowser ?? "chromium")}{Environment.NewLine}{Limit(text, 8000)}";
+            }, cancellationToken);
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<string> HandoffToUserAsync(string reason, CancellationToken cancellationToken = default)
+    {
+        var reasonLabel = BrowserHumanHandoffPolicy.NormalizeReason(reason);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            EnsureActivePage();
+            var page = _page!;
+            return await RunPageActionAsync(page, async () =>
+            {
+                var uri = Uri.TryCreate(page.Url, UriKind.Absolute, out var currentUri)
+                    ? currentUri.GetLeftPart(UriPartial.Authority)
+                    : "the current browser page";
+                return $"SHADOW paused browser automation for {reasonLabel}. The visible {DisplayBrowser(_activeBrowser ?? "chromium")} window is ready for you to complete this step yourself. SHADOW will not read, enter, or submit sensitive values. Page origin: {uri}. When you finish, tell SHADOW to continue.";
             }, cancellationToken);
         }
         finally { _gate.Release(); }
@@ -411,7 +430,8 @@ internal sealed class BrowserAutomationService
                     await route.ContinueAsync();
                     return;
                 }
-                await ValidatePublicWebAsync(requestUrl);
+                using var dnsTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await ValidatePublicWebAsync(requestUrl, dnsTimeout.Token);
                 await route.ContinueAsync();
             }
             catch
@@ -506,8 +526,9 @@ internal sealed class BrowserAutomationService
             throw new InvalidOperationException("No active SHADOW browser page. Navigate to an HTTPS website first.");
     }
 
-    internal static async Task<Uri> ValidatePublicWebAsync(string rawUrl)
+    internal static async Task<Uri> ValidatePublicWebAsync(string rawUrl, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
@@ -518,32 +539,58 @@ internal sealed class BrowserAutomationService
             uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Localhost and local-network destinations are blocked.");
 
-        if (IPAddress.TryParse(uri.Host, out var address) && IsNonPublic(address))
-            throw new ArgumentException("Private or loopback IP destinations are blocked.");
+        var host = uri.Host.Trim('[', ']');
+        if (IPAddress.TryParse(host, out var address) && IsNonPublic(address))
+            throw new ArgumentException("Private, reserved, multicast, or non-routable IP destinations are blocked.");
 
-        if (!IPAddress.TryParse(uri.Host, out _))
+        if (!IPAddress.TryParse(host, out _))
         {
-            var addresses = await Dns.GetHostAddressesAsync(uri.Host);
+            var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken);
             if (addresses.Length == 0 || addresses.Any(IsNonPublic))
                 throw new ArgumentException("The destination does not resolve exclusively to public IP addresses.");
         }
         return uri;
     }
 
-    private static bool IsNonPublic(IPAddress address)
+    internal static bool IsNonPublic(IPAddress address)
     {
-        if (IPAddress.IsLoopback(address) || address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
+        // IPv4-mapped IPv6 addresses must use the IPv4 policy too; otherwise
+        // ::ffff:127.0.0.1 and mapped RFC1918 targets can bypass the IP check.
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) ||
+            address.Equals(IPAddress.IPv6Any) || address.IsIPv6LinkLocal ||
+            address.IsIPv6SiteLocal || address.IsIPv6Multicast)
             return true;
+
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
             var b = address.GetAddressBytes();
-            return b[0] == 10 || b[0] == 127 || b[0] == 0 ||
+            return b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224 ||
+                   (b[0] == 100 && b[1] is >= 64 and <= 127) ||
                    (b[0] == 169 && b[1] == 254) ||
                    (b[0] == 172 && b[1] is >= 16 and <= 31) ||
-                   (b[0] == 192 && b[1] == 168) ||
-                   (b[0] == 100 && b[1] is >= 64 and <= 127);
+                   (b[0] == 192 && (b[1] == 168 || b[1] == 0 || (b[1] == 88 && b[2] == 99))) ||
+                   (b[0] == 198 && (b[1] == 18 || b[1] == 19 || (b[1] == 51 && b[2] == 100))) ||
+                   (b[0] == 203 && b[1] == 0 && b[2] == 113);
         }
-        return address.IsIPv6UniqueLocal;
+
+        // Only IPv6 global-unicast space (2000::/3) is accepted. Also block
+        // documentation, benchmarking, and transition ranges that are not
+        // suitable public browser destinations.
+        var bytes = address.GetAddressBytes();
+        var globalUnicast = (bytes[0] & 0xE0) == 0x20;
+        var documentation = bytes[0] == 0x20 && bytes[1] == 0x01 &&
+                            bytes[2] == 0x0D && bytes[3] == 0xB8;
+        var benchmarking = bytes[0] == 0x20 && bytes[1] == 0x01 &&
+                           bytes[2] == 0x00 && bytes[3] == 0x02;
+        var sixToFour = bytes[0] == 0x20 && bytes[1] == 0x02;
+        // IETF special-purpose space (2001::/23) and the newer documentation
+        // prefix (3fff::/20) are not ordinary public website destinations.
+        var specialPurpose = bytes[0] == 0x20 && bytes[1] == 0x01 && (bytes[2] & 0xFE) == 0;
+        var documentationV2 = bytes[0] == 0x3F && bytes[1] == 0xFF && (bytes[2] & 0xF0) == 0;
+        return !globalUnicast || documentation || benchmarking || sixToFour || specialPurpose || documentationV2;
     }
 
     private static string Limit(string value, int max) =>

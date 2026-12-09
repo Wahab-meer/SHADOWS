@@ -1,0 +1,137 @@
+<Window x:Class="SHADOW.Desktop.SubAgentsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SHADOW — Sub Agents &amp; Tasks" Height="780" Width="1120"
+        MinHeight="620" MinWidth="900" WindowStartupLocation="CenterOwner"
+        Background="#0B1220" Foreground="#EDF5FF">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,18">
+            <StackPanel>
+                <TextBlock Text="SHADOW / SUB AGENTS &amp; TASKS" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
+                <TextBlock Text="Specialist roles &amp; task plan history" FontSize="25" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                <TextBlock Text="Five focused agents. This monitor refreshes from actual task and dependency metadata in local SQLite while open." Foreground="#91A0B8" Margin="0,6,0,0"/>
+            </StackPanel>
+            <Button DockPanel.Dock="Right" Content="↻  Refresh" Click="Refresh_Click"
+                    Background="#17304A" Foreground="#EAF6FF" BorderBrush="#31516F"
+                    Padding="18,10" VerticalAlignment="Center" Cursor="Hand"/>
+        </DockPanel>
+
+        <ItemsControl x:Name="AgentsList" Grid.Row="1" Margin="0,0,0,14">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="#111E30" BorderBrush="#263B55" BorderThickness="1"
+                            CornerRadius="12" Padding="12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#EAF6FF"/>
+                            <TextBlock Text="{Binding Focus}" FontSize="11" Foreground="#91A0B8"
+                                       TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Text="{Binding Mode}" FontSize="10" Foreground="#63D8FF" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <UniformGrid Grid.Row="2" Columns="5" Margin="0,0,0,14">
+            <Border Background="#111E30" BorderBrush="#263B55" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,7,0">
+                <StackPanel><TextBlock Text="TOTAL SHOWN" FontSize="10" Foreground="#91A0B8"/><TextBlock x:Name="TotalCountText" Text="0" FontSize="23" FontWeight="SemiBold"/></StackPanel>
+            </Border>
+            <Border Background="#111E30" BorderBrush="#263B55" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,7,0">
+                <StackPanel><TextBlock Text="PENDING" FontSize="10" Foreground="#91A0B8"/><TextBlock x:Name="PendingCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="#E9C46A"/></StackPanel>
+            </Border>
+            <Border Background="#111E30" BorderBrush="#263B55" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,7,0">
+                <StackPanel><TextBlock Text="RUNNING" FontSize="10" Foreground="#91A0B8"/><TextBlock x:Name="RunningCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="#63D8FF"/></StackPanel>
+            </Border>
+            <Border Background="#111E30" BorderBrush="#263B55" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,7,0">
+                <StackPanel><TextBlock Text="SUCCEEDED" FontSize="10" Foreground="#91A0B8"/><TextBlock x:Name="SucceededCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="#6DE2B2"/></StackPanel>
+            </Border>
+            <Border Background="#111E30" BorderBrush="#263B55" BorderThickness="1" CornerRadius="10" Padding="12">
+                <StackPanel><TextBlock Text="FAILED / CANCELLED" FontSize="10" Foreground="#91A0B8"/><TextBlock x:Name="StoppedCountText" Text="0" FontSize="23" FontWeight="SemiBold" Foreground="#E7A1A1"/></StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <Border Grid.Row="3" Background="#101B2D" BorderBrush="#263B55" BorderThickness="1" CornerRadius="14" Padding="14">
+            <TabControl Background="#101B2D" Foreground="#EAF1FA" BorderThickness="0">
+                <TabItem Header="Task History">
+                    <Grid Margin="4,12,4,4">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="210"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="TASK PLAN &amp; EXECUTION HISTORY" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
+                                <TextBlock x:Name="TaskCountText" Text="0 tasks" Foreground="#91A0B8" FontSize="11" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="TaskLiveProgressText" Text="No live activity" Foreground="#67C8B8" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <TextBox x:Name="SearchBox" Grid.Column="1" Height="34" Margin="8,0" Padding="9,6"
+                                     VerticalContentAlignment="Center" Background="#0D1727" Foreground="#EAF1FA"
+                                     BorderBrush="#31516F" TextChanged="SearchBox_TextChanged"
+                                     ToolTip="Search specialist, plan, task, or dependency"/>
+                            <ComboBox x:Name="StatusFilter" Grid.Column="2" Width="145" Height="34" Padding="6"
+                                      Background="#0D1727" Foreground="#EAF1FA" BorderBrush="#31516F"
+                                      SelectionChanged="StatusFilter_SelectionChanged" SelectedIndex="0">
+                                <ComboBoxItem Content="All statuses"/>
+                                <ComboBoxItem Content="Pending"/>
+                                <ComboBoxItem Content="Running"/>
+                                <ComboBoxItem Content="Succeeded"/>
+                                <ComboBoxItem Content="Failed"/>
+                                <ComboBoxItem Content="Cancelled"/>
+                            </ComboBox>
+                            <Button x:Name="CancelSelectedTaskButton" Grid.Column="3" Content="Cancel read-only task"
+                                    Click="CancelSelectedTask_Click" IsEnabled="False" Margin="8,0,0,0"
+                                    Padding="12,6" Background="#512A35" Foreground="White" BorderBrush="#A85B6D"
+                                    ToolTip="Only running, explicitly safe read-only Research tools can be cancelled individually."/>
+                        </Grid>
+                        <ListView x:Name="HistoryList" Grid.Row="1" SelectionChanged="HistoryList_SelectionChanged"
+                                  Background="#0D1727" Foreground="#EAF1FA"
+                                  BorderBrush="#263B55" BorderThickness="1" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="Specialist" DisplayMemberBinding="{Binding Agent}" Width="115"/>
+                                    <GridViewColumn Header="Plan" DisplayMemberBinding="{Binding Plan}" Width="85"/>
+                                    <GridViewColumn Header="Task / Tool" DisplayMemberBinding="{Binding Task}" Width="220"/>
+                                    <GridViewColumn Header="Depends On" DisplayMemberBinding="{Binding Dependencies}" Width="145"/>
+                                    <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="85"/>
+                                    <GridViewColumn Header="Execution stage" DisplayMemberBinding="{Binding Stage}" Width="210"/>
+                                    <GridViewColumn Header="Updated (UTC)" DisplayMemberBinding="{Binding Updated}" Width="155"/>
+                                    <GridViewColumn Header="Note" DisplayMemberBinding="{Binding Note}" Width="250"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Dependency Graph">
+                    <Grid Margin="4,12,4,4">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="PLAN FLOW" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
+                                <TextBlock x:Name="GraphSummaryText" Text="Select a saved plan to inspect its prerequisite flow."
+                                           Foreground="#91A0B8" FontSize="11" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <ComboBox x:Name="PlanSelector" DockPanel.Dock="Right" Width="220" Height="34"
+                                      DisplayMemberPath="Label" Background="#0D1727" Foreground="#EAF1FA"
+                                      BorderBrush="#31516F" SelectionChanged="PlanSelector_SelectionChanged"/>
+                        </DockPanel>
+                        <Border Grid.Row="1" Background="#0D1727" BorderBrush="#263B55" BorderThickness="1" CornerRadius="8">
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <Canvas x:Name="GraphCanvas" Width="800" Height="420" Background="#0D1727"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Border>
+        <TextBlock Grid.Row="4" Text="Execution stage is derived from real task lifecycle states; no estimated percentage is shown because individual tools do not yet report measured progress. Privacy: prompts, raw tool arguments, document contents, and tool outputs are not stored. The dependency graph shows ordering only; it does not transfer predecessor outputs. Task status auto-refreshes while this window is open. Individual cancellation is limited to explicitly safe read-only Research tasks; write-capable work is not cancelled from this monitor."
+                   Foreground="#91A0B8" FontSize="10" TextWrapping="Wrap" Margin="2,12,2,0"/>
+    </Grid>
+</Window>

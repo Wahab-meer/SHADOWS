@@ -11,8 +11,23 @@ internal sealed class CloudSpeechRecorder : IDisposable
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
     private bool _started;
+    private int _limitReached;
+    private int _stopRequested;
+
+    internal const int MaxRecordingBytes = 24 * 1024 * 1024;
 
     public string FilePath { get; }
+    public bool LimitReached => Volatile.Read(ref _limitReached) == 1;
+
+    internal static int GetSafeWriteLength(long currentLength, int requestedBytes)
+    {
+        if (currentLength < 0 || requestedBytes <= 0 || currentLength >= MaxRecordingBytes)
+            return 0;
+        var remaining = MaxRecordingBytes - currentLength;
+        var bytesToWrite = (int)Math.Min(requestedBytes, remaining);
+        // Mono 16-bit PCM requires complete two-byte samples.
+        return bytesToWrite - bytesToWrite % 2;
+    }
 
     public CloudSpeechRecorder(int deviceNumber)
     {
@@ -38,12 +53,39 @@ internal sealed class CloudSpeechRecorder : IDisposable
 
     private void Capture_DataAvailable(object? sender, WaveInEventArgs e)
     {
+        var stopAtLimit = false;
         lock (_gate)
         {
-            if (_disposed || e.BytesRecorded <= 0) return;
-            _writer.Write(e.Buffer, 0, e.BytesRecorded);
+            if (_disposed || e.BytesRecorded <= 0 || LimitReached) return;
+
+            var bytesToWrite = GetSafeWriteLength(_writer.Length, e.BytesRecorded);
+            if (bytesToWrite > 0)
+                _writer.Write(e.Buffer, 0, bytesToWrite);
             _writer.Flush();
+
+            if (_writer.Length >= MaxRecordingBytes &&
+                Interlocked.Exchange(ref _limitReached, 1) == 0)
+                stopAtLimit = true;
         }
+
+        if (stopAtLimit)
+        {
+            // Stop outside the capture callback's writer lock; the stopped event
+            // will complete StopAsync and preserve a valid, bounded WAV file.
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                RequestStopRecording();
+            });
+        }
+    }
+
+    private void RequestStopRecording()
+    {
+        if (Interlocked.Exchange(ref _stopRequested, 1) != 0)
+            return;
+        try { _capture.StopRecording(); }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
     }
 
     private void Capture_RecordingStopped(object? sender, StoppedEventArgs e)
@@ -59,7 +101,7 @@ internal sealed class CloudSpeechRecorder : IDisposable
     {
         if (_started && !_stopped.Task.IsCompleted)
         {
-            _capture.StopRecording();
+            RequestStopRecording();
             await _stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
         }
         lock (_gate)
@@ -81,7 +123,7 @@ internal sealed class CloudSpeechRecorder : IDisposable
         {
             if (_started && !_stopped.Task.IsCompleted)
             {
-                _capture.StopRecording();
+                RequestStopRecording();
                 _stopped.Task.Wait(TimeSpan.FromSeconds(2));
             }
         }

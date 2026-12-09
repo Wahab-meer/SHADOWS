@@ -143,6 +143,24 @@ internal sealed class CourseLessonStore
             reader.GetInt32(4), reader.GetString(5), reader.GetString(6),
             DateTime.TryParse(reader.GetString(7), out var date) ? date : DateTime.UtcNow);
 
+    internal async Task<CourseLesson?> GetByIdAsync(long id)
+    {
+        if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, Title, SourceUrl, Platform, Section, Transcript, Notes, StartSeconds, EndSeconds, CreatedUtc
+            FROM CourseLessons WHERE Id=$id LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+        return new CourseLesson(reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
+            reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6),
+            reader.GetInt32(7), reader.GetInt32(8),
+            DateTime.TryParse(reader.GetString(9), out var date) ? date : DateTime.UtcNow);
+    }
+
     internal async Task<IReadOnlyList<CourseLesson>> SearchAsync(string query = "", int limit = 20)
     {
         query = Optional(query, 200);

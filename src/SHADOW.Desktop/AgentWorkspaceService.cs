@@ -11,7 +11,7 @@ internal static class AgentWorkspaceService
         ".cs", ".csproj", ".sln", ".json", ".md", ".txt", ".xaml", ".xml", ".config", ".props", ".targets",
         ".py", ".js", ".jsx", ".ts", ".tsx", ".html", ".css", ".scss", ".dart", ".kt", ".kts",
         ".java", ".swift", ".m", ".mm", ".rs", ".go", ".mod", ".sum", ".cpp", ".c", ".h", ".hpp",
-        ".sql", ".yaml", ".yml", ".toml", ".ini"
+        ".sql", ".yaml", ".yml", ".toml", ".ini", ".svg"
     };
 
     public static string ResolveRoot(string root)
@@ -39,11 +39,19 @@ internal static class AgentWorkspaceService
         if (!WritableExtensions.Contains(Path.GetExtension(fullPath)))
             throw new ArgumentException("This file extension is not approved for workspace creation.");
         var parent = Path.GetDirectoryName(fullPath) ?? workspace;
+        // Inspect existing path components before creating directories: creating
+        // through a junction first could otherwise leave files outside the workspace.
+        EnsureNoReparseComponents(workspace, parent);
         Directory.CreateDirectory(parent);
         EnsureNoReparseComponents(workspace, parent);
         if (File.Exists(fullPath) || Directory.Exists(fullPath))
             throw new IOException("The target already exists; overwrite is disabled.");
-        File.WriteAllText(fullPath, content, new UTF8Encoding(false));
+
+        // CreateNew closes the check-then-write overwrite race and refuses an
+        // existing file, directory, or link at the destination.
+        using var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        writer.Write(content);
         return fullPath;
     }
 
@@ -68,6 +76,10 @@ internal static class AgentWorkspaceService
         if (string.Equals(current, replacementContent, StringComparison.Ordinal))
             throw new ArgumentException("The proposed edit does not change the file.");
         var backupDirectory = Path.Combine(workspace, ".shadow-backups");
+        // Check before creation as well as after it: Directory.CreateDirectory
+        // follows an existing junction, so checking only afterward can already
+        // have created an external directory as a side effect.
+        EnsureNoReparseComponents(workspace, backupDirectory);
         Directory.CreateDirectory(backupDirectory);
         EnsureNoReparseComponents(workspace, backupDirectory);
         var backupPath = Path.Combine(backupDirectory, Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N") + ".bak");
@@ -75,7 +87,11 @@ internal static class AgentWorkspaceService
         var tempPath = Path.Combine(Path.GetDirectoryName(fullPath)!, "." + Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllText(tempPath, replacementContent, new UTF8Encoding(false));
+            // Never truncate an existing temp file if a collision or pre-created
+            // path is encountered; this operation must exclusively create it.
+            using (var tempStream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var tempWriter = new StreamWriter(tempStream, new UTF8Encoding(false)))
+                tempWriter.Write(replacementContent);
             EnsureNoReparseComponents(workspace, tempPath);
             if (!string.Equals(File.ReadAllText(fullPath), expectedContent, StringComparison.Ordinal))
                 throw new IOException("The file changed during the edit operation; the original was not overwritten.");
@@ -88,7 +104,11 @@ internal static class AgentWorkspaceService
         return (fullPath, backupPath);
     }
 
-    public static async Task<string> RunDotnetAsync(string root, string projectPath, bool test, CancellationToken cancellationToken)
+    public static Task<string> RunDotnetAsync(string root, string projectPath, bool test, CancellationToken cancellationToken) =>
+        RunDotnetAsync(root, projectPath, test, cancellationToken, null);
+
+    public static async Task<string> RunDotnetAsync(string root, string projectPath, bool test,
+        CancellationToken cancellationToken, Action<string>? progress)
     {
         var workspace = ResolveRoot(root);
         if (string.IsNullOrWhiteSpace(projectPath) || Path.IsPathFullyQualified(projectPath))
@@ -119,8 +139,15 @@ internal static class AgentWorkspaceService
         if (!process.Start()) throw new InvalidOperationException("The .NET CLI could not be started.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
+        var progressSent = 0;
+        void OnOutput()
+        {
+            if (Interlocked.Exchange(ref progressSent, 1) == 0)
+                progress?.Invoke("Build output received");
+        }
+        progress?.Invoke(test ? ".NET tests started" : ".NET build started");
+        var stdout = ReadBoundedOutputAsync(process.StandardOutput, 12000, OnOutput);
+        var stderr = ReadBoundedOutputAsync(process.StandardError, 12000, OnOutput);
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException)
         {
@@ -131,7 +158,35 @@ internal static class AgentWorkspaceService
         }
         var output = (await stdout) + Environment.NewLine + (await stderr);
         if (output.Length > 12000) output = output[..12000] + Environment.NewLine + "[output truncated]";
-        return $"dotnet {(test ? "test" : "build")} exit code: {process.ExitCode}{Environment.NewLine}{output}";
+        progress?.Invoke(test ? ".NET tests finished" : ".NET build finished");
+        return FormatDotnetResult(test, process.ExitCode, output);
+    }
+
+    internal static string FormatDotnetResult(bool test, int exitCode, string output)
+    {
+        var command = test ? "test" : "build";
+        if (exitCode != 0)
+        {
+            var diagnostic = output.Length <= 1600 ? output : output[..1600] + Environment.NewLine + "[output truncated]";
+            throw new InvalidOperationException($"dotnet {command} failed with exit code {exitCode}.{Environment.NewLine}{diagnostic}");
+        }
+        return $"dotnet {command} exit code: 0{Environment.NewLine}{output}";
+    }
+
+    private static async Task<string> ReadBoundedOutputAsync(StreamReader reader, int limit, Action? onOutput)
+    {
+        var result = new StringBuilder(Math.Min(limit, 4096));
+        var buffer = new char[2048];
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length));
+            if (read == 0) break;
+            onOutput?.Invoke();
+            var remaining = limit - result.Length;
+            if (remaining > 0)
+                result.Append(buffer, 0, Math.Min(remaining, read));
+        }
+        return result.ToString();
     }
 
     private static void EnsureInside(string root, string path)

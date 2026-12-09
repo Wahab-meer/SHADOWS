@@ -20,6 +20,7 @@ internal static class ProjectArtifactDiscovery
 
         var candidates = adapter switch
         {
+            "dotnet" => new[] { "bin" },
             "flutter" => new[] { Path.Combine("build", "app", "outputs", "flutter-apk"), Path.Combine("build", "app", "outputs", "bundle") },
             "gradle" => new[] { Path.Combine("app", "build", "outputs", "apk"), Path.Combine("app", "build", "outputs", "bundle"), Path.Combine("build", "outputs", "apk") },
             "android-native" => new[] { Path.Combine("app", "build", "outputs", "apk"), Path.Combine("app", "build", "outputs", "bundle") },

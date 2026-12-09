@@ -29,6 +29,7 @@ public partial class VoiceWindow : Window
         RefreshMicrophones();
         StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
         StopCloudButton.IsEnabled = false;
+        DiscardCloudButton.IsEnabled = false;
 
         try
         {
@@ -180,7 +181,7 @@ public partial class VoiceWindow : Window
 
         var consent = MessageBox.Show(
             this,
-            "SHADOW will record from the selected microphone. When you press Stop & transcribe, the recording will be sent over HTTPS to the AI provider configured in Settings for Urdu transcription. The audio is not sent before you press Stop. Continue?",
+            $"SHADOW will record from the selected microphone. When you press Stop & transcribe, the recording will be sent over HTTPS to the AI provider configured in Settings for {settings.SpeechRecognitionCulture} transcription. The audio is not sent before you press Stop. Continue?",
             "Permission to send voice recording",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -198,7 +199,8 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = false;
             StartCloudButton.IsEnabled = false;
             StopCloudButton.IsEnabled = true;
-            StatusText.Text = $"Recording Urdu audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
+            DiscardCloudButton.IsEnabled = true;
+            StatusText.Text = $"Recording {settings.SpeechRecognitionCulture} audio locally through {device.Name}. Nothing is uploaded until you press Stop & transcribe.";
             AppLog.Info("voice.cloud_recording.started", $"device={device.DeviceNumber}");
         }
         catch (Exception ex)
@@ -210,6 +212,7 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
             StartCloudButton.IsEnabled = true;
             StopCloudButton.IsEnabled = false;
+            DiscardCloudButton.IsEnabled = false;
             StatusText.Text = "Could not start online recording: " + ex.Message;
         }
     }
@@ -222,27 +225,32 @@ public partial class VoiceWindow : Window
         _cloudRecorder = null;
         _isCloudTranscribing = true;
         StopCloudButton.IsEnabled = false;
+        DiscardCloudButton.IsEnabled = false;
         StatusText.Text = "Finishing recording…";
 
         string? wavPath = null;
         try
         {
             wavPath = await recorder.StopAsync();
+            var recordingLimitNote = recorder.LimitReached
+                ? " The recording reached the 24 MB safety limit and was stopped automatically."
+                : string.Empty;
             recorder.Dispose();
             var settings = AppSettingsStore.Load();
             var apiKey = WindowsCredentialStore.Read();
             if (string.IsNullOrWhiteSpace(apiKey))
                 throw new InvalidOperationException("The saved API key is missing. Add it again in Settings.");
 
-            StatusText.Text = "Sending the confirmed recording securely for Urdu transcription…";
+            StatusText.Text = $"Sending the confirmed recording securely for {settings.SpeechRecognitionCulture} transcription…";
             var transcript = await new CloudSpeechTranscriptionService().TranscribeAsync(
                 wavPath,
                 settings.ApiBaseUrl,
                 apiKey,
-                settings.CloudSpeechModel);
+                settings.CloudSpeechModel,
+                settings.SpeechRecognitionCulture);
             TranscriptBox.AppendText(transcript + Environment.NewLine);
             TranscriptBox.ScrollToEnd();
-            StatusText.Text = "Urdu transcription completed. Review the text before sending it to AI Chat.";
+            StatusText.Text = $"{settings.SpeechRecognitionCulture} transcription completed. Review the text before sending it to AI Chat.{recordingLimitNote}";
             AppLog.Info("voice.cloud_transcription.completed", $"characters={transcript.Length}");
         }
         catch (Exception ex)
@@ -264,6 +272,51 @@ public partial class VoiceWindow : Window
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
             StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
             StopCloudButton.IsEnabled = false;
+            DiscardCloudButton.IsEnabled = false;
+        }
+    }
+
+    private async void DiscardCloud_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cloudRecorder is null || _isCloudTranscribing) return;
+
+        var recorder = _cloudRecorder;
+        _cloudRecorder = null;
+        _isCloudTranscribing = true;
+        StopCloudButton.IsEnabled = false;
+        DiscardCloudButton.IsEnabled = false;
+        StatusText.Text = "Stopping and deleting the local recording…";
+
+        string? wavPath = null;
+        try
+        {
+            wavPath = await recorder.StopAsync();
+            recorder.Dispose();
+            if (File.Exists(wavPath))
+                File.Delete(wavPath);
+            StatusText.Text = "Recording discarded from temporary storage. Nothing was uploaded.";
+            AppLog.Info("voice.cloud_recording.discarded", "audio was not uploaded");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voice.cloud_recording.discard_failed", ex);
+            StatusText.Text = "Could not fully discard the recording: " + ex.Message;
+        }
+        finally
+        {
+            wavPath ??= recorder.FilePath;
+            recorder.Dispose();
+            if (File.Exists(wavPath))
+            {
+                try { File.Delete(wavPath); }
+                catch (Exception ex) { AppLog.Warning("voice.cloud_recording.discard_cleanup_failed", ex); }
+            }
+            _isCloudTranscribing = false;
+            MicrophoneChoice.IsEnabled = true;
+            StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+            StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
+            StopCloudButton.IsEnabled = false;
+            DiscardCloudButton.IsEnabled = false;
         }
     }
 

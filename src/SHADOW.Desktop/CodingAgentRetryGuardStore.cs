@@ -67,19 +67,43 @@ internal sealed class CodingAgentRetryGuardStore
 
     private void SaveSafely()
     {
+        string? temporaryPath = null;
         try
         {
             var directory = Path.GetDirectoryName(_statePath)!;
             Directory.CreateDirectory(directory);
             var snapshot = _guards.ToDictionary(
                 pair => pair.Key, pair => pair.Value.CaptureState(), StringComparer.Ordinal);
-            var temporaryPath = _statePath + ".tmp";
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(snapshot));
+
+            // Never reuse a predictable .tmp file: it may be stale, locked, or a
+            // reparse point. CreateNew plus a unique name keeps each save isolated.
+            temporaryPath = Path.Combine(directory,
+                Path.GetFileName(_statePath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            using (var stream = new FileStream(
+                       temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, snapshot);
+                stream.Flush(flushToDisk: true);
+            }
+
+            // Same-directory move keeps replacement atomic on the local volume.
             File.Move(temporaryPath, _statePath, overwrite: true);
+            temporaryPath = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             AppLog.Warning("coding.repair_guard.persist_failed", ex);
+        }
+        finally
+        {
+            if (temporaryPath is not null)
+            {
+                try { File.Delete(temporaryPath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLog.Warning("coding.repair_guard.temp_cleanup_failed", ex);
+                }
+            }
         }
     }
 }

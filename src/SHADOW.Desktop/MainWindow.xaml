@@ -20,6 +20,7 @@
                     <Button Content="  ▤   Files" Tag="Files" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="  ◷   Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="  ✦   Learned Skills" Tag="Skills" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="  ◫   Sub Agents" Tag="Sub Agents" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="  ▣   Course Library" Tag="Courses" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="  ⚙   Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                 </StackPanel>

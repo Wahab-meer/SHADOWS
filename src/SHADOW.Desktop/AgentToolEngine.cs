@@ -14,15 +14,58 @@ internal sealed class AgentToolEngine
     private readonly Func<string, string, bool> _requestApproval;
     private readonly CancellationToken _cancellationToken;
     private readonly CodingAgentRetryGuard _codingRetryGuard;
+    private readonly Func<string, string, string, string, CancellationToken, Task<string>> _runBuild;
+    private readonly Func<string, string, string?> _validateToolchain;
+    private readonly string _auditPath;
+    private readonly CourseLessonStore _courseLessonStore;
+    private readonly SkillLibraryStore _skillLibraryStore;
+    private readonly AgentCoordinator? _specialistCoordinator;
+    private readonly Action<string>? _progressReporter;
+    private readonly bool _usesDefaultBuildRunner;
 
     public AgentToolEngine(
         Func<string, string, bool> requestApproval,
         CancellationToken cancellationToken = default,
-        CodingAgentRetryGuard? codingRetryGuard = null)
+        CodingAgentRetryGuard? codingRetryGuard = null,
+        CourseLessonStore? courseLessonStore = null,
+        SkillLibraryStore? skillLibraryStore = null,
+        Func<string, string, string, string, CancellationToken, Task<string>>? buildRunner = null,
+        Func<string, string, string?>? toolchainValidator = null,
+        string? auditPath = null,
+        bool enableSpecialistDelegation = true,
+        Action<string>? progressReporter = null)
     {
         _requestApproval = requestApproval ?? throw new ArgumentNullException(nameof(requestApproval));
         _cancellationToken = cancellationToken;
         _codingRetryGuard = codingRetryGuard ?? new CodingAgentRetryGuard();
+        _courseLessonStore = courseLessonStore ?? new CourseLessonStore();
+        _skillLibraryStore = skillLibraryStore ?? new SkillLibraryStore();
+        _runBuild = buildRunner ?? ProjectBuildAdapters.RunAsync;
+        _usesDefaultBuildRunner = buildRunner is null;
+        _progressReporter = progressReporter;
+        _validateToolchain = toolchainValidator ?? ProjectBuildAdapters.ValidateToolchain;
+        _auditPath = string.IsNullOrWhiteSpace(auditPath)
+            ? ComputerControlWindow.AuditPath
+            : Path.GetFullPath(auditPath);
+
+        if (enableSpecialistDelegation)
+        {
+            var profiles = DefaultAgentProfiles.Create();
+            var handlers = profiles.ToDictionary(
+                profile => profile.Id,
+                profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)
+                    ((task, inputJson, token) => ExecuteSpecialistTaskAsync(profile, task, inputJson, token,
+                        message => AgentCoordinator.ReportProgress(task, message))),
+                StringComparer.OrdinalIgnoreCase);
+            _specialistCoordinator = new AgentCoordinator(
+                profiles,
+                handlers,
+                (profile, task) => _requestApproval(
+                    $"Delegate task to {profile.DisplayName}",
+                    task.Description),
+                maxParallel: AgentCoordinator.GetRecommendedParallelism(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes),
+                executionTimeout: TimeSpan.FromMinutes(6));
+        }
     }
 
     public IReadOnlyList<AgentToolDefinition> GetTools() =>
@@ -41,8 +84,14 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"request":{"type":"string","minLength":1,"maxLength":4000,"description":"Plain-language description of the software the user wants built"}},"required":["request"],"additionalProperties":false}"""),
         new("save_learned_skill", "Save a reusable skill distilled from a user-provided lesson or demonstration into SHADOW's local skill library. Requires explicit approval; this stores procedural notes and does not train model weights.",
             """{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"source":{"type":"string","maxLength":500},"summary":{"type":"string","minLength":1,"maxLength":4000},"techniques":{"type":"string","minLength":1,"maxLength":8000},"examples":{"type":"string","maxLength":8000}},"required":["name","category","summary","techniques"],"additionalProperties":false}"""),
+        new("capture_skill_from_lesson", "Create a reusable skill from an exact saved course lesson excerpt. SHADOW shows the lesson source, transcript excerpt, notes, and proposed skill for explicit approval; the saved skill retains the lesson URL and time range. This stores notes, not model training.",
+            """{"type":"object","properties":{"lesson_id":{"type":"integer","minimum":1},"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"summary":{"type":"string","minLength":1,"maxLength":2000},"techniques":{"type":"string","minLength":1,"maxLength":4000},"examples":{"type":"string","maxLength":2000}},"required":["lesson_id","name","category","summary","techniques"],"additionalProperties":false}"""),
         new("search_learned_skills", "Search SHADOW's saved procedural skills by topic or category. Read-only.",
             """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"category":{"type":"string","maxLength":60},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
+        new("revise_learned_skill", "Prepare a reviewed revision of a saved skill. The exact previous version and proposal are shown for explicit approval; the source attribution is preserved, the update creates a new local version, and a stale review cannot overwrite a newer edit.",
+            """{"type":"object","properties":{"skill_id":{"type":"integer","minimum":1},"expected_updated_utc":{"type":"string","minLength":20,"maxLength":40,"format":"date-time"},"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"summary":{"type":"string","minLength":1,"maxLength":4000},"techniques":{"type":"string","minLength":1,"maxLength":8000},"examples":{"type":"string","maxLength":8000}},"required":["skill_id","expected_updated_utc","name","category","summary","techniques"],"additionalProperties":false}"""),
+        new("list_skill_versions", "List saved versions of one skill, including source attribution and revision time. Read-only.",
+            """{"type":"object","properties":{"skill_id":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["skill_id"],"additionalProperties":false}"""),
         new("delete_learned_skill", "Delete one saved skill by its exact numeric ID after explicit user approval.",
             """{"type":"object","properties":{"id":{"type":"integer","minimum":1}},"required":["id"],"additionalProperties":false}"""),
         new("record_skill_practice", "Record the outcome and user feedback from applying a saved skill. Requires explicit approval; this creates a review record and does not modify the saved skill automatically.",
@@ -69,8 +118,10 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"path":{"type":"string","description":"Absolute path to a supported text file"}},"required":["path"],"additionalProperties":false}"""),
         new("apply_workspace_edit", "Apply an exact reviewed text replacement to an existing source/project file inside the selected workspace. Requires exact current file content, creates a recoverable backup, and requires user approval.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content read from the workspace"},"replacement_content":{"type":"string","description":"Complete proposed replacement file content"}},"required":["workspace","relative_path","expected_content","replacement_content"],"additionalProperties":false}"""),
-        new("apply_fix_and_verify", "Apply one exact reviewed source edit, create a recoverable backup, then separately request approval to run the fixed build and test adapters. Stops on first failure and returns bounded compiler diagnostics/source context; does not invent or auto-apply further fixes.",
+        new("apply_fix_and_verify", "Apply one exact reviewed source edit with a recoverable backup. Each edit, build, and test requires separate approval; a conversation allows at most two repair proposals. Stops on failure with bounded diagnostics and never auto-applies a retry.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","description":"Relative existing source file path"},"expected_content":{"type":"string","description":"Complete current file content"},"replacement_content":{"type":"string","description":"Complete reviewed replacement file content"},"project_path":{"type":"string","description":"Project directory relative to workspace"},"adapter":{"type":"string","enum":["dotnet","node","flutter","gradle","android-native","python","cargo","go"]}},"required":["workspace","relative_path","expected_content","replacement_content","project_path","adapter"],"additionalProperties":false}"""),
+        new("create_svg_design", "Create a standalone vector graphic as a validated SVG file inside the selected workspace. Requires user approval, never overwrites files, and blocks scripts, event handlers, external resources, and oversized canvases. Open the saved SVG in a browser or installed design editor to review it.",
+            """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute existing workspace folder"},"relative_path":{"type":"string","minLength":1,"maxLength":240,"description":"New relative file path ending in .svg"},"svg":{"type":"string","minLength":1,"maxLength":131072,"description":"Complete standalone SVG markup using the standard SVG namespace"}}, "required":["workspace","relative_path","svg"],"additionalProperties":false}"""),
         new("create_workspace_file", "Create a new source or project text file inside an existing selected workspace. Never overwrites existing files.",
             """{"type":"object","properties":{"workspace":{"type":"string","description":"Absolute path to an existing workspace folder"},"relative_path":{"type":"string","description":"New relative file path, such as src/App.cs"},"content":{"type":"string","description":"Complete text content of the new file"}},"required":["workspace","relative_path","content"],"additionalProperties":false}"""),
         new("run_project_build", "Run a supported Node/npm, Flutter, generic Gradle, native Android Gradle, Python, Rust, Go, Unity, or Unreal build adapter in an approved workspace. Game-engine builds package Windows x64 only; project scripts may execute code and require explicit approval.",
@@ -105,8 +156,12 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
         new("browser_saved_session_status", "Check whether an encrypted saved SHADOW browser session exists for a selected browser; read-only.",
             """{"type":"object","properties":{"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]}},"additionalProperties":false}"""),
+        new("browser_handoff_to_user", "Pause browser automation and hand the visible browser to the user so they can complete a CAPTCHA, one-time code, or payment confirmation themselves. Does not read, enter, click, or submit sensitive values. Wait for the user to say they are done before continuing.",
+            """{"type":"object","properties":{"reason":{"type":"string","enum":["captcha","otp","payment"]}},"required":["reason"],"additionalProperties":false}"""),
         new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
             """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"properties":{"start_at":{"type":"integer","minimum":1,"maximum":8,"description":"Resume at this 1-based step after reviewing the last checkpoint; earlier steps are skipped."}},"additionalProperties":false}"""),
+        new("delegate_specialist_tasks", "Delegate 1–5 bounded tasks to SHADOW's focused specialists. The main SHADOW model plans the work; Research handles project/toolchain analysis and read-only research; Programmer handles workspace diagnostics, edits, and builds; Computer handles allow-listed apps and browser control; Files handles approved file, document, course, and skill operations; Testing handles diagnostics and approved build/test execution (which may run project code). Give each task a unique task_id and use depends_on to name prerequisite task IDs; dependents start only after every prerequisite succeeds and are cancelled if a prerequisite fails or is denied. Dependencies enforce execution order only; all tool arguments are fixed before the batch starts. If a later tool needs an earlier result as input, delegate it in a follow-up call after reviewing that result. Independent read-only tasks may run concurrently; write-capable tasks run exclusively. Each specialist may invoke exactly one existing locally allow-listed tool. This does not start separate local LLMs.",
+            """{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":5,"items":{"type":"object","properties":{"agent_id":{"type":"string","enum":["research","programmer","computer","files","testing"]},"task_id":{"type":"string","minLength":1,"maxLength":40},"depends_on":{"type":"array","maxItems":4,"items":{"type":"string","minLength":1,"maxLength":40}},"description":{"type":"string","minLength":1,"maxLength":1000},"tool_name":{"type":"string","minLength":1,"maxLength":80},"arguments":{"type":"object","description":"The exact JSON arguments required by the selected existing SHADOW tool."}},"required":["agent_id","description","tool_name","arguments"],"additionalProperties":false}}},"required":["tasks"],"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -129,7 +184,10 @@ internal sealed class AgentToolEngine
                 "discover_toolchains" => AgentToolResult.Success(ToolchainDiscovery.Discover(ReadOptionalString(root, "profile_id", 80))),
                 "analyze_project_request" => AgentToolResult.Success(UniversalProjectCatalog.Analyze(ReadRequiredString(root, "request"))),
                 "save_learned_skill" => SaveLearnedSkill(root),
+                "capture_skill_from_lesson" => CaptureSkillFromLesson(root),
                 "search_learned_skills" => SearchLearnedSkills(root),
+                "revise_learned_skill" => ReviseLearnedSkill(root),
+                "list_skill_versions" => ListSkillVersions(root),
                 "delete_learned_skill" => DeleteLearnedSkill(root),
                 "record_skill_practice" => RecordSkillPractice(root),
                 "search_skill_practice" => SearchSkillPractice(root),
@@ -146,6 +204,7 @@ internal sealed class AgentToolEngine
                 "launch_app" => LaunchApp(ReadRequiredString(root, "app")),
                 "search_files" => SearchFiles(root),
                 "read_text_file" => ReadTextFile(ReadRequiredString(root, "path")),
+                "create_svg_design" => CreateSvgDesign(root),
                 "create_workspace_file" => CreateWorkspaceFile(root),
                 "run_dotnet_build" => RunDotnetBuild(root),
                 "run_project_build" => RunProjectBuild(root),
@@ -163,7 +222,9 @@ internal sealed class AgentToolEngine
                 "browser_restore_session" => BrowserRestoreSession(ReadOptionalString(root, "browser", 20)),
                 "browser_delete_saved_session" => BrowserDeleteSavedSession(ReadOptionalString(root, "browser", 20)),
                 "browser_saved_session_status" => BrowserSavedSessionStatus(ReadOptionalString(root, "browser", 20)),
+                "browser_handoff_to_user" => BrowserHandoffToUser(ReadRequiredString(root, "reason")),
                 "browser_workflow" => BrowserWorkflow(root),
+                "delegate_specialist_tasks" => DelegateSpecialistTasks(root),
                 _ => AgentToolResult.Failure("This tool is not registered.")
             };
         }
@@ -182,6 +243,156 @@ internal sealed class AgentToolEngine
             return AgentToolResult.Failure("The requested action failed: " + Limit(ex.Message, 240));
         }
     }
+
+    private AgentToolResult DelegateSpecialistTasks(JsonElement root)
+    {
+        if (_specialistCoordinator is null)
+            return AgentToolResult.Failure("Specialist delegation is unavailable in this execution context.");
+        if (!root.TryGetProperty("tasks", out var taskArray) ||
+            taskArray.ValueKind != JsonValueKind.Array ||
+            taskArray.GetArrayLength() is < 1 or > 5)
+            return AgentToolResult.Failure("Provide between 1 and 5 specialist tasks.");
+
+        var requests = new List<AgentDelegationRequest>();
+        foreach (var item in taskArray.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                return AgentToolResult.Failure("Each specialist task must be an object.");
+            var agentId = ReadRequiredString(item, "agent_id");
+            var description = ReadRequiredString(item, "description");
+            var toolName = ReadRequiredString(item, "tool_name");
+            if (!item.TryGetProperty("arguments", out var arguments) ||
+                arguments.ValueKind != JsonValueKind.Object)
+                return AgentToolResult.Failure("Each specialist task requires an arguments object.");
+            if (!IsSpecialistToolAllowed(agentId, toolName))
+                return AgentToolResult.Failure($"Tool '{toolName}' is not allowed for the '{agentId}' specialist.");
+            if (toolName == "run_project_build" &&
+                arguments.TryGetProperty("adapter", out var buildAdapter) &&
+                buildAdapter.ValueKind == JsonValueKind.String &&
+                buildAdapter.GetString() is { } adapterName &&
+                (adapterName.Equals("unity", StringComparison.OrdinalIgnoreCase) ||
+                 adapterName.Equals("unreal", StringComparison.OrdinalIgnoreCase)))
+                return AgentToolResult.Failure("Unity and Unreal packaging may run for up to 30 minutes; use the direct approval-gated build tool instead of the six-minute specialist task limit.");
+            if ((toolName is "browser_workflow" or "browser_handoff_to_user") && taskArray.GetArrayLength() != 1)
+                return AgentToolResult.Failure("Browser handoff/workflow tasks must be delegated alone so no parallel task continues during a user handoff.");
+
+            var inputJson = JsonSerializer.Serialize(new { tool_name = toolName, arguments = arguments.Clone() });
+            if (inputJson.Length > 32_000)
+                return AgentToolResult.Failure("A specialist tool request exceeds the 32 KB input limit.");
+            var taskKey = ReadOptionalString(item, "task_id", 40);
+            var dependsOn = ReadOptionalStringArray(item, "depends_on", 4, 40);
+            requests.Add(new AgentDelegationRequest(
+                agentId,
+                $"Task: {description.Trim()}\nTool: {toolName}",
+                inputJson,
+                taskKey,
+                dependsOn,
+                AllowIndividualCancellation: IsSafeReadOnlyCancellationTool(agentId, toolName)));
+        }
+
+        var results = _specialistCoordinator.DelegateAsync(requests, _cancellationToken)
+            .GetAwaiter().GetResult();
+        var profiles = _specialistCoordinator.GetProfiles().ToDictionary(profile => profile.Id, StringComparer.OrdinalIgnoreCase);
+        var lines = results.Select(task =>
+        {
+            var displayName = profiles.TryGetValue(task.AgentId, out var profile) ? profile.DisplayName : task.AgentId;
+            var detail = task.Status switch
+            {
+                AgentTaskStatus.Succeeded => task.Result ?? "Completed without a text result.",
+                AgentTaskStatus.Failed => task.Error ?? "The specialist task failed.",
+                AgentTaskStatus.Cancelled => task.Error ?? "The specialist task was cancelled.",
+                _ => $"Unexpected final state: {task.Status}."
+            };
+            return $"{displayName} [{task.Status}]: {Limit(detail, 2500)}";
+        });
+        var summary = string.Join(Environment.NewLine, lines);
+        return results.Any(task => task.RequiresUserAction)
+            ? AgentToolResult.Handoff(summary)
+            : AgentToolResult.Success(summary);
+    }
+
+    private async Task<AgentExecutionResult> ExecuteSpecialistTaskAsync(
+        AgentProfile profile,
+        AgentTask task,
+        string? inputJson,
+        CancellationToken cancellationToken,
+        Action<string> progressReporter)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(inputJson))
+            return AgentExecutionResult.Failed("The specialist task did not include a structured tool request.");
+
+        using var payload = JsonDocument.Parse(inputJson);
+        var root = payload.RootElement;
+        var toolName = ReadRequiredString(root, "tool_name");
+        if (!IsSpecialistToolAllowed(profile.Id, toolName))
+            return AgentExecutionResult.Failed($"Tool '{toolName}' is not allowed for this specialist.");
+        if (!root.TryGetProperty("arguments", out var arguments) || arguments.ValueKind != JsonValueKind.Object)
+            return AgentExecutionResult.Failed("The specialist tool arguments must be a JSON object.");
+
+        var specialistEngine = new AgentToolEngine(
+            _requestApproval,
+            cancellationToken,
+            _codingRetryGuard,
+            _courseLessonStore,
+            _skillLibraryStore,
+            _runBuild,
+            _validateToolchain,
+            _auditPath,
+            enableSpecialistDelegation: false,
+            progressReporter: progressReporter);
+        var result = await Task.Run(
+            () => specialistEngine.Execute(toolName, arguments.GetRawText()),
+            cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result.IsSuccess
+            ? AgentExecutionResult.Completed(result.Message, result.RequiresUserAction)
+            : AgentExecutionResult.Failed(result.Message);
+    }
+
+    internal static bool IsSafeReadOnlyCancellationTool(string agentId, string toolName) =>
+        agentId.Equals("research", StringComparison.OrdinalIgnoreCase) &&
+        toolName is (
+            "analyze_project_request" or
+            "search_learned_skills" or
+            "search_course_lessons" or
+            "search_course_progress" or
+            "search_skill_practice" or
+            "list_skill_versions" or
+            "inspect_build_diagnostic_source" or
+            "analyze_build_diagnostics");
+
+    private static bool IsSpecialistToolAllowed(string agentId, string toolName) => agentId switch
+    {
+        "research" => toolName is
+            "analyze_project_request" or "discover_toolchains" or "search_learned_skills" or
+            "search_course_lessons" or "search_course_progress" or "search_skill_practice" or
+            "list_skill_versions" or "inspect_build_diagnostic_source" or "analyze_build_diagnostics" or
+            "browser_navigate" or "browser_read_page" or "browser_list_tabs",
+        "programmer" => toolName is
+            "review_failed_fix" or "inspect_build_diagnostic_source" or "analyze_build_diagnostics" or
+            "discover_toolchains" or "create_workspace_file" or "apply_workspace_edit" or
+            "apply_fix_and_verify" or "run_dotnet_build" or "run_project_build" or
+            "open_project_in_ide" or "create_ios_build_handoff",
+        "computer" => toolName is
+            "open_browser" or "launch_app" or "browser_navigate" or "browser_read_page" or
+            "browser_click" or "browser_fill" or "browser_new_tab" or "browser_list_tabs" or
+            "browser_switch_tab" or "browser_close_tab" or "browser_session_status" or
+            "browser_end_session" or "browser_save_session" or "browser_restore_session" or
+            "browser_delete_saved_session" or "browser_saved_session_status" or
+            "browser_handoff_to_user" or "browser_workflow",
+        "files" => toolName is
+            "search_files" or "read_text_file" or "save_learned_skill" or "capture_skill_from_lesson" or
+            "search_learned_skills" or "revise_learned_skill" or "list_skill_versions" or
+            "delete_learned_skill" or "record_skill_practice" or "search_skill_practice" or
+            "save_course_lesson" or "search_course_lessons" or "start_or_resume_course" or
+            "update_course_progress" or "search_course_progress" or "create_svg_design" or
+            "create_workspace_file",
+        "testing" => toolName is
+            "inspect_build_diagnostic_source" or "analyze_build_diagnostics" or
+            "discover_toolchains" or "review_failed_fix" or "run_dotnet_build" or "run_project_build",
+        _ => false
+    };
 
     private AgentToolResult ReviewFailedFix(JsonElement root)
     {
@@ -437,6 +648,18 @@ internal sealed class AgentToolEngine
         return AgentToolResult.Success(result);
     }
 
+    private AgentToolResult BrowserHandoffToUser(string reason)
+    {
+        var reasonLabel = BrowserHumanHandoffPolicy.NormalizeReason(reason);
+        if (!WriteAudit("handoff", "browser_handoff_to_user", reasonLabel))
+            return AgentToolResult.Failure("Human handoff could not be recorded in the audit log; browser control remains paused.");
+
+        var result = BrowserAutomationService.Shared
+            .HandoffToUserAsync(reason, _cancellationToken).GetAwaiter().GetResult();
+        WriteAudit("completed", "browser_handoff_to_user", reasonLabel);
+        return AgentToolResult.Handoff(result);
+    }
+
     private AgentToolResult BrowserClick(string selector)
     {
         if (!_requestApproval("Click browser element (review carefully; no payment or destructive actions)", selector))
@@ -613,11 +836,127 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "save_learned_skill", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var id = new SkillLibraryStore().SaveAsync(name, category, source, summary, techniques, examples)
+        var id = _skillLibraryStore.SaveAsync(name, category, source, summary, techniques, examples)
             .GetAwaiter().GetResult();
         WriteAudit("completed", "save_learned_skill", "skill_id=" + id);
         return AgentToolResult.Success("Saved reviewed skill '" + name + "' with ID " + id +
             " in the local skill library. This is persistent knowledge retrieval, not model-weight training.");
+    }
+
+    private AgentToolResult CaptureSkillFromLesson(JsonElement root)
+    {
+        var lessonId = ReadRequiredInt(root, "lesson_id");
+        var lesson = _courseLessonStore.GetByIdAsync(lessonId).GetAwaiter().GetResult();
+        if (lesson is null)
+            return AgentToolResult.Failure("The selected course lesson ID was not found. Search the course notebook and choose an exact lesson ID.");
+
+        var name = ReadRequiredString(root, "name");
+        var category = ReadRequiredString(root, "category");
+        var summary = ReadContentString(root, "summary");
+        var techniques = ReadContentString(root, "techniques");
+        var examples = ReadOptionalString(root, "examples", 2000);
+        if (name.Length > 120 || category.Length > 60 || summary.Length > 2000 || techniques.Length > 4000)
+            return AgentToolResult.Failure("The proposed skill exceeds its field size limit; shorten it before requesting approval.");
+
+        var source = CourseSkillCapturePolicy.FormatSource(lesson);
+        var approvalLines = new List<string>
+        {
+            "Lesson: " + lesson.Title + " (" + lesson.Platform + ")",
+            "Source attribution: " + source,
+            "Saved transcript excerpt: " + lesson.Transcript,
+            "Proposed skill: " + name + " [" + category + "]",
+            "Summary: " + summary,
+            "Techniques: " + techniques
+        };
+        if (!string.IsNullOrWhiteSpace(lesson.Notes))
+            approvalLines.Add("Lesson notes: " + lesson.Notes);
+        if (!string.IsNullOrWhiteSpace(examples))
+            approvalLines.Add("Examples: " + examples);
+        var approvalDetails = string.Join(Environment.NewLine, approvalLines);
+        if (!_requestApproval("Capture reviewed course lesson as a reusable skill", approvalDetails))
+        {
+            WriteAudit("denied", "capture_skill_from_lesson", "lesson_id=" + lessonId);
+            return AgentToolResult.Failure("The user denied permission; no skill was saved.");
+        }
+        if (!WriteAudit("approved", "capture_skill_from_lesson", "lesson_id=" + lessonId))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+
+        var id = _skillLibraryStore.SaveAsync(name, category, source, summary, techniques, examples)
+            .GetAwaiter().GetResult();
+        WriteAudit("completed", "capture_skill_from_lesson", "lesson_id=" + lessonId + "; skill_id=" + id);
+        return AgentToolResult.Success("Saved reviewed skill '" + name + "' with ID " + id +
+            ". Its source records the exact lesson URL and transcript time range; SHADOW did not train model weights.");
+    }
+
+    private AgentToolResult ReviseLearnedSkill(JsonElement root)
+    {
+        if (!root.TryGetProperty("skill_id", out var idElement) || !idElement.TryGetInt64(out var skillId) || skillId <= 0)
+            return AgentToolResult.Failure("Provide a valid positive skill ID.");
+        var expectedText = ReadRequiredString(root, "expected_updated_utc");
+        if (!DateTime.TryParse(expectedText, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var expectedUpdatedUtc))
+            return AgentToolResult.Failure("Provide the exact UTC update timestamp returned by skill search.");
+
+        var current = _skillLibraryStore.GetByIdAsync(skillId).GetAwaiter().GetResult();
+        if (current is null)
+            return AgentToolResult.Failure("The selected saved skill was not found.");
+        if (current.UpdatedUtc.ToUniversalTime().ToString("O") != expectedUpdatedUtc.ToUniversalTime().ToString("O"))
+            return AgentToolResult.Failure("This skill changed after it was reviewed. Search it again and prepare a fresh revision.");
+
+        var name = ReadRequiredString(root, "name");
+        var category = ReadRequiredString(root, "category");
+        var summary = ReadContentString(root, "summary");
+        var techniques = ReadContentString(root, "techniques");
+        var examples = ReadOptionalString(root, "examples", 8000);
+        if (name.Length > 120 || category.Length > 60 || summary.Length > 4000 ||
+            techniques.Length > 8000 || examples.Length > 8000)
+            return AgentToolResult.Failure("The proposed skill revision exceeds a field size limit.");
+
+        var preview = string.Join(Environment.NewLine, new[]
+        {
+            "Skill ID: " + current.Id,
+            "Expected current version: " + current.UpdatedUtc.ToString("O"),
+            "Source attribution will remain unchanged: " + Limit(current.Source, 500),
+            "Current name/category: " + Limit(current.Name, 120) + " [" + Limit(current.Category, 60) + "]",
+            "Current summary: " + Limit(current.Summary, 1200),
+            "Current techniques: " + Limit(current.Techniques, 1600),
+            "Proposed name/category: " + name + " [" + category + "]",
+            "Proposed summary: " + Limit(summary, 1200),
+            "Proposed techniques: " + Limit(techniques, 1600),
+            "Proposed examples: " + Limit(examples, 800),
+            "Approval saves a new local version. It does not train model weights."
+        });
+        var target = "Skill ID " + skillId + " from version " + current.UpdatedUtc.ToString("O");
+        if (!_requestApproval("Review and approve skill revision", preview))
+        {
+            WriteAudit("denied", "revise_learned_skill", target);
+            return AgentToolResult.Failure("The user denied the proposed revision; the saved skill and version history were unchanged.");
+        }
+        if (!WriteAudit("approved", "revise_learned_skill", target))
+            return AgentToolResult.Failure("Revision blocked because the audit log could not be written.");
+
+        var version = _skillLibraryStore.ReviseAsync(skillId, expectedUpdatedUtc, name, category,
+                summary, techniques, examples)
+            .GetAwaiter().GetResult();
+        WriteAudit("completed", "revise_learned_skill", "skill_id=" + skillId + "; version=" + version);
+        return AgentToolResult.Success("Saved reviewed revision " + version + " for skill ID " + skillId +
+            ". Original source attribution was preserved.");
+    }
+
+    private AgentToolResult ListSkillVersions(JsonElement root)
+    {
+        if (!root.TryGetProperty("skill_id", out var idElement) || !idElement.TryGetInt64(out var skillId) || skillId <= 0)
+            return AgentToolResult.Failure("Provide a valid positive skill ID.");
+        var limit = root.TryGetProperty("limit", out var limitElement) && limitElement.ValueKind == JsonValueKind.Number
+            ? Math.Clamp(limitElement.GetInt32(), 1, 50) : 20;
+        var versions = _skillLibraryStore.ListVersionsAsync(skillId, limit).GetAwaiter().GetResult();
+        if (versions.Count == 0) return AgentToolResult.Success("No saved versions were found for this skill.");
+        return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, versions.Select(version =>
+            "Version " + version.Version + " | " + version.Name + " [" + version.Category + "] | Updated (UTC): " +
+            version.UpdatedUtc.ToString("O") + Environment.NewLine + "Source: " + Limit(version.Source, 500) +
+            Environment.NewLine + "Summary: " + Limit(version.Summary, 1000) +
+            Environment.NewLine + "Techniques: " + Limit(version.Techniques, 1600) +
+            Environment.NewLine + "Examples: " + Limit(version.Examples, 800))));
     }
 
     private AgentToolResult SearchLearnedSkills(JsonElement root)
@@ -626,10 +965,10 @@ internal sealed class AgentToolEngine
         var category = ReadOptionalString(root, "category", 60);
         var limit = root.TryGetProperty("limit", out var limitElement) && limitElement.ValueKind == JsonValueKind.Number
             ? Math.Clamp(limitElement.GetInt32(), 1, 50) : 20;
-        var skills = new SkillLibraryStore().SearchAsync(query, category, limit).GetAwaiter().GetResult();
+        var skills = _skillLibraryStore.SearchAsync(query, category, limit).GetAwaiter().GetResult();
         if (skills.Count == 0) return AgentToolResult.Success("No saved skills matched the search.");
         return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, skills.Select(skill =>
-            $"ID: {skill.Id} | {skill.Name} | {skill.Category}\nSource: {skill.Source}\nSummary: {skill.Summary}\nTechniques: {skill.Techniques}\nExamples: {skill.Examples}")));
+            $"ID: {skill.Id} | {skill.Name} | {skill.Category}\nUpdated (UTC): {skill.UpdatedUtc:O}\nSource: {skill.Source}\nSummary: {skill.Summary}\nTechniques: {skill.Techniques}\nExamples: {skill.Examples}")));
     }
 
     private AgentToolResult DeleteLearnedSkill(JsonElement root)
@@ -644,7 +983,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "delete_learned_skill", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        new SkillLibraryStore().DeleteAsync(id).GetAwaiter().GetResult();
+        _skillLibraryStore.DeleteAsync(id).GetAwaiter().GetResult();
         WriteAudit("completed", "delete_learned_skill", target);
         return AgentToolResult.Success("Deleted " + target + " from the local skill library.");
     }
@@ -764,6 +1103,33 @@ internal sealed class AgentToolEngine
             $"ID: {study.Id} | {study.Title} | {study.Platform} | {study.Status} | Resume at {TimeSpan.FromSeconds(study.LastCompletedSeconds):hh\\:mm\\:ss} | {study.SourceUrl} | {study.Notes}")));
     }
 
+    private AgentToolResult CreateSvgDesign(JsonElement root)
+    {
+        var workspace = ReadRequiredString(root, "workspace");
+        var relativePath = ReadRequiredString(root, "relative_path");
+        var svg = ReadContentString(root, "svg");
+        if (!Path.GetExtension(relativePath).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+            return AgentToolResult.Failure("The vector design must be saved with an .svg extension.");
+
+        CreativeAssetPolicy.ValidateSvg(svg);
+        var rootPath = AgentWorkspaceService.ResolveRoot(workspace);
+        var target = Path.GetFullPath(Path.Combine(rootPath, relativePath));
+        if (!CodingAgentRetryGuard.IsAllowedWorkspacePath(rootPath, target))
+            return AgentToolResult.Failure("The SVG path is outside the selected workspace or targets a protected location.");
+
+        if (!_requestApproval("Save validated SVG design (no scripts or external resources)", target))
+        {
+            WriteAudit("denied", "create_svg_design", target);
+            return AgentToolResult.Failure("The user denied permission.");
+        }
+        if (!WriteAudit("approved", "create_svg_design", target))
+            return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+
+        var created = AgentWorkspaceService.CreateFile(workspace, relativePath, svg);
+        WriteAudit("completed", "create_svg_design", created);
+        return AgentToolResult.Success("Created validated SVG design: " + created + ". Open it in a browser or design editor to review the graphic.");
+    }
+
     private AgentToolResult CreateWorkspaceFile(JsonElement root)
     {
         var workspace = ReadRequiredString(root, "workspace");
@@ -850,9 +1216,9 @@ internal sealed class AgentToolEngine
         }
         _ = ProjectBuildAdapters.CreatePlan(adapter, "build", projectDirectory);
         _ = ProjectBuildAdapters.CreatePlan(adapter, "test", projectDirectory);
-        var buildToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "build");
+        var buildToolchainIssue = _validateToolchain(adapter, "build");
         if (buildToolchainIssue is not null) return AgentToolResult.Failure(buildToolchainIssue);
-        var testToolchainIssue = ProjectBuildAdapters.ValidateToolchain(adapter, "test");
+        var testToolchainIssue = _validateToolchain(adapter, "test");
         if (testToolchainIssue is not null) return AgentToolResult.Failure(testToolchainIssue);
 
         var proposalSummary = "Target: " + relativePath + Environment.NewLine +
@@ -913,7 +1279,7 @@ internal sealed class AgentToolEngine
         string buildOutput;
         try
         {
-            buildOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "build", _cancellationToken)
+            buildOutput = _runBuild(workspace, projectPath, adapter, "build", _cancellationToken)
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
         }
@@ -947,7 +1313,7 @@ internal sealed class AgentToolEngine
 
         try
         {
-            var testOutput = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, "test", _cancellationToken)
+            var testOutput = _runBuild(workspace, projectPath, adapter, "test", _cancellationToken)
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.test", testTarget);
             var artifacts = ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter);
@@ -1047,8 +1413,13 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "run_project_build", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var output = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, _cancellationToken)
-            .GetAwaiter().GetResult();
+        _progressReporter?.Invoke("Approved build process starting");
+        var output = _usesDefaultBuildRunner
+            ? ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, _cancellationToken,
+                _progressReporter is null ? null : _ => _progressReporter("Build output received"))
+                .GetAwaiter().GetResult()
+            : _runBuild(workspace, projectPath, adapter, command, _cancellationToken).GetAwaiter().GetResult();
+        _progressReporter?.Invoke("Build process finished; checking deliverables");
         var artifactReport = command == "build"
             ? ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter)
             : Array.Empty<string>();
@@ -1080,8 +1451,11 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "run_dotnet_build", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", _cancellationToken)
+        _progressReporter?.Invoke("Approved .NET build/test starting");
+        var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", _cancellationToken,
+            _progressReporter is null ? null : message => _progressReporter(message))
             .GetAwaiter().GetResult();
+        _progressReporter?.Invoke(".NET build/test finished");
         WriteAudit("completed", "run_dotnet_build", target);
         return AgentToolResult.Success(output);
     }
@@ -1096,6 +1470,26 @@ internal sealed class AgentToolEngine
         if (result.Length > maxLength)
             throw new ArgumentException("Argument is too long: " + property);
         return result;
+    }
+
+    private static IReadOnlyList<string> ReadOptionalStringArray(JsonElement root, string property, int maxItems, int maxLength)
+    {
+        if (!root.TryGetProperty(property, out var value))
+            return Array.Empty<string>();
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > maxItems)
+            throw new ArgumentException("Invalid array argument: " + property);
+
+        var items = new List<string>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+                throw new ArgumentException("Invalid array item: " + property);
+            var text = item.GetString()?.Trim() ?? string.Empty;
+            if (text.Length is < 1 || text.Length > maxLength)
+                throw new ArgumentException("Invalid array item length: " + property);
+            items.Add(text);
+        }
+        return items;
     }
 
     private static int ReadRequiredInt(JsonElement root, string property)
@@ -1122,11 +1516,11 @@ internal sealed class AgentToolEngine
         return result;
     }
 
-    private static bool WriteAudit(string result, string tool, string target)
+    private bool WriteAudit(string result, string tool, string target)
     {
         try
         {
-            var path = ComputerControlWindow.AuditPath;
+            var path = _auditPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.AppendAllText(path, $"{DateTime.UtcNow:O}\t{result}\t{tool}\t{Limit(target, 300)}{Environment.NewLine}");
             return true;
@@ -1143,8 +1537,9 @@ internal sealed class AgentToolEngine
 }
 
 internal sealed record AgentToolDefinition(string Name, string Description, string ParametersJson);
-internal sealed record AgentToolResult(bool IsSuccess, string Message)
+internal sealed record AgentToolResult(bool IsSuccess, string Message, bool RequiresUserAction = false)
 {
     public static AgentToolResult Success(string message) => new(true, message);
     public static AgentToolResult Failure(string message) => new(false, message);
+    public static AgentToolResult Handoff(string message) => new(true, message, RequiresUserAction: true);
 }
