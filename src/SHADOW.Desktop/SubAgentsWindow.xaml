@@ -124,7 +124,7 @@
                 </TabItem>
             </TabControl>
         </Border>
-        <TextBlock Grid.Row="4" Text="Privacy: prompts, raw tool arguments, document contents, and tool outputs are not stored. The dependency graph shows ordering only; it does not transfer predecessor outputs. Status is a manual-refresh snapshot; live progress and cancellation controls are not yet available."
+        <TextBlock Grid.Row="4" Text="Privacy: prompts, raw tool arguments, document contents, and tool outputs are not stored. The dependency graph shows ordering only; it does not transfer predecessor outputs. Status is a manual-refresh snapshot; live progress and cancellation controls are not available."
                    Foreground="#91A0B8" FontSize="10" TextWrapping="Wrap" Margin="2,12,2,0"/>
     </Grid>
 </Window>
