@@ -61,47 +61,70 @@
         </UniformGrid>
 
         <Border Grid.Row="3" Background="#101B2D" BorderBrush="#263B55" BorderThickness="1" CornerRadius="14" Padding="14">
-            <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="210"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="TASK PLAN &amp; EXECUTION HISTORY" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
-                        <TextBlock x:Name="TaskCountText" Text="0 tasks" Foreground="#91A0B8" FontSize="11" Margin="0,4,0,0"/>
-                    </StackPanel>
-                    <TextBox x:Name="SearchBox" Grid.Column="1" Height="34" Margin="8,0" Padding="9,6"
-                             VerticalContentAlignment="Center" Background="#0D1727" Foreground="#EAF1FA"
-                             BorderBrush="#31516F" TextChanged="SearchBox_TextChanged"
-                             ToolTip="Search specialist or task label"/>
-                    <ComboBox x:Name="StatusFilter" Grid.Column="2" Width="145" Height="34" Padding="6"
-                              Background="#0D1727" Foreground="#EAF1FA" BorderBrush="#31516F"
-                              SelectionChanged="StatusFilter_SelectionChanged" SelectedIndex="0">
-                        <ComboBoxItem Content="All statuses"/>
-                        <ComboBoxItem Content="Pending"/>
-                        <ComboBoxItem Content="Running"/>
-                        <ComboBoxItem Content="Succeeded"/>
-                        <ComboBoxItem Content="Failed"/>
-                        <ComboBoxItem Content="Cancelled"/>
-                    </ComboBox>
-                </Grid>
-                <ListView x:Name="HistoryList" Grid.Row="1" Background="#0D1727" Foreground="#EAF1FA"
-                          BorderBrush="#263B55" BorderThickness="1" ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn Header="Specialist" DisplayMemberBinding="{Binding Agent}" Width="115"/>
-                            <GridViewColumn Header="Plan" DisplayMemberBinding="{Binding Plan}" Width="85"/>
-                            <GridViewColumn Header="Task / Tool" DisplayMemberBinding="{Binding Task}" Width="220"/>
-                            <GridViewColumn Header="Depends On" DisplayMemberBinding="{Binding Dependencies}" Width="145"/>
-                            <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="100"/>
-                            <GridViewColumn Header="Updated (UTC)" DisplayMemberBinding="{Binding Updated}" Width="155"/>
-                            <GridViewColumn Header="Note" DisplayMemberBinding="{Binding Note}" Width="250"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-            </Grid>
+            <TabControl Background="#101B2D" Foreground="#EAF1FA" BorderThickness="0">
+                <TabItem Header="Task History">
+                    <Grid Margin="4,12,4,4">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="210"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="TASK PLAN &amp; EXECUTION HISTORY" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
+                                <TextBlock x:Name="TaskCountText" Text="0 tasks" Foreground="#91A0B8" FontSize="11" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <TextBox x:Name="SearchBox" Grid.Column="1" Height="34" Margin="8,0" Padding="9,6"
+                                     VerticalContentAlignment="Center" Background="#0D1727" Foreground="#EAF1FA"
+                                     BorderBrush="#31516F" TextChanged="SearchBox_TextChanged"
+                                     ToolTip="Search specialist, plan, task, or dependency"/>
+                            <ComboBox x:Name="StatusFilter" Grid.Column="2" Width="145" Height="34" Padding="6"
+                                      Background="#0D1727" Foreground="#EAF1FA" BorderBrush="#31516F"
+                                      SelectionChanged="StatusFilter_SelectionChanged" SelectedIndex="0">
+                                <ComboBoxItem Content="All statuses"/>
+                                <ComboBoxItem Content="Pending"/>
+                                <ComboBoxItem Content="Running"/>
+                                <ComboBoxItem Content="Succeeded"/>
+                                <ComboBoxItem Content="Failed"/>
+                                <ComboBoxItem Content="Cancelled"/>
+                            </ComboBox>
+                        </Grid>
+                        <ListView x:Name="HistoryList" Grid.Row="1" Background="#0D1727" Foreground="#EAF1FA"
+                                  BorderBrush="#263B55" BorderThickness="1" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="Specialist" DisplayMemberBinding="{Binding Agent}" Width="115"/>
+                                    <GridViewColumn Header="Plan" DisplayMemberBinding="{Binding Plan}" Width="85"/>
+                                    <GridViewColumn Header="Task / Tool" DisplayMemberBinding="{Binding Task}" Width="220"/>
+                                    <GridViewColumn Header="Depends On" DisplayMemberBinding="{Binding Dependencies}" Width="145"/>
+                                    <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="100"/>
+                                    <GridViewColumn Header="Updated (UTC)" DisplayMemberBinding="{Binding Updated}" Width="155"/>
+                                    <GridViewColumn Header="Note" DisplayMemberBinding="{Binding Note}" Width="250"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Dependency Graph">
+                    <Grid Margin="4,12,4,4">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="PLAN FLOW" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
+                                <TextBlock x:Name="GraphSummaryText" Text="Select a saved plan to inspect its prerequisite flow."
+                                           Foreground="#91A0B8" FontSize="11" Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <ComboBox x:Name="PlanSelector" DockPanel.Dock="Right" Width="220" Height="34"
+                                      DisplayMemberPath="Label" Background="#0D1727" Foreground="#EAF1FA"
+                                      BorderBrush="#31516F" SelectionChanged="PlanSelector_SelectionChanged"/>
+                        </DockPanel>
+                        <Border Grid.Row="1" Background="#0D1727" BorderBrush="#263B55" BorderThickness="1" CornerRadius="8">
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <Canvas x:Name="GraphCanvas" Width="800" Height="420" Background="#0D1727"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
         </Border>
-
-        <TextBlock Grid.Row="4" Text="Privacy: prompts, raw tool arguments, document contents, dependency payloads, and tool outputs are not stored. This is a manual-refresh snapshot; graphical dependency nodes, live progress, and cancellation controls are not yet available."
+        <TextBlock Grid.Row="4" Text="Privacy: prompts, raw tool arguments, document contents, and tool outputs are not stored. The dependency graph shows ordering only; it does not transfer predecessor outputs. Status is a manual-refresh snapshot; live progress and cancellation controls are not yet available."
                    Foreground="#91A0B8" FontSize="10" TextWrapping="Wrap" Margin="2,12,2,0"/>
     </Grid>
 </Window>
