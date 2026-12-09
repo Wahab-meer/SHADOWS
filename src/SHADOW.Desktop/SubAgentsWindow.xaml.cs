@@ -19,7 +19,7 @@ public partial class SubAgentsWindow : Window
                     "testing" => "Diagnostics & tests",
                     _ => "Specialist tools"
                 },
-                profile.CanWrite ? "APPROVAL-GATED" : "READ-ONLY"))
+                profile.CanWrite ? "WRITE · APPROVAL REQUIRED" : "READ-ONLY · APPROVAL REQUIRED"))
             .ToArray();
         RefreshHistory();
     }
