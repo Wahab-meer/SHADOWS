@@ -92,12 +92,14 @@ internal sealed class AgentTaskStore
                 """;
             command.Parameters.AddWithValue("$id", task.Id);
             command.Parameters.AddWithValue("$agent", task.AgentId);
-            command.Parameters.AddWithValue("$description", Limit(task.Description, 4000));
+            command.Parameters.AddWithValue("$description", SafeTaskLabel(task.Description));
             command.Parameters.AddWithValue("$status", task.Status.ToString());
             command.Parameters.AddWithValue("$created", task.CreatedUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$updated", task.UpdatedUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$result", (object?)Limit(task.Result, 16_000) ?? DBNull.Value);
-            command.Parameters.AddWithValue("$error", (object?)Limit(task.Error, 4_000) ?? DBNull.Value);
+            // Tool output can contain private document text, file contents, or external data.
+            // Keep durable history to lifecycle metadata and a tool-name label only.
+            command.Parameters.AddWithValue("$result", DBNull.Value);
+            command.Parameters.AddWithValue("$error", SafeStatusNote(task.Status));
             command.Parameters.AddWithValue("$handoff", task.RequiresUserAction ? 1 : 0);
             command.ExecuteNonQuery();
         }
@@ -173,6 +175,27 @@ internal sealed class AgentTaskStore
             throw;
         }
     }
+
+    private static string SafeTaskLabel(string description)
+    {
+        foreach (var line in description.Split('\\n'))
+        {
+            var candidate = line.Trim();
+            if (candidate.StartsWith("Tool:", StringComparison.OrdinalIgnoreCase))
+                return Limit(candidate, 100) ?? "Specialist task";
+        }
+        return "Specialist task";
+    }
+
+    private static string SafeStatusNote(AgentTaskStatus status) => status switch
+    {
+        AgentTaskStatus.Pending => "Awaiting execution.",
+        AgentTaskStatus.Running => "In progress.",
+        AgentTaskStatus.Succeeded => "Completed; output was not stored.",
+        AgentTaskStatus.Failed => "Failed; diagnostic details were not stored.",
+        AgentTaskStatus.Cancelled => "Cancelled or not approved.",
+        _ => "Status unavailable."
+    };
 
     private static DateTimeOffset ParseUtc(string value) =>
         DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
