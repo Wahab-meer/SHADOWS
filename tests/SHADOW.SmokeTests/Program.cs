@@ -722,6 +722,37 @@ try
         }
     }
 
+    var backupLinkWorkspace = Path.Combine(tempDirectory, "backup-link-workspace");
+    var externalBackupTarget = Path.Combine(tempDirectory, "external-backup-target");
+    Directory.CreateDirectory(backupLinkWorkspace);
+    Directory.CreateDirectory(externalBackupTarget);
+    var backupLinkSource = Path.Combine(backupLinkWorkspace, "Sample.cs");
+    await File.WriteAllTextAsync(backupLinkSource, "class Original {}");
+    var backupLinkCreated = false;
+    try
+    {
+        Directory.CreateSymbolicLink(Path.Combine(backupLinkWorkspace, ".shadow-backups"), externalBackupTarget);
+        backupLinkCreated = true;
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or IOException)
+    {
+        Check(true, "workspace backup-link test skipped because the host does not permit directory symbolic links");
+    }
+    if (backupLinkCreated)
+    {
+        try
+        {
+            AgentWorkspaceService.ReplaceFile(backupLinkWorkspace, "Sample.cs", "class Original {}", "class Edited {}");
+            throw new InvalidOperationException("FAIL: workspace edit must not create backups through a linked directory");
+        }
+        catch (ArgumentException)
+        {
+            Check(await File.ReadAllTextAsync(backupLinkSource) == "class Original {}" &&
+                  Directory.GetFileSystemEntries(externalBackupTarget).Length == 0,
+                "workspace edit rejects linked backup folders before creating external backup files");
+        }
+    }
+
     Check(!ToolchainDiscovery.IsToolPresent("node", [tempDirectory]),
         "toolchain discovery reports a missing executable without running commands");
     var fakeToolDirectory = Path.Combine(tempDirectory, "fake-tools");
