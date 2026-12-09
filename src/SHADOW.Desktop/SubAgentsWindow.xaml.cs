@@ -48,7 +48,9 @@ public partial class SubAgentsWindow : Window
                     "testing" => "Testing",
                     _ => task.AgentId
                 },
-                task.Description,
+                task.PlanId is { Length: > 0 } planId ? (planId.Length > 8 ? planId[..8] : planId) : "—",
+                task.TaskKey is { Length: > 0 } taskKey ? $"{taskKey} · {task.Description}" : task.Description,
+                task.DependsOn is { Count: > 0 } dependencies ? string.Join(", ", dependencies) : "—",
                 task.Status.ToString(),
                 task.UpdatedUtc.ToString("yyyy-MM-dd HH:mm:ss"),
                 task.RequiresUserAction ? "Waiting for user action." : task.Error ?? "Details not stored."))
@@ -81,7 +83,9 @@ public partial class SubAgentsWindow : Window
             (selected == "All statuses" || string.Equals(row.Status, selected, StringComparison.OrdinalIgnoreCase)) &&
             (query.Length == 0 ||
              row.Agent.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             row.Plan.Contains(query, StringComparison.OrdinalIgnoreCase) ||
              row.Task.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             row.Dependencies.Contains(query, StringComparison.OrdinalIgnoreCase) ||
              row.Note.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
@@ -90,5 +94,5 @@ public partial class SubAgentsWindow : Window
     }
 
     private sealed record AgentCard(string Name, string Focus, string Mode);
-    private sealed record TaskHistoryRow(string Agent, string Task, string Status, string Updated, string Note);
+    private sealed record TaskHistoryRow(string Agent, string Plan, string Task, string Dependencies, string Status, string Updated, string Note);
 }
