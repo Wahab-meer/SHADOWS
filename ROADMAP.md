@@ -55,7 +55,7 @@
 - [x] Add Inno Setup installer definition
 - [x] Add CI workflow for self-contained x64 and x86 packages/installers
 - [x] Verify x64 and x86 package generation in GitHub Actions at commit d09f54e (release run 574)
-- [x] Rebuild and verify x64/x86 installers against the latest coding-agent repair changes (commit `051c1c2`; release run `48313938498`, both architectures and smoke tests successful)
+- [x] Rebuild and verify x64/x86 installers against the latest coding-agent repair and cancellation-safety changes (commit `3535010`; release run `48318239312`, both architectures and smoke tests successful)
 - [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
 - [ ] Code signing
 - [ ] Low-memory performance testing
@@ -92,6 +92,7 @@
 - [ ] Full IDE-aware coding agent: autonomous diagnostic analysis, propose targeted fixes, and bounded verified retry loop
 - [x] Approval-gated single-fix verification cycle: apply exact reviewed edit with backup, separately approve build and test, stop on failure, and return bounded diagnostics/source context; no autonomous second edit
 - [x] Explicitly approval-gated start of a separate repair task after the prior two-proposal repair task has ended
+- [x] Safe cancellation of repair proposal/build/test approval prompts; pending proposal slots are released, applied edits retain backups, and unrelated tool cancellation still propagates
 - [x] Read-only failed-fix review: compare the previous change summary with fresh bounded diagnostics/source context and prepare a revised proposal; no automatic edits or commands
 - [ ] Browser automation with user handoff for CAPTCHA, OTP, and payments
 - [x] Approval-gated project launch in installed Visual Studio, VS Code, or Android Studio (workspace-confined folder/solution target; launches the IDE only)
