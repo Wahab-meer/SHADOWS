@@ -14,7 +14,9 @@ internal sealed record AgentProfile(
 internal sealed record AgentDelegationRequest(
     string AgentId,
     string Description,
-    string? InputJson = null);
+    string? InputJson = null,
+    string? TaskKey = null,
+    IReadOnlyList<string>? DependsOn = null);
 
 internal sealed record AgentTask(
     string Id,
