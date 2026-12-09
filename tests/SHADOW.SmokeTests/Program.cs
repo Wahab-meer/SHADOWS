@@ -1473,6 +1473,8 @@ Check(agentProfiles.Count == 5 &&
 Check(!agentProfiles.Single(profile => profile.Id == "research").CanWrite &&
       agentProfiles.Where(profile => profile.Id != "research").All(profile => profile.CanWrite),
     "multi-agent profiles classify research as read-only and execution roles as write-capable");
+var coordinatorTaskStoreDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-COORDINATOR-" + Guid.NewGuid().ToString("N"));
+var coordinatorTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
 var agentCalls = new System.Collections.Concurrent.ConcurrentBag<string>();
 var agentHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
@@ -1483,7 +1485,7 @@ var agentHandlers = agentProfiles.ToDictionary(
         return Task.FromResult(AgentExecutionResult.Completed(profile.DisplayName + " completed: " + task.Description));
     }),
     StringComparer.OrdinalIgnoreCase);
-var coordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true);
+var coordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 var delegated = await coordinator.DelegateAsync(new[]
 {
     ("research", "Find the official .NET 8 support policy."),
@@ -1495,7 +1497,7 @@ Check(delegated.Count == 2 && delegated.All(task => task.Status == AgentTaskStat
 Check(coordinator.GetTasks().Count == 2 &&
       coordinator.GetTasks().All(task => !string.IsNullOrWhiteSpace(task.Result)),
     "agent coordinator exposes task history and verified handler output");
-var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false);
+var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false, taskStore: coordinatorTaskStore);
 var denied = await deniedCoordinator.DelegateAsync(new[] { ("programmer", "Modify a source file.") });
 Check(denied.Single().Status == AgentTaskStatus.Cancelled &&
       denied.Single().Error!.Contains("approval", StringComparison.OrdinalIgnoreCase),
@@ -1511,7 +1513,7 @@ var failingHandlers = agentProfiles.ToDictionary(
     profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, _, _) =>
         Task.FromResult(AgentExecutionResult.Failed("simulated specialist failure"))),
     StringComparer.OrdinalIgnoreCase);
-var failingCoordinator = new AgentCoordinator(agentProfiles, failingHandlers, (_, _) => true);
+var failingCoordinator = new AgentCoordinator(agentProfiles, failingHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 var failedTask = await failingCoordinator.DelegateAsync(new[] { ("research", "Run a controlled failure test.") });
 Check(failedTask.Single().Status == AgentTaskStatus.Failed &&
       failedTask.Single().Error == "simulated specialist failure",
@@ -1544,7 +1546,7 @@ var concurrencyHandlers = agentProfiles.ToDictionary(
         finally { Interlocked.Decrement(ref activeReadOnly); }
     }),
     StringComparer.OrdinalIgnoreCase);
-var concurrentCoordinator = new AgentCoordinator(agentProfiles, concurrencyHandlers, (_, _) => true, maxParallel: 2);
+var concurrentCoordinator = new AgentCoordinator(agentProfiles, concurrencyHandlers, (_, _) => true, maxParallel: 2, taskStore: coordinatorTaskStore);
 var concurrentResults = await concurrentCoordinator.DelegateAsync(new[]
 {
     ("research", "Read source A."),
@@ -1589,7 +1591,7 @@ var mixedHandlers = agentProfiles.ToDictionary(
         finally { Interlocked.Decrement(ref activeReaders); }
     }),
     StringComparer.OrdinalIgnoreCase);
-var mixedCoordinator = new AgentCoordinator(agentProfiles, mixedHandlers, (_, _) => true, maxParallel: 2);
+var mixedCoordinator = new AgentCoordinator(agentProfiles, mixedHandlers, (_, _) => true, maxParallel: 2, taskStore: coordinatorTaskStore);
 var mixedResults = await mixedCoordinator.DelegateAsync(new[]
 {
     ("research", "Read a project file."),
@@ -1604,7 +1606,7 @@ Check(mixedResults.All(task => task.Status == AgentTaskStatus.Succeeded) &&
 
 
 var approvalFailureCoordinator = new AgentCoordinator(agentProfiles, agentHandlers,
-    (_, _) => throw new InvalidOperationException("approval UI unavailable"));
+    (_, _) => throw new InvalidOperationException("approval UI unavailable"), taskStore: coordinatorTaskStore);
 await CheckThrowsAsync<InvalidOperationException>(
     () => approvalFailureCoordinator.DelegateAsync(new[]
     {
@@ -1618,7 +1620,7 @@ Check(approvalFailureHistory.Single(task => task.Description == "Approval callba
       approvalFailureHistory.All(task => task.Status != AgentTaskStatus.Pending),
     "agent coordinator records approval failure and closes every unstarted task");
 
-var preCancelledCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true);
+var preCancelledCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 using (var preCancelled = new CancellationTokenSource())
 {
     preCancelled.Cancel();
@@ -1642,7 +1644,7 @@ var blockingHandlers = agentProfiles.ToDictionary(
         return AgentExecutionResult.Completed("unexpected completion");
     }),
     StringComparer.OrdinalIgnoreCase);
-var runningCancelCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true);
+var runningCancelCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 using (var runningCancellation = new CancellationTokenSource())
 {
     var runningTask = runningCancelCoordinator.DelegateAsync(
@@ -1657,7 +1659,7 @@ Check(runningCancelCoordinator.GetTasks().Single().Status == AgentTaskStatus.Can
     "agent coordinator records active cancelled work accurately");
 
 var timeoutCoordinator = new AgentCoordinator(agentProfiles, blockingHandlers, (_, _) => true,
-    executionTimeout: TimeSpan.FromMilliseconds(150));
+    executionTimeout: TimeSpan.FromMilliseconds(150), taskStore: coordinatorTaskStore);
 var timedOut = await timeoutCoordinator.DelegateAsync(
     new[] { ("research", "This task intentionally exceeds its time budget.") });
 Check(timedOut.Single().Status == AgentTaskStatus.Failed &&
@@ -1669,7 +1671,7 @@ var oversizedOutputHandlers = agentProfiles.ToDictionary(
     profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, _, _) =>
         Task.FromResult(AgentExecutionResult.Completed(new string('x', 20_000)))),
     StringComparer.OrdinalIgnoreCase);
-var boundedOutputCoordinator = new AgentCoordinator(agentProfiles, oversizedOutputHandlers, (_, _) => true);
+var boundedOutputCoordinator = new AgentCoordinator(agentProfiles, oversizedOutputHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 var boundedOutput = await boundedOutputCoordinator.DelegateAsync(
     new[] { ("research", "Return an oversized result.") });
 Check(boundedOutput.Single().Status == AgentTaskStatus.Succeeded &&
@@ -1683,6 +1685,18 @@ await CheckThrowsAsync<ArgumentOutOfRangeException>(
     "agent coordinator rejects execution timeouts above its hard maximum");
 
 
+var interruptedTask = new AgentTask(
+    Guid.NewGuid().ToString("N"), "research", "Simulate a task interrupted by app restart",
+    AgentTaskStatus.Running, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+coordinatorTaskStore.SaveTask(interruptedTask);
+var restartedTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
+var recoveredTask = restartedTaskStore.ListTasks().Single(task => task.Id == interruptedTask.Id);
+Check(recoveredTask.Status == AgentTaskStatus.Failed &&
+      recoveredTask.Error!.Contains("restarted", StringComparison.OrdinalIgnoreCase),
+    "SQLite task history survives store recreation and marks unfinished tasks interrupted on restart");
+Check(restartedTaskStore.ListTasks().Any(task => task.Status == AgentTaskStatus.Succeeded && task.Result is not null),
+    "SQLite task history retains completed specialist results across store recreation");
+
 var structuredHandlers = agentProfiles.ToDictionary(
     profile => profile.Id,
     profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((_, inputJson, token) =>
@@ -1691,7 +1705,7 @@ var structuredHandlers = agentProfiles.ToDictionary(
         return Task.FromResult(AgentExecutionResult.Completed(inputJson ?? "missing input", requiresUserAction: true));
     }),
     StringComparer.OrdinalIgnoreCase);
-var structuredCoordinator = new AgentCoordinator(agentProfiles, structuredHandlers, (_, _) => true);
+var structuredCoordinator = new AgentCoordinator(agentProfiles, structuredHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
 var structuredTask = await structuredCoordinator.DelegateAsync(new[]
 {
     new AgentDelegationRequest("computer", "Pass a structured action payload.", "{\"action\":\"inspect\",\"scope\":\"current tab\"}")
