@@ -139,7 +139,14 @@ internal sealed class AgentTaskStore
             trim.ExecuteNonQuery();
         }
         transaction.Commit();
-        TaskHistoryChanged?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            TaskHistoryChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("agent_tasks.history_notification.failed", ex);
+        }
     }
 
     private void InitializeAndRecover()
