@@ -62,7 +62,7 @@
 - [ ] Target-PC upgrade, application launch, and performance verification
 - [ ] Code signing
 - [ ] Low-memory performance testing
-- [ ] Final user documentation and release notes
+- [x] Initial user installation documentation and pre-release notes (target-device acceptance and production release remain separate gates)
 
 ## Milestone 7 — Mobile and multi-device access (planned; not implemented)
 - [ ] Secure device identity, QR/one-time pairing, device list, and revocation
