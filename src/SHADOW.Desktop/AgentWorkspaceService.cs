@@ -76,6 +76,10 @@ internal static class AgentWorkspaceService
         if (string.Equals(current, replacementContent, StringComparison.Ordinal))
             throw new ArgumentException("The proposed edit does not change the file.");
         var backupDirectory = Path.Combine(workspace, ".shadow-backups");
+        // Check before creation as well as after it: Directory.CreateDirectory
+        // follows an existing junction, so checking only afterward can already
+        // have created an external directory as a side effect.
+        EnsureNoReparseComponents(workspace, backupDirectory);
         Directory.CreateDirectory(backupDirectory);
         EnsureNoReparseComponents(workspace, backupDirectory);
         var backupPath = Path.Combine(backupDirectory, Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N") + ".bak");
