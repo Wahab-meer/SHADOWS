@@ -17,7 +17,7 @@ internal static class DefaultAgentProfiles
             "Search and extract supported user-approved files. Preserve originals and use reversible operations.",
             new HashSet<AgentCapability> { AgentCapability.FileManagement }, CanWrite: true),
         new("testing", "Testing Agent",
-            "Run only approved tests and report verifiable outcomes. Read-only: do not edit project files.",
-            new HashSet<AgentCapability> { AgentCapability.Testing })
+            "Run only approved builds and tests, inspect diagnostics, and report verifiable outcomes. Build tools may execute project code and create artifacts; never edit source files.",
+            new HashSet<AgentCapability> { AgentCapability.Testing }, CanWrite: true)
     ];
 }
