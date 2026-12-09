@@ -112,14 +112,17 @@ internal sealed class AgentCoordinator
             validatedProfiles[index] = profile;
         }
 
+        var planId = Guid.NewGuid().ToString("N");
         var planned = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)>();
         for (var index = 0; index < items.Length; index++)
         {
             var item = items[index];
             var profile = validatedProfiles[index];
             var now = DateTimeOffset.UtcNow;
-            var task = new AgentTask(Guid.NewGuid().ToString("N"), profile.Id,
-                item.Description.Trim(), AgentTaskStatus.Pending, now, now);
+            var task = new AgentTask(
+                Guid.NewGuid().ToString("N"), profile.Id,
+                item.Description.Trim(), AgentTaskStatus.Pending, now, now,
+                PlanId: planId, TaskKey: keys[index], DependsOn: dependencies[keys[index]]);
             planned.Add((keys[index], dependencies[keys[index]], profile, task, item.InputJson));
             _tasks[task.Id] = task;
             _taskStore.SaveTask(task);
