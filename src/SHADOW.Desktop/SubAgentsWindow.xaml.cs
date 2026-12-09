@@ -125,8 +125,11 @@ public partial class SubAgentsWindow : Window
                 $"{(group.Key.Length > 8 ? group.Key[..8] : group.Key)} · {group.Count()} tasks"))
             .ToArray();
 
+        var previousPlanId = (PlanSelector.SelectedItem as PlanOption)?.Id;
         PlanSelector.ItemsSource = plans;
-        PlanSelector.SelectedIndex = plans.Length > 0 ? 0 : -1;
+        PlanSelector.SelectedItem = plans.FirstOrDefault(plan =>
+            string.Equals(plan.Id, previousPlanId, StringComparison.OrdinalIgnoreCase))
+            ?? plans.FirstOrDefault();
         if (plans.Length == 0)
             DrawDependencyGraph();
     }
