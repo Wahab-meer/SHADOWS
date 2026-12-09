@@ -162,7 +162,6 @@ internal sealed class AgentTaskStore
                 );
                 CREATE INDEX IF NOT EXISTS IX_AgentTasks_CreatedUtc ON AgentTasks(CreatedUtc DESC);
                 CREATE INDEX IF NOT EXISTS IX_AgentTasks_Status ON AgentTasks(Status);
-                CREATE INDEX IF NOT EXISTS IX_AgentTasks_PlanId ON AgentTasks(PlanId);
                 """;
             schema.ExecuteNonQuery();
         }
@@ -171,6 +170,11 @@ internal sealed class AgentTaskStore
         EnsureColumn(connection, "PlanId", "TEXT NULL");
         EnsureColumn(connection, "TaskKey", "TEXT NULL");
         EnsureColumn(connection, "DependsOnJson", "TEXT NOT NULL DEFAULT '[]'");
+        using (var planIndex = connection.CreateCommand())
+        {
+            planIndex.CommandText = "CREATE INDEX IF NOT EXISTS IX_AgentTasks_PlanId ON AgentTasks(PlanId);";
+            planIndex.ExecuteNonQuery();
+        }
 
         using var recover = connection.CreateCommand();
         recover.CommandText = """
