@@ -2101,6 +2101,11 @@ finally
 }
 Check(historyNotifications == 1,
     "task store notifies an open monitor after each committed lifecycle update");
+var pendingBeforeRestart = new AgentTask(
+    Guid.NewGuid().ToString("N"), "testing", "Simulate a queued task interrupted by app restart",
+    AgentTaskStatus.Pending, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+    PlanId: "plan-recovery", TaskKey: "queued");
+durableTaskStore.SaveTask(pendingBeforeRestart);
 var privacyTask = new AgentTask(
     Guid.NewGuid().ToString("N"), "files",
     "Task: Read private document containing user data\nTool: read_text_file",
@@ -2113,7 +2118,12 @@ var restartedTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
 var recoveredTask = restartedTaskStore.ListTasks().Single(task => task.Id == interruptedTask.Id);
 Check(recoveredTask.Status == AgentTaskStatus.Failed &&
       recoveredTask.Error!.Contains("restarted", StringComparison.OrdinalIgnoreCase),
-    "SQLite task history survives store recreation and marks unfinished tasks interrupted on restart");
+    "SQLite task history survives store recreation and marks running tasks interrupted on restart");
+var recoveredPendingTask = restartedTaskStore.ListTasks().Single(task => task.Id == pendingBeforeRestart.Id);
+Check(recoveredPendingTask.Status == AgentTaskStatus.Failed &&
+      recoveredPendingTask.Error!.Contains("restarted", StringComparison.OrdinalIgnoreCase) &&
+      recoveredPendingTask.PlanId == "plan-recovery" && recoveredPendingTask.TaskKey == "queued",
+    "queued tasks are also marked interrupted after restart while retaining their plan identity");
 var persistedPrivacyTask = restartedTaskStore.ListTasks().Single(task => task.Id == privacyTask.Id);
 Check(persistedPrivacyTask.Description == "Tool: read_text_file" &&
       persistedPrivacyTask.Status == AgentTaskStatus.Succeeded &&
