@@ -537,32 +537,54 @@ internal sealed class BrowserAutomationService
             uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Localhost and local-network destinations are blocked.");
 
-        if (IPAddress.TryParse(uri.Host, out var address) && IsNonPublic(address))
-            throw new ArgumentException("Private or loopback IP destinations are blocked.");
+        var host = uri.Host.Trim('[', ']');
+        if (IPAddress.TryParse(host, out var address) && IsNonPublic(address))
+            throw new ArgumentException("Private, reserved, multicast, or non-routable IP destinations are blocked.");
 
-        if (!IPAddress.TryParse(uri.Host, out _))
+        if (!IPAddress.TryParse(host, out _))
         {
-            var addresses = await Dns.GetHostAddressesAsync(uri.Host);
+            var addresses = await Dns.GetHostAddressesAsync(host);
             if (addresses.Length == 0 || addresses.Any(IsNonPublic))
                 throw new ArgumentException("The destination does not resolve exclusively to public IP addresses.");
         }
         return uri;
     }
 
-    private static bool IsNonPublic(IPAddress address)
+    internal static bool IsNonPublic(IPAddress address)
     {
-        if (IPAddress.IsLoopback(address) || address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
+        // IPv4-mapped IPv6 addresses must use the IPv4 policy too; otherwise
+        // ::ffff:127.0.0.1 and mapped RFC1918 targets can bypass the IP check.
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) ||
+            address.Equals(IPAddress.IPv6Any) || address.IsIPv6LinkLocal ||
+            address.IsIPv6SiteLocal || address.IsIPv6Multicast)
             return true;
+
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
             var b = address.GetAddressBytes();
-            return b[0] == 10 || b[0] == 127 || b[0] == 0 ||
+            return b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224 ||
+                   (b[0] == 100 && b[1] is >= 64 and <= 127) ||
                    (b[0] == 169 && b[1] == 254) ||
                    (b[0] == 172 && b[1] is >= 16 and <= 31) ||
-                   (b[0] == 192 && b[1] == 168) ||
-                   (b[0] == 100 && b[1] is >= 64 and <= 127);
+                   (b[0] == 192 && (b[1] == 168 || b[1] == 0 || (b[1] == 88 && b[2] == 99))) ||
+                   (b[0] == 198 && (b[1] == 18 || b[1] == 19 || (b[1] == 51 && b[2] == 100))) ||
+                   (b[0] == 203 && b[1] == 0 && b[2] == 113);
         }
-        return address.IsIPv6UniqueLocal;
+
+        // Only IPv6 global-unicast space (2000::/3) is accepted. Also block
+        // documentation, benchmarking, and transition ranges that are not
+        // suitable public browser destinations.
+        var bytes = address.GetAddressBytes();
+        var globalUnicast = (bytes[0] & 0xE0) == 0x20;
+        var documentation = bytes[0] == 0x20 && bytes[1] == 0x01 &&
+                            bytes[2] == 0x0D && bytes[3] == 0xB8;
+        var benchmarking = bytes[0] == 0x20 && bytes[1] == 0x01 &&
+                           bytes[2] == 0x00 && bytes[3] == 0x02;
+        var sixToFour = bytes[0] == 0x20 && bytes[1] == 0x02;
+        return !globalUnicast || documentation || benchmarking || sixToFour;
     }
 
     private static string Limit(string value, int max) =>
