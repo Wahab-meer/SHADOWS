@@ -20,6 +20,8 @@ internal sealed class AgentToolEngine
     private readonly CourseLessonStore _courseLessonStore;
     private readonly SkillLibraryStore _skillLibraryStore;
     private readonly AgentCoordinator? _specialistCoordinator;
+    private readonly Action<string>? _progressReporter;
+    private readonly bool _usesDefaultBuildRunner;
 
     public AgentToolEngine(
         Func<string, string, bool> requestApproval,
@@ -30,7 +32,8 @@ internal sealed class AgentToolEngine
         Func<string, string, string, string, CancellationToken, Task<string>>? buildRunner = null,
         Func<string, string, string?>? toolchainValidator = null,
         string? auditPath = null,
-        bool enableSpecialistDelegation = true)
+        bool enableSpecialistDelegation = true,
+        Action<string>? progressReporter = null)
     {
         _requestApproval = requestApproval ?? throw new ArgumentNullException(nameof(requestApproval));
         _cancellationToken = cancellationToken;
@@ -38,6 +41,8 @@ internal sealed class AgentToolEngine
         _courseLessonStore = courseLessonStore ?? new CourseLessonStore();
         _skillLibraryStore = skillLibraryStore ?? new SkillLibraryStore();
         _runBuild = buildRunner ?? ProjectBuildAdapters.RunAsync;
+        _usesDefaultBuildRunner = buildRunner is null;
+        _progressReporter = progressReporter;
         _validateToolchain = toolchainValidator ?? ProjectBuildAdapters.ValidateToolchain;
         _auditPath = string.IsNullOrWhiteSpace(auditPath)
             ? ComputerControlWindow.AuditPath
@@ -49,7 +54,8 @@ internal sealed class AgentToolEngine
             var handlers = profiles.ToDictionary(
                 profile => profile.Id,
                 profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)
-                    ((task, inputJson, token) => ExecuteSpecialistTaskAsync(profile, task, inputJson, token)),
+                    ((task, inputJson, token) => ExecuteSpecialistTaskAsync(profile, task, inputJson, token,
+                        message => AgentCoordinator.ReportProgress(task, message))),
                 StringComparer.OrdinalIgnoreCase);
             _specialistCoordinator = new AgentCoordinator(
                 profiles,
@@ -309,7 +315,8 @@ internal sealed class AgentToolEngine
         AgentProfile profile,
         AgentTask task,
         string? inputJson,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string> progressReporter)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(inputJson))
@@ -332,7 +339,8 @@ internal sealed class AgentToolEngine
             _runBuild,
             _validateToolchain,
             _auditPath,
-            enableSpecialistDelegation: false);
+            enableSpecialistDelegation: false,
+            progressReporter: progressReporter);
         var result = await Task.Run(
             () => specialistEngine.Execute(toolName, arguments.GetRawText()),
             cancellationToken).ConfigureAwait(false);
@@ -1405,8 +1413,13 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "run_project_build", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var output = ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, _cancellationToken)
-            .GetAwaiter().GetResult();
+        _progressReporter?.Invoke("Approved build process starting");
+        var output = _usesDefaultBuildRunner
+            ? ProjectBuildAdapters.RunAsync(workspace, projectPath, adapter, command, _cancellationToken,
+                _progressReporter is null ? null : _ => _progressReporter("Build output received"))
+                .GetAwaiter().GetResult()
+            : _runBuild(workspace, projectPath, adapter, command, _cancellationToken).GetAwaiter().GetResult();
+        _progressReporter?.Invoke("Build process finished; checking deliverables");
         var artifactReport = command == "build"
             ? ProjectArtifactDiscovery.Discover(workspace, projectPath, adapter)
             : Array.Empty<string>();
@@ -1438,8 +1451,10 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "run_dotnet_build", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
+        _progressReporter?.Invoke("Approved .NET build/test starting");
         var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", _cancellationToken)
             .GetAwaiter().GetResult();
+        _progressReporter?.Invoke(".NET build/test finished");
         WriteAudit("completed", "run_dotnet_build", target);
         return AgentToolResult.Success(output);
     }
