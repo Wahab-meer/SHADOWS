@@ -130,6 +130,42 @@ finally { Directory.Delete(diagnosticWorkspace, recursive: true); }
 var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewGuid().ToString("N"));
 try
 {
+    var safeSvg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">
+          <defs><linearGradient id="paint"><stop offset="0" stop-color="#3366ff" /></linearGradient></defs>
+          <rect width="160" height="100" fill="url(#paint)" />
+          <circle cx="80" cy="50" r="24" fill="#fff" />
+        </svg>
+        """;
+    Check(CreativeAssetPolicy.ValidateSvg(safeSvg).Contains("<circle"),
+        "creative SVG policy accepts bounded vector shapes and internal paint references");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>
+            """)),
+        "creative SVG policy blocks script elements");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg"><circle onclick="alert(1)" /></svg>
+            """)),
+        "creative SVG policy blocks event-handler attributes");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg"><a href="https://example.com"><text>link</text></a></svg>
+            """)),
+        "creative SVG policy blocks external links");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CreativeAssetPolicy.ValidateSvg("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="9000" height="100"></svg>
+            """)),
+        "creative SVG policy caps rendered canvas dimensions");
+    var svgPath = AgentWorkspaceService.CreateFile(tempDirectory, Path.Combine("creative", "shadow.svg"), safeSvg);
+    Check(File.Exists(svgPath) && svgPath.EndsWith("shadow.svg", StringComparison.OrdinalIgnoreCase),
+        "approved workspace file service creates a standalone SVG design");
+    await CheckThrowsAsync<IOException>(
+        () => Task.Run(() => AgentWorkspaceService.CreateFile(tempDirectory, Path.Combine("creative", "shadow.svg"), safeSvg)),
+        "SVG export never overwrites an existing design");
+
     var skillStore = new SkillLibraryStore(tempDirectory);
     Check((await skillStore.SearchAsync()).Count == 0, "new skill library starts empty");
     var skillId = await skillStore.SaveAsync("DaVinci Resolve basics", "Video Editing",
