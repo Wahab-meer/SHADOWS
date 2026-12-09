@@ -1767,7 +1767,7 @@ try
     Check(programmerDelegation.IsSuccess &&
           programmerDelegation.Message.Contains("Sample.cs") &&
           programmerDelegation.Message.Contains("CS0103"),
-        "programmer specialist is connected to bounded workspace diagnostic inspection");
+        "programmer specialist is connected to bounded workspace diagnostic inspection: " + programmerDelegation.Message);
 
     var testingDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
         {"tasks":[{"agent_id":"testing","description":"Analyze a compiler diagnostic","tool_name":"analyze_build_diagnostics","arguments":{"output":"src/App.cs(2,1): error CS0103: The name 'missingValue' does not exist in the current context"}}]}
