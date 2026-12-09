@@ -10,20 +10,28 @@ namespace SHADOW.Desktop;
 internal sealed class AgentCoordinator
 {
     private const int MaxTasksPerRequest = 5;
+    private const int MaxResultCharacters = 16_000;
+    private const int MaxErrorCharacters = 4_000;
     private readonly IReadOnlyDictionary<string, AgentProfile> _profiles;
     private readonly IReadOnlyDictionary<string, Func<string, CancellationToken, Task<AgentExecutionResult>>> _handlers;
     private readonly ConcurrentDictionary<string, AgentTask> _tasks = new();
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly SemaphoreSlim _parallelGate;
     private readonly Func<AgentProfile, AgentTask, bool> _approve;
+    private readonly TimeSpan _executionTimeout;
 
     public AgentCoordinator(
         IEnumerable<AgentProfile> profiles,
         IReadOnlyDictionary<string, Func<string, CancellationToken, Task<AgentExecutionResult>>> handlers,
         Func<AgentProfile, AgentTask, bool> approve,
-        int maxParallel = 2)
+        int maxParallel = 2,
+        TimeSpan? executionTimeout = null)
     {
         if (maxParallel is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(maxParallel));
+        _executionTimeout = executionTimeout ?? TimeSpan.FromMinutes(2);
+        if (_executionTimeout < TimeSpan.FromMilliseconds(100) || _executionTimeout > TimeSpan.FromMinutes(15))
+            throw new ArgumentOutOfRangeException(nameof(executionTimeout), "Execution timeout must be between 100 ms and 15 minutes.");
+
         _profiles = profiles.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
         _handlers = handlers ?? throw new ArgumentNullException(nameof(handlers));
         _approve = approve ?? throw new ArgumentNullException(nameof(approve));
@@ -62,15 +70,37 @@ internal sealed class AgentCoordinator
             _tasks[task.Id] = task;
         }
 
-        // Obtain approval before any specialist handler starts.
+        // Obtain approval before any specialist handler starts. Never leave queued tasks pending
+        // if cancellation or an approval callback failure interrupts this phase.
         var approved = new List<(AgentProfile Profile, AgentTask Task)>();
-        foreach (var item in planned)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_approve(item.Profile, item.Task))
-                approved.Add(item);
-            else
-                SetStatus(item.Task, AgentTaskStatus.Cancelled, error: "User approval was not granted.");
+            foreach (var item in planned)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                bool isApproved;
+                try
+                {
+                    isApproved = _approve(item.Profile, item.Task);
+                }
+                catch (Exception ex)
+                {
+                    SetStatus(item.Task, AgentTaskStatus.Failed,
+                        error: "Approval callback failed: " + Limit(ex.Message, MaxErrorCharacters));
+                    CancelPending(planned, "Not started because approval failed.");
+                    throw new InvalidOperationException("Specialist approval could not be completed.", ex);
+                }
+
+                if (isApproved)
+                    approved.Add(item);
+                else
+                    SetStatus(item.Task, AgentTaskStatus.Cancelled, error: "User approval was not granted.");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            CancelPending(planned, "Request was cancelled before execution.");
+            throw;
         }
 
         await Task.WhenAll(approved.Select(item => ExecuteApprovedAsync(item.Profile, item.Task, cancellationToken)))
@@ -82,35 +112,79 @@ internal sealed class AgentCoordinator
     {
         var parallelHeld = false;
         var writeHeld = false;
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(_executionTimeout);
+        var taskToken = timeoutSource.Token;
+
         try
         {
-            await _parallelGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await _parallelGate.WaitAsync(taskToken).ConfigureAwait(false);
             parallelHeld = true;
             if (profile.CanWrite)
             {
-                await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await _writeGate.WaitAsync(taskToken).ConfigureAwait(false);
                 writeHeld = true;
             }
 
             SetStatus(task, AgentTaskStatus.Running);
-            var result = await _handlers[profile.Id](task.Description, cancellationToken).ConfigureAwait(false);
+            var result = await _handlers[profile.Id](task.Description, taskToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (timeoutSource.IsCancellationRequested)
+            {
+                SetStatus(task, AgentTaskStatus.Failed,
+                    error: $"Task exceeded its {_executionTimeout.TotalSeconds:0.###}-second execution time limit.");
+                return;
+            }
+
             SetStatus(task, result.Success ? AgentTaskStatus.Succeeded : AgentTaskStatus.Failed,
-                result.Output, result.Error);
+                Limit(result.Output, MaxResultCharacters),
+                result.Error is null ? null : Limit(result.Error, MaxErrorCharacters));
         }
         catch (OperationCanceledException)
         {
-            SetStatus(task, AgentTaskStatus.Cancelled, error: "Task was cancelled.");
-            throw;
+            if (cancellationToken.IsCancellationRequested)
+            {
+                SetStatus(task, AgentTaskStatus.Cancelled, error: "Task was cancelled by the caller.");
+                throw;
+            }
+
+            SetStatus(task, AgentTaskStatus.Failed,
+                error: $"Task exceeded its {_executionTimeout.TotalSeconds:0.###}-second execution time limit.");
         }
         catch (Exception ex)
         {
-            SetStatus(task, AgentTaskStatus.Failed, error: ex.Message);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                SetStatus(task, AgentTaskStatus.Cancelled, error: "Task was cancelled by the caller.");
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            if (timeoutSource.IsCancellationRequested)
+                SetStatus(task, AgentTaskStatus.Failed,
+                    error: $"Task exceeded its {_executionTimeout.TotalSeconds:0.###}-second execution time limit.");
+            else
+                SetStatus(task, AgentTaskStatus.Failed, error: Limit(ex.Message, MaxErrorCharacters));
         }
         finally
         {
             if (writeHeld) _writeGate.Release();
             if (parallelHeld) _parallelGate.Release();
         }
+    }
+
+    private void CancelPending(IEnumerable<(AgentProfile Profile, AgentTask Task)> planned, string reason)
+    {
+        foreach (var item in planned)
+        {
+            if (_tasks.TryGetValue(item.Task.Id, out var current) && current.Status == AgentTaskStatus.Pending)
+                SetStatus(item.Task, AgentTaskStatus.Cancelled, error: reason);
+        }
+    }
+
+    private static string Limit(string? value, int maximum)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        return value.Length <= maximum ? value : value[..maximum] + "… [truncated]";
     }
 
     private void SetStatus(AgentTask task, AgentTaskStatus status, string? result = null, string? error = null)
