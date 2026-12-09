@@ -1549,6 +1549,31 @@ await CheckThrowsAsync<ArgumentException>(
     }),
     "agent coordinator rejects cyclic task dependencies before persisting or executing tasks");
 
+var priorTaskCount = coordinator.GetTasks().Count;
+await CheckThrowsAsync<InvalidOperationException>(
+    () => coordinator.DelegateAsync(new[]
+    {
+        ("research", "Must not remain pending."),
+        ("unknown-agent", "Invalid later item.")
+    }),
+    "agent coordinator validates every specialist before persisting any task");
+Check(coordinator.GetTasks().Count == priorTaskCount,
+    "invalid later plan items do not leave earlier tasks pending");
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Invalid key", TaskKey: "bad task key")
+    }),
+    "agent coordinator rejects task keys containing unsupported characters");
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Unknown prerequisite", TaskKey: "child", DependsOn: new[] { "missing" })
+    }),
+    "agent coordinator rejects dependencies that reference unknown task keys");
+
+
+
 await CheckThrowsAsync<ArgumentException>(
     () => dependencyCoordinator.DelegateAsync(new[]
     {
