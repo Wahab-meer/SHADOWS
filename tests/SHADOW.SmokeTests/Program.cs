@@ -412,6 +412,17 @@ try
           persistedLesson.Id == lessonId && persistedLesson.Transcript.Contains("lift, gamma, and gain"),
         "course lesson excerpts and resumable progress survive reopening the SQLite store after an app restart");
 
+    await CheckThrowsAsync<ArgumentException>(
+        () => lessonStore.StartOrResumeAsync("Insecure course", "http://example.com/course", "Web"),
+        "course study refuses non-HTTPS source URLs before creating a checkpoint");
+    var completedStudy = await lessonStore.UpdateProgressAsync(study.Id, 600, "completed", "Course finished");
+    var reopenedCompletedStudy = await restartedLessonStore.StartOrResumeAsync("DaVinci Resolve Complete Course",
+        "https://www.youtube.com/playlist?list=example", "YouTube");
+    Check(completedStudy.LastCompletedSeconds == 600 && reopenedCompletedStudy.Id == study.Id &&
+          reopenedCompletedStudy.LastCompletedSeconds == 600 && reopenedCompletedStudy.Status == "completed" &&
+          reopenedCompletedStudy.Notes == "Course finished",
+        "reopening a completed course preserves its final checkpoint and does not silently reactivate it");
+
     var srtSample = "1\n00:00:01,200 --> 00:00:03,400\n<b>Hello</b> &amp; welcome\n\n2\n00:00:04,000 --> 00:00:06,000\nSecond caption\n";
     var parsedSrt = TranscriptImportService.Parse(srtSample);
     Check(parsedSrt.Count == 1 && parsedSrt[0].StartSeconds == 1 && parsedSrt[0].EndSeconds == 6 &&
