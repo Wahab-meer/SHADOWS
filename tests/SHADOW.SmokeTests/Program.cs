@@ -476,6 +476,18 @@ try
     await CheckThrowsAsync<ArgumentException>(() => Task.Run(() => TranscriptImportService.Parse(new string('x', 2_000_001))),
         "caption parser rejects oversized transcript files");
 
+    var attributedLesson = new CourseLesson(42, "Editing fundamentals",
+        "https://example.com/course/lesson-1", "Web", "Color grading",
+        "Lift, gamma, gain", "", 125, 240, DateTime.UtcNow);
+    var skillSource = CourseSkillCapturePolicy.FormatSource(attributedLesson);
+    Check(skillSource.Contains(attributedLesson.SourceUrl) && skillSource.Contains("125-240 seconds") &&
+          skillSource.Contains("Color grading"),
+        "captured skills retain the exact lesson URL, time range, and section attribution");
+    var overlongAttributedLesson = attributedLesson with { Title = new string('L', 200) };
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CourseSkillCapturePolicy.FormatSource(overlongAttributedLesson)),
+        "skill capture refuses overlong attribution instead of silently dropping source provenance");
+
     var store = new MemoryStore(tempDirectory);
     Check((await store.ListAsync()).Count == 0, "new memory store starts empty");
 
