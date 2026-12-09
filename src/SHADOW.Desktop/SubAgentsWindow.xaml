@@ -1,0 +1,69 @@
+<Window x:Class="SHADOW.Desktop.SubAgentsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SHADOW — Sub Agents &amp; Tasks" Height="720" Width="1080"
+        MinHeight="560" MinWidth="850" WindowStartupLocation="CenterOwner"
+        Background="#0B1220" Foreground="#EDF5FF">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,20">
+            <StackPanel>
+                <TextBlock Text="SUB AGENTS" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
+                <TextBlock Text="Specialist team &amp; task history" FontSize="25" FontWeight="SemiBold" Margin="0,5,0,0"/>
+                <TextBlock Text="SHADOW delegates approved tool work to focused roles. Status below comes from the local task store." Foreground="#91A0B8" Margin="0,6,0,0"/>
+            </StackPanel>
+            <Button DockPanel.Dock="Right" Content="↻  Refresh" Click="Refresh_Click"
+                    Background="#17304A" Foreground="#EAF6FF" BorderBrush="#31516F"
+                    Padding="18,10" VerticalAlignment="Center" Cursor="Hand"/>
+        </DockPanel>
+
+        <ItemsControl x:Name="AgentsList" Grid.Row="1" Margin="0,0,0,18">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="#111E30" BorderBrush="#263B55" BorderThickness="1"
+                            CornerRadius="12" Padding="12" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#EAF6FF"/>
+                            <TextBlock Text="{Binding Focus}" FontSize="11" Foreground="#91A0B8"
+                                       TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Text="{Binding Mode}" FontSize="10" Foreground="#63D8FF" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Grid.Row="2" Background="#101B2D" BorderBrush="#263B55" BorderThickness="1" CornerRadius="14" Padding="14">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,12">
+                    <TextBlock Text="RECENT TASK HISTORY" FontSize="12" FontWeight="Bold" Foreground="#91A0B8"/>
+                    <TextBlock x:Name="TaskCountText" DockPanel.Dock="Right" Text="0 tasks" Foreground="#91A0B8" FontSize="11"/>
+                </DockPanel>
+                <ListView x:Name="HistoryList" Grid.Row="1" Background="#0D1727" Foreground="#EAF1FA"
+                          BorderBrush="#263B55" BorderThickness="1" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="Specialist" DisplayMemberBinding="{Binding Agent}" Width="125"/>
+                            <GridViewColumn Header="Task / Tool" DisplayMemberBinding="{Binding Task}" Width="235"/>
+                            <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="105"/>
+                            <GridViewColumn Header="Updated (UTC)" DisplayMemberBinding="{Binding Updated}" Width="160"/>
+                            <GridViewColumn Header="Note" DisplayMemberBinding="{Binding Note}" Width="280"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Grid>
+        </Border>
+
+        <TextBlock Grid.Row="3" Text="Privacy: task prompts, raw tool arguments, document contents, and tool outputs are not saved in this history. It records role, status, timestamps, and a tool label where available."
+                   Foreground="#91A0B8" FontSize="10" TextWrapping="Wrap" Margin="2,14,2,0"/>
+    </Grid>
+</Window>
