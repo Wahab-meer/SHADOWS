@@ -1667,6 +1667,60 @@ try
           researchDelegation.Message.Contains("Research Agent [Succeeded]") &&
           specialistApprovals.Any(value => value.StartsWith("Delegate task to Research Agent|", StringComparison.Ordinal)),
         "research specialist executes an allow-listed SHADOW analysis tool after task approval");
+    var computerDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"computer","description":"Inspect current SHADOW browser tabs","tool_name":"browser_list_tabs","arguments":{}}]}
+        """);
+    Check(computerDelegation.IsSuccess && computerDelegation.Message.Contains("No SHADOW browser tabs are open"),
+        "computer specialist is connected to the safe browser-session inspection tool");
+
+    var fileToRead = Path.Combine(specialistWorkspace, "lesson.txt");
+    await File.WriteAllTextAsync(fileToRead, "SHADOW specialist file test");
+    var fileDelegation = specialistEngine.Execute("delegate_specialist_tasks", JsonSerializer.Serialize(new
+    {
+        tasks = new[]
+        {
+            new
+            {
+                agent_id = "files",
+                description = "Read the user-selected lesson note",
+                tool_name = "read_text_file",
+                arguments = new { path = fileToRead }
+            }
+        }
+    }));
+    Check(fileDelegation.IsSuccess && fileDelegation.Message.Contains("SHADOW specialist file test"),
+        "file specialist uses the existing approval-gated text-file reader");
+
+    var sourceDirectory = Path.Combine(specialistWorkspace, "src");
+    Directory.CreateDirectory(sourceDirectory);
+    var sourceFile = Path.Combine(sourceDirectory, "Sample.cs");
+    await File.WriteAllTextAsync(sourceFile, "line one\nint broken = missingValue;\nline three");
+    var programmerDelegation = specialistEngine.Execute("delegate_specialist_tasks", JsonSerializer.Serialize(new
+    {
+        tasks = new[]
+        {
+            new
+            {
+                agent_id = "programmer",
+                description = "Inspect the compiler error and nearby source",
+                tool_name = "inspect_build_diagnostic_source",
+                arguments = new
+                {
+                    workspace = specialistWorkspace,
+                    output = $"{sourceFile}(2,13): error CS0103: The name 'missingValue' does not exist in the current context"
+                }
+            }
+        }
+    }));
+    Check(programmerDelegation.IsSuccess && programmerDelegation.Message.Contains("Source context from Sample.cs"),
+        "programmer specialist is connected to bounded workspace diagnostic inspection");
+
+    var testingDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[{"agent_id":"testing","description":"Analyze a compiler diagnostic","tool_name":"analyze_build_diagnostics","arguments":{"output":"src/App.cs(2,1): error CS0103: The name 'missingValue' does not exist in the current context"}}]}
+        """);
+    Check(testingDelegation.IsSuccess && testingDelegation.Message.Contains("CS0103"),
+        "testing specialist is connected to compiler diagnostic analysis");
+
     var blockedDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
         {"tasks":[{"agent_id":"research","description":"Try an unrelated desktop action","tool_name":"launch_app","arguments":{"app":"notepad.exe"}}]}
         """);
