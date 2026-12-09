@@ -46,14 +46,14 @@ public partial class SubAgentsWindow : Window
     {
         CancelSelectedTaskButton.IsEnabled =
             HistoryList.SelectedItem is TaskHistoryRow row &&
-            row.Agent == "Research" &&
+            row.CanCancel &&
             row.Status == AgentTaskStatus.Running.ToString();
     }
 
     private void CancelSelectedTask_Click(object sender, RoutedEventArgs e)
     {
         if (HistoryList.SelectedItem is not TaskHistoryRow row ||
-            row.Agent != "Research" ||
+            !row.CanCancel ||
             row.Status != AgentTaskStatus.Running.ToString())
             return;
 
@@ -100,7 +100,8 @@ public partial class SubAgentsWindow : Window
                 task.Status.ToString(),
                 task.UpdatedUtc.ToString("yyyy-MM-dd HH:mm:ss"),
                 task.RequiresUserAction ? "Waiting for user action." : task.Error ?? "Details not stored.",
-                task.Id))
+                task.Id,
+                IsSafeCancelableTask(task)))
                 .ToArray();
 
             TotalCountText.Text = tasks.Count.ToString();
@@ -331,6 +332,18 @@ public partial class SubAgentsWindow : Window
             $"{tasks.Length} tasks · prerequisite arrows show execution order only; earlier tool output is not automatically passed to later tasks.";
     }
 
+    private static bool IsSafeCancelableTask(AgentTask task) =>
+        task.AgentId == "research" &&
+        task.Description is (
+            "Tool: analyze_project_request" or
+            "Tool: search_learned_skills" or
+            "Tool: search_course_lessons" or
+            "Tool: search_course_progress" or
+            "Tool: search_skill_practice" or
+            "Tool: list_skill_versions" or
+            "Tool: inspect_build_diagnostic_source" or
+            "Tool: analyze_build_diagnostics");
+
     private static string AgentLabel(string agentId) => agentId switch
     {
         "research" => "Research",
@@ -356,5 +369,5 @@ public partial class SubAgentsWindow : Window
 
     private sealed record PlanOption(string Id, string Label);
     private sealed record AgentCard(string Name, string Focus, string Mode);
-    private sealed record TaskHistoryRow(string Agent, string Plan, string Task, string Dependencies, string Status, string Updated, string Note, string TaskId);
+    private sealed record TaskHistoryRow(string Agent, string Plan, string Task, string Dependencies, string Status, string Updated, string Note, string TaskId, bool CanCancel);
 }
