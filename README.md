@@ -26,7 +26,7 @@ Chat history and saved memories are stored locally in SQLite and are **not encry
 - Clean-machine installer, upgrade, uninstall, and low-memory performance verification
 - User-side testing on the target PCs
 
-Open the [Windows release workflow](https://github.com/Wahab-meer/SHADOWS/actions/workflows/release-packages.yml) and select the latest successful run for downloadable x86/x64 artifacts. Artifacts are temporary (14-day retention). GitHub Actions artifacts are temporary (14-day retention). CI success does not prove clean-machine installation or testing on your PC; those checks remain outstanding.
+Open the [Windows release workflow](https://github.com/Wahab-meer/SHADOWS/actions/workflows/release-packages.yml) and select the latest successful run for downloadable x86/x64 artifacts. GitHub Actions artifacts are temporary (14-day retention). CI success does not prove clean-machine installation or testing on your PC; those checks remain outstanding.
 
 
 ## Laptop installation and mobile access
