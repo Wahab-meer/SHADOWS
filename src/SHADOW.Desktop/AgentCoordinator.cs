@@ -17,6 +17,7 @@ internal sealed class AgentCoordinator
     private readonly ConcurrentDictionary<string, AgentTask> _tasks = new();
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly SemaphoreSlim _parallelGate;
+    private readonly int _maxParallel;
     private readonly Func<AgentProfile, AgentTask, bool> _approve;
     private readonly TimeSpan _executionTimeout;
 
@@ -32,6 +33,7 @@ internal sealed class AgentCoordinator
         if (_executionTimeout < TimeSpan.FromMilliseconds(100) || _executionTimeout > TimeSpan.FromMinutes(15))
             throw new ArgumentOutOfRangeException(nameof(executionTimeout), "Execution timeout must be between 100 ms and 15 minutes.");
 
+        _maxParallel = maxParallel;
         _profiles = profiles.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
         _handlers = handlers ?? throw new ArgumentNullException(nameof(handlers));
         _approve = approve ?? throw new ArgumentNullException(nameof(approve));
@@ -125,7 +127,7 @@ internal sealed class AgentCoordinator
         string? inputJson,
         CancellationToken cancellationToken)
     {
-        var parallelHeld = false;
+        var parallelSlotsHeld = 0;
         var writeHeld = false;
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(_executionTimeout);
@@ -133,12 +135,21 @@ internal sealed class AgentCoordinator
 
         try
         {
-            await _parallelGate.WaitAsync(taskToken).ConfigureAwait(false);
-            parallelHeld = true;
             if (profile.CanWrite)
             {
                 await _writeGate.WaitAsync(taskToken).ConfigureAwait(false);
                 writeHeld = true;
+                // A writer reserves every execution slot: it cannot overlap a reader or writer.
+                for (var slot = 0; slot < _maxParallel; slot++)
+                {
+                    await _parallelGate.WaitAsync(taskToken).ConfigureAwait(false);
+                    parallelSlotsHeld++;
+                }
+            }
+            else
+            {
+                await _parallelGate.WaitAsync(taskToken).ConfigureAwait(false);
+                parallelSlotsHeld++;
             }
 
             SetStatus(task, AgentTaskStatus.Running);
@@ -183,8 +194,9 @@ internal sealed class AgentCoordinator
         }
         finally
         {
+            for (var slot = 0; slot < parallelSlotsHeld; slot++)
+                _parallelGate.Release();
             if (writeHeld) _writeGate.Release();
-            if (parallelHeld) _parallelGate.Release();
         }
     }
 
