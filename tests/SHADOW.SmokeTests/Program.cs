@@ -1797,6 +1797,17 @@ try
               value.StartsWith("Delegate task to Research Agent|", StringComparison.Ordinal) &&
               value.Contains("Tool: analyze_project_request", StringComparison.Ordinal)),
         "research specialist executes an allow-listed SHADOW analysis tool after task approval");
+
+    var dependencyDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
+        {"tasks":[
+          {"agent_id":"testing","task_id":"diagnostics","depends_on":["project-analysis"],"description":"Analyze diagnostics after project analysis","tool_name":"analyze_build_diagnostics","arguments":{"output":"src/App.cs(2,1): error CS0103: The name 'missingValue' does not exist in the current context"}},
+          {"agent_id":"research","task_id":"project-analysis","description":"Classify the project request first","tool_name":"analyze_project_request","arguments":{"request":"Create a small Windows desktop calculator"}}
+        ]}
+        """);
+    Check(dependencyDelegation.IsSuccess &&
+          dependencyDelegation.Message.Contains("Research Agent [Succeeded]") &&
+          dependencyDelegation.Message.Contains("Testing Agent [Succeeded]"),
+        "chat delegation parser accepts task IDs and runs specialist prerequisites before dependents");
     var computerDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
         {"tasks":[{"agent_id":"computer","description":"Inspect current SHADOW browser tabs","tool_name":"browser_list_tabs","arguments":{}}]}
         """);
