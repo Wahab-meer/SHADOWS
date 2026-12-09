@@ -1463,6 +1463,64 @@ await CheckThrowsAsync<InvalidOperationException>(
     () => new CloudSpeechSynthesisService().SynthesizeAsync("السلام", "https://speech.example/v1", "", "tts-1", "nova"),
     "natural speech synthesis refuses requests without a provider key");
 
+
+var agentProfiles = DefaultAgentProfiles.Create();
+Check(agentProfiles.Count == 5 &&
+      agentProfiles.Select(profile => profile.Id).ToHashSet(StringComparer.OrdinalIgnoreCase)
+          .SetEquals(new[] { "research", "programmer", "computer", "files", "testing" }),
+    "multi-agent foundation registers five focused specialist profiles");
+Check(agentProfiles.Single(profile => profile.Id == "programmer").CanWrite &&
+      !agentProfiles.Single(profile => profile.Id == "testing").CanWrite,
+    "multi-agent profiles distinguish write-capable roles from read-only testing");
+var agentCalls = new List<string>();
+var agentHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)((description, token) =>
+    {
+        token.ThrowIfCancellationRequested();
+        agentCalls.Add(profile.Id + ":" + description);
+        return Task.FromResult(AgentExecutionResult.Completed(profile.DisplayName + " completed: " + description));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var coordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => true);
+var delegated = await coordinator.DelegateAsync(new[]
+{
+    ("research", "Find the official .NET 8 support policy."),
+    ("testing", "Review the smoke test plan.")
+});
+Check(delegated.Count == 2 && delegated.All(task => task.Status == AgentTaskStatus.Succeeded) &&
+      agentCalls.Count == 2,
+    "agent coordinator delegates to registered specialists and records successful results");
+Check(coordinator.GetTasks().Count == 2 &&
+      coordinator.GetTasks().All(task => !string.IsNullOrWhiteSpace(task.Result)),
+    "agent coordinator exposes task history and verified handler output");
+var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false);
+var denied = await deniedCoordinator.DelegateAsync(new[] { ("programmer", "Modify a source file.") });
+Check(denied.Single().Status == AgentTaskStatus.Cancelled &&
+      denied.Single().Error!.Contains("approval", StringComparison.OrdinalIgnoreCase),
+    "agent coordinator refuses a specialist task when user approval is denied");
+await CheckThrowsAsync<InvalidOperationException>(
+    () => coordinator.DelegateAsync(new[] { ("unknown-agent", "Do something.") }),
+    "agent coordinator rejects unregistered specialist identities");
+await CheckThrowsAsync<ArgumentOutOfRangeException>(
+    () => coordinator.DelegateAsync(Enumerable.Range(0, 6).Select(_ => ("research", "Too many tasks."))),
+    "agent coordinator bounds the number of tasks in one delegation request");
+var failingHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<string, CancellationToken, Task<AgentExecutionResult>>)((_, _) =>
+        Task.FromResult(AgentExecutionResult.Failed("simulated specialist failure"))),
+    StringComparer.OrdinalIgnoreCase);
+var failingCoordinator = new AgentCoordinator(agentProfiles, failingHandlers, (_, _) => true);
+var failedTask = await failingCoordinator.DelegateAsync(new[] { ("research", "Run a controlled failure test.") });
+Check(failedTask.Single().Status == AgentTaskStatus.Failed &&
+      failedTask.Single().Error == "simulated specialist failure",
+    "agent coordinator records specialist failures without claiming success");
+await CheckThrowsAsync<ArgumentException>(
+    () => Task.Run(() => new AgentCoordinator(agentProfiles,
+        new Dictionary<string, Func<string, CancellationToken, Task<AgentExecutionResult>>>(),
+        (_, _) => true)),
+    "agent coordinator refuses profiles without registered execution handlers");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
