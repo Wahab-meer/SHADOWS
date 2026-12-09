@@ -29,7 +29,7 @@ internal sealed class BrowserAutomationService
     public async Task<string> NavigateAsync(string rawUrl, string browser = "auto", CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var uri = await ValidatePublicWebAsync(rawUrl);
+        var uri = await ValidatePublicWebAsync(rawUrl, cancellationToken);
         browser = NormalizeBrowser(browser);
         await _gate.WaitAsync(cancellationToken);
         try
@@ -430,7 +430,8 @@ internal sealed class BrowserAutomationService
                     await route.ContinueAsync();
                     return;
                 }
-                await ValidatePublicWebAsync(requestUrl);
+                using var dnsTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await ValidatePublicWebAsync(requestUrl, dnsTimeout.Token);
                 await route.ContinueAsync();
             }
             catch
@@ -525,8 +526,9 @@ internal sealed class BrowserAutomationService
             throw new InvalidOperationException("No active SHADOW browser page. Navigate to an HTTPS website first.");
     }
 
-    internal static async Task<Uri> ValidatePublicWebAsync(string rawUrl)
+    internal static async Task<Uri> ValidatePublicWebAsync(string rawUrl, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
             string.IsNullOrWhiteSpace(uri.Host) ||
@@ -543,7 +545,7 @@ internal sealed class BrowserAutomationService
 
         if (!IPAddress.TryParse(host, out _))
         {
-            var addresses = await Dns.GetHostAddressesAsync(host);
+            var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken);
             if (addresses.Length == 0 || addresses.Any(IsNonPublic))
                 throw new ArgumentException("The destination does not resolve exclusively to public IP addresses.");
         }
