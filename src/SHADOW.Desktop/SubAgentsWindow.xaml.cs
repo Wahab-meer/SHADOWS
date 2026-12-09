@@ -28,8 +28,21 @@ public partial class SubAgentsWindow : Window
                 profile.CanWrite ? "WRITE · APPROVAL REQUIRED" : "READ-ONLY · APPROVAL REQUIRED"))
             .ToArray();
         AgentTaskStore.TaskHistoryChanged += TaskHistoryChanged;
-        Closed += (_, _) => AgentTaskStore.TaskHistoryChanged -= TaskHistoryChanged;
+        AgentCoordinator.TaskProgressChanged += TaskProgressChanged;
+        Closed += (_, _) =>
+        {
+            AgentTaskStore.TaskHistoryChanged -= TaskHistoryChanged;
+            AgentCoordinator.TaskProgressChanged -= TaskProgressChanged;
+        };
         RefreshHistory();
+    }
+
+    private void TaskProgressChanged(object? sender, AgentTaskProgressEventArgs e)
+    {
+        if (!IsVisible) return;
+        void Update() => TaskCountText.Text = $"Live · {e.Message}";
+        if (Dispatcher.CheckAccess()) Update();
+        else Dispatcher.BeginInvoke(new Action(Update));
     }
 
     private void TaskHistoryChanged(object? sender, EventArgs e)
