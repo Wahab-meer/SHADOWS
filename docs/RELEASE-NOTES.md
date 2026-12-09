@@ -38,5 +38,5 @@ On a 64-bit Windows 10/11 PC, use the x64 package. Begin with dashboard startup,
 
 - Chat history and saved memories are stored locally and are not encrypted.
 - API keys are stored separately in the current Windows user's Credential Manager.
-- Uninstalling the application preserves SHADOW user data under `%LOCALAPPDATA%\\SHADOW` and does not automatically remove the saved API credential.
+- Uninstalling the application preserves SHADOW user data under `%LOCALAPPDATA%\SHADOW` and does not automatically remove the saved API credential.
 - Do not put passwords or other secrets into chat or memory. Remove the saved API key from SHADOW Settings before uninstalling if you want to revoke it.
