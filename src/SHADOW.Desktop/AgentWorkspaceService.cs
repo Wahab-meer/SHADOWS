@@ -39,11 +39,19 @@ internal static class AgentWorkspaceService
         if (!WritableExtensions.Contains(Path.GetExtension(fullPath)))
             throw new ArgumentException("This file extension is not approved for workspace creation.");
         var parent = Path.GetDirectoryName(fullPath) ?? workspace;
+        // Inspect existing path components before creating directories: creating
+        // through a junction first could otherwise leave files outside the workspace.
+        EnsureNoReparseComponents(workspace, parent);
         Directory.CreateDirectory(parent);
         EnsureNoReparseComponents(workspace, parent);
         if (File.Exists(fullPath) || Directory.Exists(fullPath))
             throw new IOException("The target already exists; overwrite is disabled.");
-        File.WriteAllText(fullPath, content, new UTF8Encoding(false));
+
+        // CreateNew closes the check-then-write overwrite race and refuses an
+        // existing file, directory, or link at the destination.
+        using var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        writer.Write(content);
         return fullPath;
     }
 
