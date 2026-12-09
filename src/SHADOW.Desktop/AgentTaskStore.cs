@@ -12,18 +12,21 @@ internal sealed class AgentTaskStore
 {
     private const int RetainedTaskLimit = 500;
     private readonly string _directory;
+    private readonly bool _persistEnabled;
 
     private static readonly Lazy<AgentTaskStore> SharedStore = new(() => new AgentTaskStore(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SHADOW")));
 
     public static AgentTaskStore Shared => SharedStore.Value;
 
-    internal AgentTaskStore(string directory)
+    internal AgentTaskStore(string directory, bool persistEnabled = true)
     {
         if (string.IsNullOrWhiteSpace(directory))
             throw new ArgumentException("A task-history directory is required.", nameof(directory));
         _directory = Path.GetFullPath(directory);
-        InitializeAndRecover();
+        _persistEnabled = persistEnabled;
+        if (_persistEnabled)
+            InitializeAndRecover();
     }
 
     private string DatabasePath => Path.Combine(_directory, "shadow.db");
@@ -38,6 +41,8 @@ internal sealed class AgentTaskStore
     {
         if (limit is < 1 or > RetainedTaskLimit)
             throw new ArgumentOutOfRangeException(nameof(limit));
+        if (!_persistEnabled)
+            return Array.Empty<AgentTask>();
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -71,6 +76,8 @@ internal sealed class AgentTaskStore
     public void SaveTask(AgentTask task)
     {
         ArgumentNullException.ThrowIfNull(task);
+        if (!_persistEnabled)
+            return;
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
         using (var command = connection.CreateCommand())
