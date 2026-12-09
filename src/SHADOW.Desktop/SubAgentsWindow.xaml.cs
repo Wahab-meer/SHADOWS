@@ -42,6 +42,34 @@ public partial class SubAgentsWindow : Window
             Dispatcher.BeginInvoke(new Action(RefreshHistory));
     }
 
+    private void HistoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        CancelSelectedTaskButton.IsEnabled =
+            HistoryList.SelectedItem is TaskHistoryRow row &&
+            row.Agent == "Research" &&
+            row.Status == AgentTaskStatus.Running.ToString();
+    }
+
+    private void CancelSelectedTask_Click(object sender, RoutedEventArgs e)
+    {
+        if (HistoryList.SelectedItem is not TaskHistoryRow row ||
+            row.Agent != "Research" ||
+            row.Status != AgentTaskStatus.Running.ToString())
+            return;
+
+        if (AgentCoordinator.TryCancelReadOnlyTask(row.TaskId))
+        {
+            CancelSelectedTaskButton.IsEnabled = false;
+            TaskCountText.Text = "Cancellation requested; waiting for the read-only task to stop…";
+        }
+        else
+        {
+            CancelSelectedTaskButton.IsEnabled = false;
+            TaskCountText.Text = "This task is no longer running or cannot be cancelled individually.";
+            RefreshHistory();
+        }
+    }
+
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshHistory();
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilters();
@@ -71,7 +99,8 @@ public partial class SubAgentsWindow : Window
                 task.DependsOn is { Count: > 0 } dependencies ? string.Join(", ", dependencies) : "—",
                 task.Status.ToString(),
                 task.UpdatedUtc.ToString("yyyy-MM-dd HH:mm:ss"),
-                task.RequiresUserAction ? "Waiting for user action." : task.Error ?? "Details not stored."))
+                task.RequiresUserAction ? "Waiting for user action." : task.Error ?? "Details not stored.",
+                task.Id))
                 .ToArray();
 
             TotalCountText.Text = tasks.Count.ToString();
@@ -327,5 +356,5 @@ public partial class SubAgentsWindow : Window
 
     private sealed record PlanOption(string Id, string Label);
     private sealed record AgentCard(string Name, string Focus, string Mode);
-    private sealed record TaskHistoryRow(string Agent, string Plan, string Task, string Dependencies, string Status, string Updated, string Note);
+    private sealed record TaskHistoryRow(string Agent, string Plan, string Task, string Dependencies, string Status, string Updated, string Note, string TaskId);
 }
