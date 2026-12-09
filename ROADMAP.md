@@ -141,7 +141,8 @@ A checked item means code or workflow configuration exists; it does not mean a d
 - [x] Persist specialist task lifecycle and plan metadata (plan ID, task key, prerequisite IDs) in the existing local SQLite database; cap history at 500 records, migrate earlier task-store schemas safely, and mark unfinished tasks as interrupted on process restart (raw tool arguments, task prompts, and tool outputs are not persisted)
 - [x] Add dependency-aware multi-step plans with unique task IDs, cycle/unknown-dependency validation, dependency-ready execution waves, and automatic cancellation when a prerequisite fails or is denied
 - [x] Add Sub Agents / task monitor with five specialist role cards, status counters, filters, and refreshable SQLite history showing plan IDs and prerequisite links (snapshot only; no live progress or cancellation controls)
-- [ ] Add graphical Visual Hub with dependency nodes/edges and truthful execution status
+- [x] Add initial graphical dependency view with task cards, prerequisite arrows, status colors, and saved-plan selection (manual refresh; no live progress or cancellation)
+- [ ] Add live task progress and safe cancellation controls backed by coordinator state
 - [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
 - [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
 
