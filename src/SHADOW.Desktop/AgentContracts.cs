@@ -11,6 +11,11 @@ internal sealed record AgentProfile(
     IReadOnlySet<AgentCapability> Capabilities,
     bool CanWrite = false);
 
+internal sealed record AgentDelegationRequest(
+    string AgentId,
+    string Description,
+    string? InputJson = null);
+
 internal sealed record AgentTask(
     string Id,
     string AgentId,
@@ -19,10 +24,16 @@ internal sealed record AgentTask(
     DateTimeOffset CreatedUtc,
     DateTimeOffset UpdatedUtc,
     string? Result = null,
-    string? Error = null);
+    string? Error = null,
+    bool RequiresUserAction = false);
 
-internal sealed record AgentExecutionResult(bool Success, string Output, string? Error = null)
+internal sealed record AgentExecutionResult(
+    bool Success,
+    string Output,
+    string? Error = null,
+    bool RequiresUserAction = false)
 {
-    public static AgentExecutionResult Completed(string output) => new(true, output);
+    public static AgentExecutionResult Completed(string output, bool requiresUserAction = false) =>
+        new(true, output, RequiresUserAction: requiresUserAction);
     public static AgentExecutionResult Failed(string error) => new(false, "", error);
 }
