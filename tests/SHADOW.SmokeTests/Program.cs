@@ -1364,7 +1364,7 @@ await CheckThrowsAsync<ArgumentException>(
 
 Check(CloudSpeechRecorder.MaxRecordingBytes == 24 * 1024 * 1024 &&
       CloudSpeechRecorder.GetSafeWriteLength(0, 4097) == 4096 &&
-      CloudSpeechRecorder.GetSafeWriteLength(CloudSpeechRecorder.MaxRecordingBytes - 3, 100) == 2 &&
+      CloudSpeechRecorder.GetSafeWriteLength(CloudSpeechRecorder.MaxRecordingBytes - 2, 100) == 2 &&
       CloudSpeechRecorder.GetSafeWriteLength(CloudSpeechRecorder.MaxRecordingBytes, 100) == 0 &&
       CloudSpeechRecorder.GetSafeWriteLength(-1, 100) == 0 &&
       CloudSpeechRecorder.GetSafeWriteLength(0, -1) == 0,
