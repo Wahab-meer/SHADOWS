@@ -221,6 +221,10 @@ try
           lessons[0].StartSeconds == 125 && lessons[0].EndSeconds == 210 &&
           lessons[0].SourceUrl.Contains("youtube.com"),
         "course notebook stores searchable transcript excerpts with source URL and time range");
+    var selectedLesson = await lessonStore.GetByIdAsync(lessonId);
+    Check(selectedLesson is not null && selectedLesson.Transcript.Contains("lift, gamma, and gain") &&
+          selectedLesson.StartSeconds == 125 && selectedLesson.EndSeconds == 210,
+        "course notebook can load the exact reviewed lesson excerpt by ID for skill capture");
     await CheckThrowsAsync<ArgumentException>(
         () => lessonStore.SaveAsync("Unsafe source", "http://example.com", "Web", "",
             "Transcript excerpt", "", 0, 10),
