@@ -51,7 +51,13 @@ internal sealed class AgentCoordinator
     }
 
     public IReadOnlyList<AgentProfile> GetProfiles() => _profiles.Values.OrderBy(p => p.DisplayName).ToArray();
-    public IReadOnlyList<AgentTask> GetTasks() => _taskStore.ListTasks();
+
+    /// <summary>Tasks created by this coordinator instance.</summary>
+    public IReadOnlyList<AgentTask> GetTasks() =>
+        _tasks.Values.OrderByDescending(task => task.CreatedUtc).ToArray();
+
+    /// <summary>Recent task history shared by SHADOW across coordinator instances and restarts.</summary>
+    public IReadOnlyList<AgentTask> GetTaskHistory(int limit = 100) => _taskStore.ListTasks(limit);
 
     public Task<IReadOnlyList<AgentTask>> DelegateAsync(
         IEnumerable<(string AgentId, string Description)> requests,
