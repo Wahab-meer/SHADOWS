@@ -55,7 +55,7 @@
 - [x] Add Inno Setup installer definition
 - [x] Add CI workflow for self-contained x64 and x86 packages/installers
 - [x] Verify x64 and x86 package generation in GitHub Actions at commit d09f54e (release run 574)
-- [x] Rebuild and verify x64/x86 installers against the latest coding-agent repair and cancellation-safety changes (commit `3535010`; release run `48318239312`, both architectures and smoke tests successful)
+- [x] Rebuild and verify x64/x86 installers against the latest coding-agent repair, cancellation-safety, and end-to-end test changes (commit `6622068`; release run `48319605279`, both architectures and smoke tests successful)
 - [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
 - [ ] Code signing
 - [ ] Low-memory performance testing
@@ -102,6 +102,7 @@
 - [x] Targeted MSVC C/C++ guidance for undeclared identifiers, syntax errors, conversions, overload/template mismatches, and missing include files (analysis only; no automatic edits)
 - [x] Safe diagnostic source inspection: bounded 7-line excerpts around reported locations, workspace confinement, reparse-point rejection, and file-size/type limits
 - [ ] YouTube and Meta platform workflows using supported APIs
+- [x] Successful end-to-end coding-repair simulation in a disposable Node.js workspace (exact edit, backup, separate approvals, real build, and assertion test)
 - [ ] End-to-end workflow tests with verification and recovery
 
 ## Milestone 10 — Teachable skills and creative agent (in progress)
