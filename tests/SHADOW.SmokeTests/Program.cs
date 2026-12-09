@@ -1811,7 +1811,9 @@ var privacyTask = new AgentTask(
     Guid.NewGuid().ToString("N"), "files",
     "Task: Read private document containing user data\nTool: read_text_file",
     AgentTaskStatus.Succeeded, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
-    Result: "PRIVATE DOCUMENT BODY MUST NOT BE STORED");
+    Result: "PRIVATE DOCUMENT BODY MUST NOT BE STORED",
+    PlanId: "plan-safe", TaskKey: "read",
+    DependsOn: new[] { "prepare", "inspect" });
 durableTaskStore.SaveTask(privacyTask);
 var restartedTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
 var recoveredTask = restartedTaskStore.ListTasks().Single(task => task.Id == interruptedTask.Id);
@@ -1822,6 +1824,9 @@ var persistedPrivacyTask = restartedTaskStore.ListTasks().Single(task => task.Id
 Check(persistedPrivacyTask.Description == "Tool: read_text_file" &&
       persistedPrivacyTask.Status == AgentTaskStatus.Succeeded &&
       persistedPrivacyTask.Result is null &&
+      persistedPrivacyTask.PlanId == "plan-safe" &&
+      persistedPrivacyTask.TaskKey == "read" &&
+      persistedPrivacyTask.DependsOn!.SequenceEqual(new[] { "prepare", "inspect" }) &&
       !restartedTaskStore.ListTasks().Any(task => task.Result?.Contains("PRIVATE DOCUMENT BODY") == true),
     "persistent task records keep only the tool label and never store private prompts or tool output: " +
     $"label={persistedPrivacyTask.Description}; status={persistedPrivacyTask.Status}; result={(persistedPrivacyTask.Result is null ? "null" : "present")}");
