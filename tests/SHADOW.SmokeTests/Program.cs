@@ -960,7 +960,7 @@ Check(retryGuard.Approve(secondRepair!.Id) && retryGuard.TryConsumeApproval(seco
 Check(retryGuard.CompleteVerification(false) && retryGuard.IsFinished,
     "failed second verification terminates the repair task");
 
-Check(!retryGuard.TryResetForNewTask() == false,
+Check(retryGuard.TryResetForNewTask(),
     "a completed coding repair can be explicitly reset for a separate task");
 Check(!retryGuard.IsFinished && retryGuard.ProposalCount == 0 &&
       retryGuard.TryCreateProposal("separate task first proposal", out var separateTaskProposal) &&
