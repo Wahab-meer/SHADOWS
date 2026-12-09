@@ -145,6 +145,7 @@ A checked item means code or workflow configuration exists; it does not mean a d
 - [x] Add graphical dependency view with task cards, prerequisite arrows, status colors, saved-plan selection, and execution-stage labels derived from actual lifecycle state
 - [x] Add committed task-state change notifications and a modeless Sub Agents monitor that auto-refreshes alongside an active chat
 - [x] Add guarded individual cancellation only for an explicit allow-list of active, pure read-only Research tools; browser navigation, toolchain discovery, and write-capable tasks are excluded
+- [x] Adapt specialist read-only concurrency to the .NET runtime memory limit: one slot at or below 6 GiB (including the 4 GB target PC), two slots above it
 - [x] Show truthful execution-stage labels in task history and dependency cards; do not invent percentage completion while tools lack measured progress callbacks
 - [x] Forward transient, generic lifecycle notices from approved project and .NET builds to the Sub Agents monitor; process output is bounded, raw lines are never sent to the monitor or persisted
 - [ ] Add percentage progress stages and safe, operation-aware cancellation for write-capable work
