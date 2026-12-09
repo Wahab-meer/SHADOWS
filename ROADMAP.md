@@ -117,6 +117,7 @@
 - [x] Approval-gated practice feedback recording and read-only review history tools
 - [x] Skill Library practice-history UI with task, outcome, 1–5 rating, feedback capture, and per-skill history
 - [x] Guided practice plan generation with bounded success criteria, reversible task framing, and explicit human review guidance
+- [x] Approval-gated offline SVG vector design creation with script/external-resource validation and workspace-confined no-overwrite export
 - [ ] Guided practice tasks, explicit quality criteria, and reviewed skill version updates
 - [ ] Graphic design, video editing, and content creation adapters with export verification
 - [ ] Supported YouTube/Meta publishing workflows with final confirmation and status checks
