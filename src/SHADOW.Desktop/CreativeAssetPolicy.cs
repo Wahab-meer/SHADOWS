@@ -11,7 +11,7 @@ internal static class CreativeAssetPolicy
     private const int MaximumElements = 5000;
     private static readonly XNamespace SvgNamespace = "http://www.w3.org/2000/svg";
     private static readonly Regex FragmentUrl = new(
-        @"url\\(\\s*#[A-Za-z0-9_.:-]+\\s*\\)",
+        @"url\(\s*#[A-Za-z0-9_.:-]+\s*\)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly HashSet<string> BlockedElements = new(StringComparer.OrdinalIgnoreCase)
