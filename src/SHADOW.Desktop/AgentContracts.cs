@@ -27,7 +27,10 @@ internal sealed record AgentTask(
     DateTimeOffset UpdatedUtc,
     string? Result = null,
     string? Error = null,
-    bool RequiresUserAction = false);
+    bool RequiresUserAction = false,
+    string? PlanId = null,
+    string? TaskKey = null,
+    IReadOnlyList<string>? DependsOn = null);
 
 internal sealed record AgentExecutionResult(
     bool Success,
