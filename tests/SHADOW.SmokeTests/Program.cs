@@ -208,9 +208,86 @@ try
     await CheckThrowsAsync<ArgumentException>(() => practiceStore.SaveAsync(skillId, "Bad rating", "success", 6, "Invalid"),
         "skill practice enforces a one-to-five rating");
 
+    var initialSkillRevision = await skillStore.GetByIdAsync(skillId);
+    var initialSkillVersions = await skillStore.ListVersionsAsync(skillId);
+    Check(initialSkillRevision is not null && initialSkillVersions.Count == 1 &&
+          initialSkillVersions[0].Version == 1 && initialSkillVersions[0].Source == initialSkillRevision.Source,
+        "new saved skills start with a source-attributed version-one snapshot");
+
+    var deniedRevisionEngine = new AgentToolEngine((action, target) => false,
+        skillLibraryStore: skillStore, auditPath: Path.Combine(tempDirectory, "denied-skill-revision-audit.log"));
+    var deniedRevision = deniedRevisionEngine.Execute("revise_learned_skill",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            skill_id = skillId,
+            expected_updated_utc = initialSkillRevision!.UpdatedUtc.ToString("O"),
+            name = "Unapproved skill change",
+            category = "Video Editing",
+            summary = "Must not be saved",
+            techniques = "This proposed change is not approved.",
+            examples = ""
+        }));
+    Check(!deniedRevision.IsSuccess && (await skillStore.ListVersionsAsync(skillId)).Count == 1 &&
+          (await skillStore.GetByIdAsync(skillId))!.Name == "DaVinci Resolve basics",
+        "denied skill revisions do not change the current skill or append a version");
+
+    var revisionApprovalCount = 0;
+    var revisionPreview = "";
+    var revisionEngine = new AgentToolEngine((action, target) =>
+        {
+            revisionApprovalCount++;
+            revisionPreview = target;
+            return true;
+        },
+        skillLibraryStore: skillStore, auditPath: Path.Combine(tempDirectory, "approved-skill-revision-audit.log"));
+    var revisionResult = revisionEngine.Execute("revise_learned_skill",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            skill_id = skillId,
+            expected_updated_utc = initialSkillRevision.UpdatedUtc.ToString("O"),
+            name = "DaVinci Resolve timeline editing",
+            category = "Video Editing",
+            summary = "Updated reviewed timeline workflow.",
+            techniques = "Use a timeline; trim clips; inspect audio levels; save a copy before delivery.",
+            examples = "Trim a short sample clip."
+        }));
+    var revisedSkill = await skillStore.GetByIdAsync(skillId);
+    var skillVersions = await skillStore.ListVersionsAsync(skillId);
+    Check(revisionResult.IsSuccess && revisedSkill is not null && skillVersions.Count == 2 &&
+          skillVersions[0].Version == 2 && skillVersions[0].Name == "DaVinci Resolve timeline editing" &&
+          skillVersions[0].Source == initialSkillRevision.Source &&
+          revisedSkill.Name == skillVersions[0].Name,
+        "approved skill revision updates the current record and appends an attributed version snapshot");
+    Check(revisionApprovalCount == 1 && revisionPreview.Contains("Current summary") &&
+          revisionPreview.Contains("Proposed summary") && revisionPreview.Contains(initialSkillRevision.Source),
+        "skill revision approval preview includes before/after content and preserved source attribution");
+
+    var approvalsBeforeStaleRevision = revisionApprovalCount;
+    var staleRevision = revisionEngine.Execute("revise_learned_skill",
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            skill_id = skillId,
+            expected_updated_utc = initialSkillRevision.UpdatedUtc.ToString("O"),
+            name = "Stale revision",
+            category = "Video Editing",
+            summary = "Must be rejected.",
+            techniques = "This stale edit cannot replace the approved revision.",
+            examples = ""
+        }));
+    Check(!staleRevision.IsSuccess && revisionApprovalCount == approvalsBeforeStaleRevision &&
+          (await skillStore.ListVersionsAsync(skillId)).Count == 2,
+        "stale skill revisions are rejected before approval and cannot overwrite newer versions");
+
+    var versionHistoryResult = revisionEngine.Execute("list_skill_versions",
+        System.Text.Json.JsonSerializer.Serialize(new { skill_id = skillId, limit = 10 }));
+    Check(versionHistoryResult.IsSuccess && versionHistoryResult.Message.Contains("Version 2") &&
+          versionHistoryResult.Message.Contains("Version 1"),
+        "chat tools can review the saved skill version history");
+
     await skillStore.DeleteAsync(skillId);
-    Check((await skillStore.SearchAsync()).Count == 0,
-        "skill library deletes the selected skill by ID");
+    Check((await skillStore.SearchAsync()).Count == 0 &&
+          (await skillStore.ListVersionsAsync(skillId)).Count == 0,
+        "deleting a skill also removes its saved revision history");
 
     var lessonStore = new CourseLessonStore(tempDirectory);
     var lessonId = await lessonStore.SaveAsync("DaVinci Resolve Color Basics",

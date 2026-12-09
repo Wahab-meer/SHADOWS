@@ -62,6 +62,10 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"lesson_id":{"type":"integer","minimum":1},"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"summary":{"type":"string","minLength":1,"maxLength":2000},"techniques":{"type":"string","minLength":1,"maxLength":4000},"examples":{"type":"string","maxLength":2000}},"required":["lesson_id","name","category","summary","techniques"],"additionalProperties":false}"""),
         new("search_learned_skills", "Search SHADOW's saved procedural skills by topic or category. Read-only.",
             """{"type":"object","properties":{"query":{"type":"string","maxLength":200},"category":{"type":"string","maxLength":60},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}"""),
+        new("revise_learned_skill", "Prepare a reviewed revision of a saved skill. The exact previous version and proposal are shown for explicit approval; the source attribution is preserved, the update creates a new local version, and a stale review cannot overwrite a newer edit.",
+            """{"type":"object","properties":{"skill_id":{"type":"integer","minimum":1},"expected_updated_utc":{"type":"string","minLength":20,"maxLength":40,"format":"date-time"},"name":{"type":"string","minLength":1,"maxLength":120},"category":{"type":"string","minLength":1,"maxLength":60},"summary":{"type":"string","minLength":1,"maxLength":4000},"techniques":{"type":"string","minLength":1,"maxLength":8000},"examples":{"type":"string","maxLength":8000}},"required":["skill_id","expected_updated_utc","name","category","summary","techniques"],"additionalProperties":false}"""),
+        new("list_skill_versions", "List saved versions of one skill, including source attribution and revision time. Read-only.",
+            """{"type":"object","properties":{"skill_id":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["skill_id"],"additionalProperties":false}"""),
         new("delete_learned_skill", "Delete one saved skill by its exact numeric ID after explicit user approval.",
             """{"type":"object","properties":{"id":{"type":"integer","minimum":1}},"required":["id"],"additionalProperties":false}"""),
         new("record_skill_practice", "Record the outcome and user feedback from applying a saved skill. Requires explicit approval; this creates a review record and does not modify the saved skill automatically.",
@@ -154,6 +158,8 @@ internal sealed class AgentToolEngine
                 "save_learned_skill" => SaveLearnedSkill(root),
                 "capture_skill_from_lesson" => CaptureSkillFromLesson(root),
                 "search_learned_skills" => SearchLearnedSkills(root),
+                "revise_learned_skill" => ReviseLearnedSkill(root),
+                "list_skill_versions" => ListSkillVersions(root),
                 "delete_learned_skill" => DeleteLearnedSkill(root),
                 "record_skill_practice" => RecordSkillPractice(root),
                 "search_skill_practice" => SearchSkillPractice(root),
@@ -651,7 +657,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "save_learned_skill", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        var id = new SkillLibraryStore().SaveAsync(name, category, source, summary, techniques, examples)
+        var id = _skillLibraryStore.SaveAsync(name, category, source, summary, techniques, examples)
             .GetAwaiter().GetResult();
         WriteAudit("completed", "save_learned_skill", "skill_id=" + id);
         return AgentToolResult.Success("Saved reviewed skill '" + name + "' with ID " + id +
@@ -703,16 +709,87 @@ internal sealed class AgentToolEngine
             ". Its source records the exact lesson URL and transcript time range; SHADOW did not train model weights.");
     }
 
+    private AgentToolResult ReviseLearnedSkill(JsonElement root)
+    {
+        if (!root.TryGetProperty("skill_id", out var idElement) || !idElement.TryGetInt64(out var skillId) || skillId <= 0)
+            return AgentToolResult.Failure("Provide a valid positive skill ID.");
+        var expectedText = ReadRequiredString(root, "expected_updated_utc");
+        if (!DateTime.TryParse(expectedText, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var expectedUpdatedUtc))
+            return AgentToolResult.Failure("Provide the exact UTC update timestamp returned by skill search.");
+
+        var current = _skillLibraryStore.GetByIdAsync(skillId).GetAwaiter().GetResult();
+        if (current is null)
+            return AgentToolResult.Failure("The selected saved skill was not found.");
+        if (current.UpdatedUtc.ToUniversalTime().ToString("O") != expectedUpdatedUtc.ToUniversalTime().ToString("O"))
+            return AgentToolResult.Failure("This skill changed after it was reviewed. Search it again and prepare a fresh revision.");
+
+        var name = ReadRequiredString(root, "name");
+        var category = ReadRequiredString(root, "category");
+        var summary = ReadContentString(root, "summary");
+        var techniques = ReadContentString(root, "techniques");
+        var examples = ReadOptionalString(root, "examples", 8000);
+        if (name.Length > 120 || category.Length > 60 || summary.Length > 4000 ||
+            techniques.Length > 8000 || examples.Length > 8000)
+            return AgentToolResult.Failure("The proposed skill revision exceeds a field size limit.");
+
+        var preview = string.Join(Environment.NewLine, new[]
+        {
+            "Skill ID: " + current.Id,
+            "Expected current version: " + current.UpdatedUtc.ToString("O"),
+            "Source attribution will remain unchanged: " + Limit(current.Source, 500),
+            "Current name/category: " + Limit(current.Name, 120) + " [" + Limit(current.Category, 60) + "]",
+            "Current summary: " + Limit(current.Summary, 1200),
+            "Current techniques: " + Limit(current.Techniques, 1600),
+            "Proposed name/category: " + name + " [" + category + "]",
+            "Proposed summary: " + Limit(summary, 1200),
+            "Proposed techniques: " + Limit(techniques, 1600),
+            "Proposed examples: " + Limit(examples, 800),
+            "Approval saves a new local version. It does not train model weights."
+        });
+        var target = "Skill ID " + skillId + " from version " + current.UpdatedUtc.ToString("O");
+        if (!_requestApproval("Review and approve skill revision", preview))
+        {
+            WriteAudit("denied", "revise_learned_skill", target);
+            return AgentToolResult.Failure("The user denied the proposed revision; the saved skill and version history were unchanged.");
+        }
+        if (!WriteAudit("approved", "revise_learned_skill", target))
+            return AgentToolResult.Failure("Revision blocked because the audit log could not be written.");
+
+        var version = _skillLibraryStore.ReviseAsync(skillId, expectedUpdatedUtc, name, category,
+                summary, techniques, examples)
+            .GetAwaiter().GetResult();
+        WriteAudit("completed", "revise_learned_skill", "skill_id=" + skillId + "; version=" + version);
+        return AgentToolResult.Success("Saved reviewed revision " + version + " for skill ID " + skillId +
+            ". Original source attribution was preserved.");
+    }
+
+    private AgentToolResult ListSkillVersions(JsonElement root)
+    {
+        if (!root.TryGetProperty("skill_id", out var idElement) || !idElement.TryGetInt64(out var skillId) || skillId <= 0)
+            return AgentToolResult.Failure("Provide a valid positive skill ID.");
+        var limit = root.TryGetProperty("limit", out var limitElement) && limitElement.ValueKind == JsonValueKind.Number
+            ? Math.Clamp(limitElement.GetInt32(), 1, 50) : 20;
+        var versions = _skillLibraryStore.ListVersionsAsync(skillId, limit).GetAwaiter().GetResult();
+        if (versions.Count == 0) return AgentToolResult.Success("No saved versions were found for this skill.");
+        return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, versions.Select(version =>
+            "Version " + version.Version + " | " + version.Name + " [" + version.Category + "] | Updated (UTC): " +
+            version.UpdatedUtc.ToString("O") + Environment.NewLine + "Source: " + Limit(version.Source, 500) +
+            Environment.NewLine + "Summary: " + Limit(version.Summary, 1000) +
+            Environment.NewLine + "Techniques: " + Limit(version.Techniques, 1600) +
+            Environment.NewLine + "Examples: " + Limit(version.Examples, 800))));
+    }
+
     private AgentToolResult SearchLearnedSkills(JsonElement root)
     {
         var query = ReadOptionalString(root, "query", 200);
         var category = ReadOptionalString(root, "category", 60);
         var limit = root.TryGetProperty("limit", out var limitElement) && limitElement.ValueKind == JsonValueKind.Number
             ? Math.Clamp(limitElement.GetInt32(), 1, 50) : 20;
-        var skills = new SkillLibraryStore().SearchAsync(query, category, limit).GetAwaiter().GetResult();
+        var skills = _skillLibraryStore.SearchAsync(query, category, limit).GetAwaiter().GetResult();
         if (skills.Count == 0) return AgentToolResult.Success("No saved skills matched the search.");
         return AgentToolResult.Success(string.Join(Environment.NewLine + Environment.NewLine, skills.Select(skill =>
-            $"ID: {skill.Id} | {skill.Name} | {skill.Category}\nSource: {skill.Source}\nSummary: {skill.Summary}\nTechniques: {skill.Techniques}\nExamples: {skill.Examples}")));
+            $"ID: {skill.Id} | {skill.Name} | {skill.Category}\nUpdated (UTC): {skill.UpdatedUtc:O}\nSource: {skill.Source}\nSummary: {skill.Summary}\nTechniques: {skill.Techniques}\nExamples: {skill.Examples}")));
     }
 
     private AgentToolResult DeleteLearnedSkill(JsonElement root)
@@ -727,7 +804,7 @@ internal sealed class AgentToolEngine
         }
         if (!WriteAudit("approved", "delete_learned_skill", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
-        new SkillLibraryStore().DeleteAsync(id).GetAwaiter().GetResult();
+        _skillLibraryStore.DeleteAsync(id).GetAwaiter().GetResult();
         WriteAudit("completed", "delete_learned_skill", target);
         return AgentToolResult.Success("Deleted " + target + " from the local skill library.");
     }

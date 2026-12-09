@@ -41,4 +41,4 @@ Saving a lesson or workflow is persistent knowledge retrieval; it does not fine-
 - Keep local skill data user-controlled and removable; do not silently train or upload private lessons.
 
 ## Status
-Persistent skill storage, reviewed course-excerpt capture, practice planning and feedback, task-aware retrieval across conversations, and bounded SVG export are implemented. Automated course/video intake, visual-only lesson analysis, application-specific creative automation, skill versioning, and supported YouTube/Meta publishing remain incomplete. SHADOW must not claim a course was fully processed unless source coverage is verified.
+Persistent skill storage, reviewed course-excerpt capture, practice planning and feedback, task-aware retrieval across conversations, user-approved skill revisions with SQLite version history, and bounded SVG export are implemented. Automated course/video intake, visual-only lesson analysis, application-specific creative automation, and supported YouTube/Meta publishing remain incomplete. SHADOW must not claim a course was fully processed unless source coverage is verified.
