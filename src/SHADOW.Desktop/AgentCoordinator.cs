@@ -9,6 +9,16 @@ namespace SHADOW.Desktop;
 /// </summary>
 internal sealed class AgentCoordinator
 {
+    internal static event EventHandler<AgentTaskProgressEventArgs>? TaskProgressChanged;
+
+    internal static void ReportProgress(AgentTask task, string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        var safeMessage = message.Length <= 120 ? message : message[..120];
+        try { TaskProgressChanged?.Invoke(null, new AgentTaskProgressEventArgs(task.Id, safeMessage)); }
+        catch (Exception ex) { AppLog.Error("agent_tasks.progress_notification.failed", ex); }
+    }
+
     private const int MaxTasksPerRequest = 5;
     private const int MaxResultCharacters = 16_000;
     private const int MaxErrorCharacters = 4_000;
@@ -404,3 +414,5 @@ internal sealed class AgentCoordinator
         _taskStore.SaveTask(updated);
     }
 }
+
+internal sealed record AgentTaskProgressEventArgs(string TaskId, string Message) : EventArgs;
