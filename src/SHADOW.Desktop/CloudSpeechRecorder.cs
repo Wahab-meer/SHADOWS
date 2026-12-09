@@ -18,6 +18,16 @@ internal sealed class CloudSpeechRecorder : IDisposable
     public string FilePath { get; }
     public bool LimitReached => Volatile.Read(ref _limitReached) == 1;
 
+    internal static int GetSafeWriteLength(long currentLength, int requestedBytes)
+    {
+        if (currentLength < 0 || requestedBytes <= 0 || currentLength >= MaxRecordingBytes)
+            return 0;
+        var remaining = MaxRecordingBytes - currentLength;
+        var bytesToWrite = (int)Math.Min(requestedBytes, remaining);
+        // Mono 16-bit PCM requires complete two-byte samples.
+        return bytesToWrite - bytesToWrite % 2;
+    }
+
     public CloudSpeechRecorder(int deviceNumber)
     {
         FilePath = Path.Combine(Path.GetTempPath(), $"shadow-voice-{Guid.NewGuid():N}.wav");
@@ -47,10 +57,7 @@ internal sealed class CloudSpeechRecorder : IDisposable
         {
             if (_disposed || e.BytesRecorded <= 0 || LimitReached) return;
 
-            var remaining = Math.Max(0, MaxRecordingBytes - (int)_writer.Length);
-            // Mono 16-bit PCM requires complete two-byte samples.
-            var bytesToWrite = Math.Min(e.BytesRecorded, remaining);
-            bytesToWrite -= bytesToWrite % 2;
+            var bytesToWrite = GetSafeWriteLength(_writer.Length, e.BytesRecorded);
             if (bytesToWrite > 0)
                 _writer.Write(e.Buffer, 0, bytesToWrite);
             _writer.Flush();
