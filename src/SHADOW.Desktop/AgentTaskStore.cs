@@ -175,7 +175,7 @@ internal sealed class AgentTaskStore
     }
 
     private static DateTimeOffset ParseUtc(string value) =>
-        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
             ? parsed
             : DateTimeOffset.UtcNow;
 
