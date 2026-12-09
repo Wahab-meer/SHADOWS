@@ -940,16 +940,16 @@ internal sealed class AgentToolEngine
                 .GetAwaiter().GetResult();
             WriteAudit("completed", "apply_fix_and_verify.build", buildTarget);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException or OperationCanceledException)
         {
-            WriteAudit("failed", "apply_fix_and_verify.build", buildTarget);
+            WriteAudit(ex is OperationCanceledException ? "cancelled" : "failed", "apply_fix_and_verify.build", buildTarget);
             var details = Limit(ex.Message, 10000);
             string diagnostics;
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(details, workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied, but build failed. One reviewed retry may be proposed if available. No test was run. Recoverable backup: " +
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied, but build failed or was cancelled. One reviewed retry may be proposed if available. No test was run. Recoverable backup: " +
                 edit.BackupPath + Environment.NewLine + diagnostics);
         }
 
@@ -980,15 +980,15 @@ internal sealed class AgentToolEngine
                 Environment.NewLine + buildOutput + Environment.NewLine + testOutput +
                 (artifacts.Count > 0 ? Environment.NewLine + "Verified artifacts:" + Environment.NewLine + string.Join(Environment.NewLine, artifacts) : ""));
         }
-        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException)
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or JsonException or OperationCanceledException)
         {
-            WriteAudit("failed", "apply_fix_and_verify.test", testTarget);
+            WriteAudit(ex is OperationCanceledException ? "cancelled" : "failed", "apply_fix_and_verify.test", testTarget);
             string diagnostics;
             try { diagnostics = BuildDiagnosticAnalyzer.AnalyzeWithWorkspace(Limit(ex.Message, 10000), workspace); }
             catch (Exception analysisError) when (analysisError is ArgumentException or IOException or UnauthorizedAccessException)
             { diagnostics = "Diagnostic inspection could not complete: " + Limit(analysisError.Message, 300); }
             _codingRetryGuard.CompleteVerification(false);
-            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied; build succeeded but tests failed. One reviewed retry may be proposed if available. No automatic second edit was made. Recoverable backup: " +
+            return AgentToolResult.Failure("Repair proposal " + proposal.Attempt + " was applied; build succeeded but tests failed or were cancelled. One reviewed retry may be proposed if available. No automatic second edit was made. Recoverable backup: " +
                 edit.BackupPath + Environment.NewLine + diagnostics);
         }
     }
