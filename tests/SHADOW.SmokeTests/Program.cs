@@ -131,6 +131,27 @@ var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewG
 try
 {
     Directory.CreateDirectory(tempDirectory);
+    var videoWorkspace = Path.Combine(tempDirectory, "video-edit");
+    Directory.CreateDirectory(videoWorkspace);
+    var videoInput = Path.Combine(videoWorkspace, "source.mov");
+    await File.WriteAllBytesAsync(videoInput, new byte[] { 0, 1, 2, 3 });
+    var videoPlan = VideoClipEditor.CreatePlan(tempDirectory, Path.Combine("video-edit", "source.mov"),
+        Path.Combine("video-edit", "clip.mp4"), 1.25, 20, @"C:\Tools\ffmpeg.exe");
+    Check(videoPlan.StartInfo.FileName == @"C:\Tools\ffmpeg.exe" &&
+          videoPlan.StartInfo.ArgumentList.Contains("-ss") &&
+          videoPlan.StartInfo.ArgumentList.Contains("1.25") &&
+          videoPlan.StartInfo.ArgumentList.Contains("-n") &&
+          videoPlan.OutputPath.EndsWith("clip.mp4", StringComparison.OrdinalIgnoreCase),
+        "creative video export builds a fixed no-overwrite ffmpeg clip plan inside the workspace");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => VideoClipEditor.CreatePlan(tempDirectory, "../outside.mov",
+            Path.Combine("video-edit", "clip.mp4"), 0, 10, @"C:\Tools\ffmpeg.exe")),
+        "creative video export rejects source paths outside the workspace");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => VideoClipEditor.CreatePlan(tempDirectory, Path.Combine("video-edit", "source.mov"),
+            Path.Combine("video-edit", "clip.mp4"), 0, 301, @"C:\Tools\ffmpeg.exe")),
+        "creative video export bounds each render to five minutes");
+
     var safeSvg = """
         <svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">
           <defs><linearGradient id="paint"><stop offset="0" stop-color="#3366ff" /></linearGradient></defs>
