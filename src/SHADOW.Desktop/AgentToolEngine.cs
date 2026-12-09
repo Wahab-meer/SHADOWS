@@ -1452,7 +1452,8 @@ internal sealed class AgentToolEngine
         if (!WriteAudit("approved", "run_dotnet_build", target))
             return AgentToolResult.Failure("Action blocked because the audit log could not be written.");
         _progressReporter?.Invoke("Approved .NET build/test starting");
-        var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", _cancellationToken)
+        var output = AgentWorkspaceService.RunDotnetAsync(workspace, projectPath, command == "test", _cancellationToken,
+            _progressReporter is null ? null : message => _progressReporter(message))
             .GetAwaiter().GetResult();
         _progressReporter?.Invoke(".NET build/test finished");
         WriteAudit("completed", "run_dotnet_build", target);
