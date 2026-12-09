@@ -26,6 +26,7 @@ internal sealed class CloudSpeechTranscriptionService
         string apiBaseUrl,
         string apiKey,
         string model,
+        string speechCulture = "ur-PK",
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(wavPath))
@@ -49,7 +50,8 @@ internal sealed class CloudSpeechTranscriptionService
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(model), "model");
-        form.Add(new StringContent("ur"), "language");
+        var languageCode = SpeechLanguageSupport.ToTranscriptionLanguageCode(speechCulture);
+        form.Add(new StringContent(languageCode), "language");
         await using var audioStream = File.OpenRead(wavPath);
         using var audioContent = new StreamContent(audioStream);
         audioContent.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
