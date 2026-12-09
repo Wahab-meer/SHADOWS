@@ -146,7 +146,7 @@ A checked item means code or workflow configuration exists; it does not mean a d
 - [x] Add committed task-state change notifications and a modeless Sub Agents monitor that auto-refreshes alongside an active chat
 - [x] Add guarded individual cancellation only for an explicit allow-list of active, pure read-only Research tools; browser navigation, toolchain discovery, and write-capable tasks are excluded
 - [x] Show truthful execution-stage labels in task history and dependency cards; do not invent percentage completion while tools lack measured progress callbacks
-- [x] Forward transient, generic build lifecycle notices from approved specialist builds to the Sub Agents monitor; raw process output is never sent to the monitor or persisted
+- [x] Forward transient, generic lifecycle notices from approved project and .NET builds to the Sub Agents monitor; process output is bounded, raw lines are never sent to the monitor or persisted
 - [ ] Add percentage progress stages and safe, operation-aware cancellation for write-capable work
 - [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
 - [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
