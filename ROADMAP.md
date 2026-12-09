@@ -131,3 +131,16 @@
 - [ ] Evaluate a separate legacy branch only if XP/Vista/7/8 support remains a requirement
 
 A checked item means code or workflow configuration exists; it does not mean a downloadable installer or real-device test is verified. GitHub CI is not a substitute for testing on the user's own computers.
+
+
+## Milestone 11 — Multi-Agent SHADOW (planned; architecture documented)
+- [ ] Define typed agent profile, capability, task, result, approval, and audit contracts
+- [ ] Add a bounded Main SHADOW orchestrator and task coordinator behind service interfaces
+- [ ] Add deterministic routing, dependency, concurrency, cancellation, timeout, retry, and restart-recovery tests
+- [ ] Wrap existing research/browser, coding, file/document, computer, and testing tools as scoped specialist profiles
+- [ ] Add persisted Sub Agents and Tasks views driven by real coordinator state
+- [ ] Add Visual Hub for plans and task dependencies with truthful execution status
+- [ ] Add creative/video/graphic specialist adapters only when supported providers/tools and output verification exist
+- [ ] Measure CPU/RAM impact on the 4 GB target PC; do not run a separate local LLM per specialist
+
+See [Multi-Agent Architecture](docs/MULTI-AGENT-ARCHITECTURE.md) for the design, safety boundaries, initial five-agent roster, delivery phases, and acceptance gates. This milestone is a plan; no general multi-agent runtime is claimed to exist yet.
