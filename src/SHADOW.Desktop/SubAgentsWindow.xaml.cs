@@ -40,7 +40,7 @@ public partial class SubAgentsWindow : Window
     private void TaskProgressChanged(object? sender, AgentTaskProgressEventArgs e)
     {
         if (!IsVisible) return;
-        void Update() => TaskCountText.Text = $"Live · {e.Message}";
+        void Update() => TaskLiveProgressText.Text = $"Live · {e.Message}";
         if (Dispatcher.CheckAccess()) Update();
         else Dispatcher.BeginInvoke(new Action(Update));
     }
