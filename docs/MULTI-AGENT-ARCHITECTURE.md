@@ -1,6 +1,6 @@
 # SHADOW Multi-Agent Architecture
 
-Status: approved architectural direction; implementation is planned, not yet present in the application.
+Status: architecture and a minimal coordinator foundation are present; production orchestration and application integration remain incomplete.
 
 ## Goal
 
@@ -95,4 +95,4 @@ A phase is complete only when:
 
 ## Current truth
 
-The repository now includes typed specialist profile/task/result contracts, five default role profiles, and an initial approval-gated coordinator that only dispatches to explicitly registered handlers, bounds each delegation to five tasks, and serializes write-capable work. Smoke-test cases have been added for successful delegation, denied approval, unknown agents, task limits, missing handlers, and failed handlers; they have not yet been executed in a Windows build. This is an initial coordinator foundation, not a complete production orchestrator. Capability-specific tool adapters, natural-language task planning/routing, dependency graphs, true concurrent read-only execution, persistent task history/restart recovery, cancellation UI, Sub Agents dashboard, and Visual Hub remain outstanding. The specialist profiles currently have no production handlers wired to the existing application tools, so they must not be presented as operational agents yet. Video editing and mobile remote control also remain unimplemented.
+The repository now includes typed specialist profile/task/result contracts, five default role profiles, and an initial approval-gated coordinator that only dispatches to explicitly registered handlers, bounds each delegation to five tasks, runs approved tasks within a configurable limit of two, and serializes write-capable work. Smoke-test cases have been added for successful delegation, bounded concurrent read-only execution, denied approval, unknown agents, task limits, missing handlers, and failed handlers; they have not yet been executed in a Windows build. This is an initial coordinator foundation, not a complete production orchestrator. Capability-specific tool adapters, natural-language task planning/routing, dependency graphs, persistent task history/restart recovery, cancellation UI, Sub Agents dashboard, and Visual Hub remain outstanding. The specialist profiles currently have no production handlers wired to the existing application tools, so they must not be presented as operational agents yet. Video editing and mobile remote control also remain unimplemented.
