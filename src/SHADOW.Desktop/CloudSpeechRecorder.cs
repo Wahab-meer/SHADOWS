@@ -12,6 +12,7 @@ internal sealed class CloudSpeechRecorder : IDisposable
     private bool _disposed;
     private bool _started;
     private int _limitReached;
+    private int _stopRequested;
 
     internal const int MaxRecordingBytes = 24 * 1024 * 1024;
 
@@ -73,11 +74,18 @@ internal sealed class CloudSpeechRecorder : IDisposable
             // will complete StopAsync and preserve a valid, bounded WAV file.
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                try { _capture.StopRecording(); }
-                catch (ObjectDisposedException) { }
-                catch (InvalidOperationException) { }
+                RequestStopRecording();
             });
         }
+    }
+
+    private void RequestStopRecording()
+    {
+        if (Interlocked.Exchange(ref _stopRequested, 1) != 0)
+            return;
+        try { _capture.StopRecording(); }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
     }
 
     private void Capture_RecordingStopped(object? sender, StoppedEventArgs e)
@@ -93,7 +101,7 @@ internal sealed class CloudSpeechRecorder : IDisposable
     {
         if (_started && !_stopped.Task.IsCompleted)
         {
-            _capture.StopRecording();
+            RequestStopRecording();
             await _stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
         }
         lock (_gate)
@@ -115,7 +123,7 @@ internal sealed class CloudSpeechRecorder : IDisposable
         {
             if (_started && !_stopped.Task.IsCompleted)
             {
-                _capture.StopRecording();
+                RequestStopRecording();
                 _stopped.Task.Wait(TimeSpan.FromSeconds(2));
             }
         }
