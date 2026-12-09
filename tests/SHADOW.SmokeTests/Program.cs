@@ -1497,6 +1497,58 @@ Check(delegated.Count == 2 && delegated.All(task => task.Status == AgentTaskStat
 Check(coordinator.GetTasks().Count == 2 &&
       coordinator.GetTasks().All(task => !string.IsNullOrWhiteSpace(task.Result)),
     "agent coordinator exposes task history and verified handler output");
+var dependencyOrder = new System.Collections.Concurrent.ConcurrentQueue<string>();
+var dependencyHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, token) =>
+    {
+        token.ThrowIfCancellationRequested();
+        dependencyOrder.Enqueue(task.Description);
+        return Task.FromResult(AgentExecutionResult.Completed(task.Description));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var dependencyCoordinator = new AgentCoordinator(agentProfiles, dependencyHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var dependencyResults = await dependencyCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("programmer", "Build after analysis", TaskKey: "build", DependsOn: new[] { "analyze" }),
+    new AgentDelegationRequest("research", "Analyze project", TaskKey: "analyze"),
+    new AgentDelegationRequest("research", "Independent reference lookup", TaskKey: "reference")
+});
+var dependencyExecutionOrder = dependencyOrder.ToArray();
+Check(dependencyResults.All(task => task.Status == AgentTaskStatus.Succeeded) &&
+      Array.IndexOf(dependencyExecutionOrder, "Analyze project") < Array.IndexOf(dependencyExecutionOrder, "Build after analysis"),
+    "agent coordinator runs dependent tasks only after all prerequisites succeed while keeping independent tasks runnable");
+
+var failedDependencyCalls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+var failedDependencyHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, _) =>
+    {
+        failedDependencyCalls.Enqueue(task.Description);
+        return Task.FromResult(task.Description == "Fail prerequisite"
+            ? AgentExecutionResult.Failed("controlled prerequisite failure")
+            : AgentExecutionResult.Completed("unexpected dependent execution"));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var failedDependencyCoordinator = new AgentCoordinator(agentProfiles, failedDependencyHandlers, (_, _) => true, taskStore: coordinatorTaskStore);
+var failedDependencyResults = await failedDependencyCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("research", "Fail prerequisite", TaskKey: "prerequisite"),
+    new AgentDelegationRequest("testing", "Must be skipped", TaskKey: "dependent", DependsOn: new[] { "prerequisite" })
+});
+Check(failedDependencyResults.Single(task => task.Description == "Fail prerequisite").Status == AgentTaskStatus.Failed &&
+      failedDependencyResults.Single(task => task.Description == "Must be skipped").Status == AgentTaskStatus.Cancelled &&
+      failedDependencyCalls.Count == 1,
+    "agent coordinator cancels dependent tasks when a prerequisite fails and never invokes their handlers");
+
+await CheckThrowsAsync<ArgumentException>(
+    () => dependencyCoordinator.DelegateAsync(new[]
+    {
+        new AgentDelegationRequest("research", "Cycle A", TaskKey: "cycle-a", DependsOn: new[] { "cycle-b" }),
+        new AgentDelegationRequest("research", "Cycle B", TaskKey: "cycle-b", DependsOn: new[] { "cycle-a" })
+    }),
+    "agent coordinator rejects cyclic task dependencies before persisting or executing tasks");
+
 var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false, taskStore: coordinatorTaskStore);
 var denied = await deniedCoordinator.DelegateAsync(new[] { ("programmer", "Modify a source file.") });
 Check(denied.Single().Status == AgentTaskStatus.Cancelled &&
