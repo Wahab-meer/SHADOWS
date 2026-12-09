@@ -1810,7 +1810,19 @@ var durableTaskStore = new AgentTaskStore(coordinatorTaskStoreDirectory);
 var interruptedTask = new AgentTask(
     Guid.NewGuid().ToString("N"), "research", "Simulate a task interrupted by app restart",
     AgentTaskStatus.Running, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-durableTaskStore.SaveTask(interruptedTask);
+var historyNotifications = 0;
+EventHandler historyChanged = (_, _) => historyNotifications++;
+AgentTaskStore.TaskHistoryChanged += historyChanged;
+try
+{
+    durableTaskStore.SaveTask(interruptedTask);
+}
+finally
+{
+    AgentTaskStore.TaskHistoryChanged -= historyChanged;
+}
+Check(historyNotifications == 1,
+    "task store notifies an open monitor after each committed lifecycle update");
 var privacyTask = new AgentTask(
     Guid.NewGuid().ToString("N"), "files",
     "Task: Read private document containing user data\nTool: read_text_file",
