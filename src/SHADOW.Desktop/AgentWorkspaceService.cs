@@ -143,7 +143,15 @@ internal static class AgentWorkspaceService
         var output = (await stdout) + Environment.NewLine + (await stderr);
         if (output.Length > 12000) output = output[..12000] + Environment.NewLine + "[output truncated]";
         progress?.Invoke(test ? ".NET tests finished" : ".NET build finished");
-        return $"dotnet {(test ? "test" : "build")} exit code: {process.ExitCode}{Environment.NewLine}{output}";
+        return FormatDotnetResult(test, process.ExitCode, output);
+    }
+
+    internal static string FormatDotnetResult(bool test, int exitCode, string output)
+    {
+        var command = test ? "test" : "build";
+        if (exitCode != 0)
+            throw new InvalidOperationException($"dotnet {command} failed with exit code {exitCode}.{Environment.NewLine}{Limit(output, 1600)}");
+        return $"dotnet {command} exit code: 0{Environment.NewLine}{output}";
     }
 
     private static async Task<string> ReadBoundedOutputAsync(StreamReader reader, int limit, Action? onOutput)
