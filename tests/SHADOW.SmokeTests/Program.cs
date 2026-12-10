@@ -2253,6 +2253,44 @@ try
           dependencyDelegation.Message.Contains("Research Agent [Succeeded]") &&
           dependencyDelegation.Message.Contains("Testing Agent [Succeeded]"),
         "chat delegation parser accepts task IDs and runs specialist prerequisites before dependents");
+
+    var resultHandoffDelegation = specialistEngine.Execute("delegate_specialist_tasks", JsonSerializer.Serialize(new
+    {
+        tasks = new object[]
+        {
+            new
+            {
+                agent_id = "programmer",
+                task_id = "review",
+                depends_on = new[] { "project-summary" },
+                description = "Review build notes using the research result",
+                tool_name = "review_failed_fix",
+                arguments = new
+                {
+                    workspace = specialistWorkspace,
+                    output = "Build completed; no compiler diagnostics were emitted.",
+                    previous_change_summary = "placeholder"
+                },
+                result_inputs = new[]
+                {
+                    new { from_task = "project-summary", to_argument = "previous_change_summary" }
+                }
+            },
+            new
+            {
+                agent_id = "research",
+                task_id = "project-summary",
+                description = "Summarize the requested Windows project",
+                tool_name = "analyze_project_request",
+                arguments = new { request = "Create a small Windows desktop calculator" }
+            }
+        }
+    }));
+    Check(resultHandoffDelegation.IsSuccess &&
+          resultHandoffDelegation.Message.Contains("Previous reviewed change:") &&
+          resultHandoffDelegation.Message.Contains("Windows", StringComparison.OrdinalIgnoreCase) &&
+          !resultHandoffDelegation.Message.Contains("Previous reviewed change: placeholder"),
+        "specialist delegation passes a successful prerequisite result into a dependent tool's existing string argument");
     var computerDelegation = specialistEngine.Execute("delegate_specialist_tasks", """
         {"tasks":[{"agent_id":"computer","description":"Inspect current SHADOW browser tabs","tool_name":"browser_list_tabs","arguments":{}}]}
         """);
