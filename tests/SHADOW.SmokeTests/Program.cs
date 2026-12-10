@@ -1044,15 +1044,22 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
-    Check(AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "analyze_project_request") &&
-          AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "analyze_build_diagnostics") &&
-          AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "search_course_lessons") &&
-          !AgentToolEngine.IsSafeReadOnlyCancellationTool("programmer", "analyze_build_diagnostics") &&
-          !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "discover_toolchains") &&
-          !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "browser_navigate") &&
-          !AgentToolEngine.IsSafeReadOnlyCancellationTool("computer", "browser_read_page") &&
-          !AgentToolEngine.IsSafeReadOnlyCancellationTool("files", "search_files"),
-        "individual cancellation allow-list is restricted to approved read-only Research tools");
+    var safeCancellationTools = new[]
+    {
+        "analyze_project_request", "search_learned_skills", "search_course_lessons",
+        "search_course_progress", "search_skill_practice", "list_skill_versions",
+        "inspect_build_diagnostic_source", "analyze_build_diagnostics"
+    };
+    Check(safeCancellationTools.All(tool =>
+              AgentToolEngine.IsSafeReadOnlyCancellationTool("research", tool)) &&
+          new[] { "discover_toolchains", "browser_navigate", "browser_read_page", "browser_list_tabs",
+              "create_workspace_file", "apply_workspace_edit", "apply_fix_and_verify",
+              "run_dotnet_build", "open_browser", "launch_app" }
+              .All(tool => !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", tool)) &&
+          new[] { "programmer", "computer", "files", "testing" }
+              .All(role => safeCancellationTools.All(tool =>
+                  !AgentToolEngine.IsSafeReadOnlyCancellationTool(role, tool))),
+        "individual cancellation allow-list includes only the exact read-only Research tools and denies browser, write, and other specialist roles");
 
     var progressTask = new AgentTask(
         "progress-smoke-task", "research", "Progress correlation smoke test",
