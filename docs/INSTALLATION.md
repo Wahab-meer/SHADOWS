@@ -30,6 +30,14 @@ Cloud AI, online speech recognition, and cloud speech synthesis need a compatibl
 
 On PCs with a .NET runtime memory limit of 6 GiB or less, SHADOW automatically limits specialist read-only concurrency to one task to reduce memory pressure. On a 4 GB PC, close other heavy applications and avoid running browser automation and builds at the same time. This is a conservative scheduling safeguard, not a substitute for real-device performance testing.
 
+### 4 GB RAM operating guidance
+
+- SHADOW does not start microphone capture, speech recognition, or a Playwright-controlled browser when the main dashboard opens. Voice components are initialized only when you open the Voice window or start a voice action; the controlled browser is created only when a browser action is requested.
+- Keep only one heavy activity active at a time: use either browser automation or a project build, not both. Close the SHADOW browser session when finished so its browser processes and page memory can be released.
+- Chat restores at most the latest 200 messages in the visible conversation window. Older messages remain in local history storage; switch to a shorter conversation if the UI becomes sluggish.
+- For the lightest session, start SHADOW, open AI Chat only when needed, use cloud AI rather than attempting a local language model, and close Voice/Browser windows or sessions after use.
+- These are operating recommendations based on the current code paths, not measured RAM figures. Actual idle and peak memory use still needs to be measured on the target 4 GB Windows 11 PC.
+
 ## Voice setup and privacy
 
 - Select an input language and microphone in **Settings** or the Voice window.
