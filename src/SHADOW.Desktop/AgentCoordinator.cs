@@ -334,8 +334,10 @@ internal sealed class AgentCoordinator
         {
             if (!tasksByKey.TryGetValue(mapping.FromTask, out var prerequisite) ||
                 !_tasks.TryGetValue(prerequisite.Id, out var completed) ||
+                completed.Status != AgentTaskStatus.Succeeded ||
+                completed.RequiresUserAction ||
                 string.IsNullOrEmpty(completed.Result))
-                throw new InvalidOperationException($"Prerequisite '{mapping.FromTask}' produced no result to hand off.");
+                throw new InvalidOperationException($"Prerequisite '{mapping.FromTask}' produced no successful, user-independent result to hand off.");
             if (!arguments.TryGetPropertyValue(mapping.ToArgument, out var existing) ||
                 existing is null || existing.GetValueKind() != JsonValueKind.String)
                 throw new InvalidOperationException($"Result input target '{mapping.ToArgument}' is not an existing string argument.");
