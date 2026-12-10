@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -106,6 +107,43 @@ internal sealed class ChatHistoryStore
         while (await reader.ReadAsync()) messages.Add(new ChatMessage(reader.GetString(0), reader.GetString(1)));
         messages.Reverse();
         return messages;
+    }
+
+    public async Task<int> ExportToFileAsync(string conversationId, string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new ArgumentException("An export path is required.", nameof(filePath));
+
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Role, Content FROM ConversationMessages
+            WHERE ConversationId=$id ORDER BY Id ASC;
+            """;
+        command.Parameters.AddWithValue("$id", conversationId);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        await using var writer = new StreamWriter(filePath, false, new UTF8Encoding(false));
+        await writer.WriteLineAsync("# SHADOW conversation export");
+        await writer.WriteLineAsync();
+        await writer.WriteLineAsync($"Exported: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        await writer.WriteLineAsync();
+
+        var count = 0;
+        while (await reader.ReadAsync())
+        {
+            var role = reader.GetString(0);
+            await writer.WriteLineAsync(role == "user" ? "## You" : "## SHADOW");
+            await writer.WriteLineAsync();
+            await writer.WriteLineAsync(reader.GetString(1));
+            await writer.WriteLineAsync();
+            await writer.WriteLineAsync("---");
+            await writer.WriteLineAsync();
+            count++;
+        }
+
+        await writer.FlushAsync();
+        return count;
     }
 
     public async Task SaveAsync(string conversationId, IReadOnlyCollection<ChatMessage> messages)
