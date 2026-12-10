@@ -1790,6 +1790,32 @@ Check(deniedPrerequisiteResults.All(task => task.Status == AgentTaskStatus.Cance
       deniedPrerequisiteCalls.IsEmpty,
     "agent coordinator cancels dependent tasks when a prerequisite is denied without invoking handlers");
 
+var handoffDependentCalls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+var handoffDependencyHandlers = agentProfiles.ToDictionary(
+    profile => profile.Id,
+    profile => (Func<AgentTask, string?, CancellationToken, Task<AgentExecutionResult>>)((task, _, _) =>
+    {
+        handoffDependentCalls.Enqueue(task.Description);
+        return Task.FromResult(task.Description == "Pause for human verification"
+            ? AgentExecutionResult.Completed("Waiting for user verification.", requiresUserAction: true)
+            : AgentExecutionResult.Completed("Should not run."));
+    }),
+    StringComparer.OrdinalIgnoreCase);
+var handoffDependencyCoordinator = new AgentCoordinator(agentProfiles, handoffDependencyHandlers,
+    (_, _) => true, taskStore: coordinatorTaskStore);
+var handoffDependencyResults = await handoffDependencyCoordinator.DelegateAsync(new[]
+{
+    new AgentDelegationRequest("computer", "Pause for human verification", TaskKey: "human-check"),
+    new AgentDelegationRequest("testing", "Do not continue before verification", TaskKey: "after-check",
+        DependsOn: new[] { "human-check" })
+});
+var handoffDependent = handoffDependencyResults.Single(task => task.TaskKey == "after-check");
+Check(handoffDependencyResults.Single(task => task.TaskKey == "human-check").RequiresUserAction &&
+      handoffDependent.Status == AgentTaskStatus.Cancelled &&
+      handoffDependent.Error!.Contains("requires user action", StringComparison.OrdinalIgnoreCase) &&
+      handoffDependentCalls.Count == 1,
+    "agent coordinator blocks dependent tasks when a prerequisite hands control to the user");
+
 var deniedCoordinator = new AgentCoordinator(agentProfiles, agentHandlers, (_, _) => false, taskStore: coordinatorTaskStore);
 var denied = await deniedCoordinator.DelegateAsync(new[] { ("programmer", "Modify a source file.") });
 Check(denied.Single().Status == AgentTaskStatus.Cancelled &&
