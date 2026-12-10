@@ -40,6 +40,8 @@ Actual build and test ability depends on the project's framework, operating syst
 
 ## Speech recognition: current limitation
 
+The speech-language selector supports Urdu (Pakistan), English, Arabic, Spanish, French, German, Chinese, Japanese, and an **automatic detection** option for online transcription. Automatic detection omits the forced provider language field so the configured provider can identify Urdu, Roman Urdu, English, or mixed-language speech. It is available only through the optional online transcription path; local Windows recognition still requires one specific installed culture. Audio remains local until the user confirms the recording upload.
+
 The language selector in Settings records the requested speech language. Local recognition uses a Windows speech recognizer for that exact culture. The matching Windows speech component must be installed and available to the current user.
 
 If Urdu (Pakistan) recognition is not installed, SHADOW reports that it is unavailable; it must not quietly interpret Urdu as Hindi or English. This is an important limitation: **Urdu voice transcription and Urdu voice synthesis still need a dedicated Urdu-capable engine and verified tests on real Windows devices.** Selecting Urdu in Settings does not by itself install or create that engine.

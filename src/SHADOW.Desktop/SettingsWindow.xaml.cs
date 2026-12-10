@@ -40,10 +40,17 @@ public partial class SettingsWindow : Window
         {
             var recognizers = SpeechRecognitionEngine.InstalledRecognizers()
                 .Select(item => item.Culture.Name).ToArray();
-            var inputAvailable = SpeechLanguageSupport.IsRecognizerAvailable(inputCulture, recognizers);
-            SpeechInputAvailabilityText.Text = inputAvailable
-                ? $"Speech input: {inputCulture} recognizer is installed."
-                : $"Speech input: {inputCulture} recognizer is NOT installed. Local voice transcription will not work in this language yet.";
+            if (string.Equals(inputCulture, "auto", StringComparison.OrdinalIgnoreCase))
+            {
+                SpeechInputAvailabilityText.Text = "Speech input: online automatic detection can recognize Urdu, Roman Urdu, English, and mixed speech. Local Windows recognition requires one specific installed language.";
+            }
+            else
+            {
+                var inputAvailable = SpeechLanguageSupport.IsRecognizerAvailable(inputCulture, recognizers);
+                SpeechInputAvailabilityText.Text = inputAvailable
+                    ? $"Speech input: {inputCulture} recognizer is installed."
+                    : $"Speech input: {inputCulture} recognizer is NOT installed. Local voice transcription will not work in this language yet.";
+            }
         }
         catch (Exception ex)
         {

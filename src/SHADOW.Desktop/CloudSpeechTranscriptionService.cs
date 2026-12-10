@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -26,6 +27,7 @@ internal sealed class CloudSpeechTranscriptionService
         string apiBaseUrl,
         string apiKey,
         string model,
+        string recognitionCulture = "ur-PK",
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(wavPath))
@@ -49,7 +51,9 @@ internal sealed class CloudSpeechTranscriptionService
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(model), "model");
-        form.Add(new StringContent("ur"), "language");
+        var languageCode = ResolveLanguageCode(recognitionCulture);
+        if (languageCode is not null)
+            form.Add(new StringContent(languageCode), "language");
         await using var audioStream = File.OpenRead(wavPath);
         using var audioContent = new StreamContent(audioStream);
         audioContent.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
@@ -71,5 +75,31 @@ internal sealed class CloudSpeechTranscriptionService
             throw new InvalidDataException("The speech provider response did not contain a transcript.");
 
         return textElement.GetString()!.Trim();
+    }
+
+    internal static string? ResolveLanguageCode(string recognitionCulture)
+    {
+        if (string.IsNullOrWhiteSpace(recognitionCulture) ||
+            string.Equals(recognitionCulture.Trim(), "auto", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        try
+        {
+            var culture = CultureInfo.GetCultureInfo(recognitionCulture.Trim());
+
+            // .NET can materialize unknown culture names as custom cultures (LCID 4096)
+            // on some Windows globalization configurations. Those names are not
+            // reliable provider language identifiers, so reject them explicitly.
+            if (culture.Equals(CultureInfo.InvariantCulture) || culture.LCID == 4096 ||
+                string.IsNullOrWhiteSpace(culture.Name))
+                throw new CultureNotFoundException(nameof(recognitionCulture), recognitionCulture,
+                    "The requested culture is not a recognized language culture.");
+
+            return culture.TwoLetterISOLanguageName;
+        }
+        catch (CultureNotFoundException ex)
+        {
+            throw new ArgumentException("Choose a valid speech-recognition culture or Auto detect.", nameof(recognitionCulture), ex);
+        }
     }
 }

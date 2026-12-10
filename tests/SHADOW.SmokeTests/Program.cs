@@ -657,6 +657,11 @@ try
     Check(SpeechLanguageSupport.IsRecognizerAvailable("ur-PK", ["en-US", "ur-PK"]) &&
           !SpeechLanguageSupport.IsRecognizerAvailable("ur-PK", ["en-US", "hi-IN"]),
         "speech input availability requires an exact culture match and never treats Hindi as Urdu");
+    var settingsMarkup = File.ReadAllText(Path.Combine(
+        Directory.GetCurrentDirectory(), "src", "SHADOW.Desktop", "SettingsWindow.xaml"));
+    Check(settingsMarkup.Contains("Automatically detect speech language", StringComparison.Ordinal) &&
+          settingsMarkup.Contains("Tag=\"auto\"", StringComparison.Ordinal),
+        "speech settings expose automatic language detection for mixed Urdu and English speech");
     Check(SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US", "ur-PK"]) &&
           !SpeechLanguageSupport.IsVoiceAvailable("ur-PK", ["en-US"]),
         "speech output availability requires an installed voice for the requested culture");
@@ -947,6 +952,27 @@ try
     await CheckThrowsAsync<ArgumentException>(
         () => BrowserAutomationService.ValidatePublicWebAsync("http://127.0.0.1"),
         "browser request policy blocks loopback HTTP destinations");
+
+    var blockedBrowserAddresses = new[]
+    {
+        "0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
+        "172.16.0.1", "192.0.2.1", "192.168.1.1", "198.18.0.1",
+        "198.51.100.1", "203.0.113.1", "224.0.0.1", "240.0.0.1",
+        "::", "::1", "fc00::1", "fe80::1", "ff02::1", "2001:db8::1",
+        "2001:2::1", "2002::1", "::ffff:127.0.0.1", "::ffff:192.168.1.1"
+    };
+    foreach (var address in blockedBrowserAddresses)
+        Check(BrowserAutomationService.IsNonPublic(System.Net.IPAddress.Parse(address)),
+            $"browser destination policy blocks non-public address {address}");
+    Check(!BrowserAutomationService.IsNonPublic(System.Net.IPAddress.Parse("1.1.1.1")) &&
+          !BrowserAutomationService.IsNonPublic(System.Net.IPAddress.Parse("2606:4700:4700::1111")),
+        "browser destination policy allows representative public IPv4 and IPv6 addresses");
+    await CheckThrowsAsync<ArgumentException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("https://192.0.2.1"),
+        "browser request policy blocks IPv4 documentation/reserved ranges");
+    await CheckThrowsAsync<ArgumentException>(
+        () => BrowserAutomationService.ValidatePublicWebAsync("https://[::ffff:127.0.0.1]"),
+        "browser request policy blocks IPv4-mapped IPv6 loopback destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"http://127.0.0.1"}""").IsSuccess,
         "browser navigation still requires explicit approval for HTTP destinations");
     Check(!agentTools.Execute("browser_navigate", """{"url":"https://example.com"}""").IsSuccess,
@@ -1171,6 +1197,32 @@ try
             .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-urdu-model");
         Check(transcript == "السلام علیکم",
             "Urdu transcription returns the provider's Urdu text without language substitution");
+    }
+
+    Check(CloudSpeechTranscriptionService.ResolveLanguageCode("ur-PK") == "ur" &&
+          CloudSpeechTranscriptionService.ResolveLanguageCode("en-US") == "en" &&
+          CloudSpeechTranscriptionService.ResolveLanguageCode("auto") is null,
+        "speech transcription maps selected cultures to provider language codes and supports automatic detection");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => CloudSpeechTranscriptionService.ResolveLanguageCode("not-a-real-culture")),
+        "speech transcription rejects invalid recognition cultures before sending audio");
+
+    var autoDetectionHandler = new StubHttpMessageHandler(async request =>
+    {
+        var body = await request.Content!.ReadAsStringAsync();
+        Check(!body.Contains("name=\"language\"", StringComparison.OrdinalIgnoreCase),
+            "automatic speech detection omits the forced language field");
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"text\":\"Hello السلام\"}", System.Text.Encoding.UTF8, "application/json")
+        };
+    });
+    using (var autoClient = new HttpClient(autoDetectionHandler))
+    {
+        var mixedTranscript = await new CloudSpeechTranscriptionService(autoClient)
+            .TranscribeAsync(wavPath, "https://speech.example/v1", "test-api-key", "test-model", "auto");
+        Check(mixedTranscript == "Hello السلام",
+            "automatic transcription preserves mixed English and Urdu provider output");
     }
 
     var blockedHandler = new StubHttpMessageHandler(_ =>
