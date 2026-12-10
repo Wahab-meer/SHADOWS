@@ -34,7 +34,7 @@ On PCs with a .NET runtime memory limit of 6 GiB or less, SHADOW automatically l
 
 - SHADOW does not start microphone capture, speech recognition, or a Playwright-controlled browser when the main dashboard opens. Voice components are initialized only when you open the Voice window or start a voice action; the controlled browser is created only when a browser action is requested.
 - Keep only one heavy activity active at a time: use either browser automation or a project build, not both. Close the SHADOW browser session when finished so its browser processes and page memory can be released.
-- Chat loads at most the latest 200 messages from SQLite and keeps at most 200 message controls in the visible window. Older saved messages remain in the local SQLite history archive and are not loaded into the active chat window; clearing a conversation deletes its full history. The current chat export action exports only the active, loaded window, so full-archive export is not yet available.
+- Chat loads at most the latest 200 messages from SQLite and keeps at most 200 message controls in the visible window. Older saved messages remain in the local SQLite history archive and are not loaded into the active chat window. Export streams the full conversation archive to a file without loading the entire history into RAM; clearing a conversation deletes its full history.
 - For the lightest session, start SHADOW, open AI Chat only when needed, use cloud AI rather than attempting a local language model, and close Voice/Browser windows or sessions after use.
 - These are operating recommendations based on the current code paths, not measured RAM figures. Actual idle and peak memory use still needs to be measured on the target 4 GB Windows 11 PC.
 
