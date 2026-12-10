@@ -108,7 +108,7 @@
                 <Border DockPanel.Dock="Right" Background="#102A32" BorderBrush="#245C5B" BorderThickness="1" CornerRadius="14" Padding="11,7" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="7" Height="7" Fill="#67E7B4" Margin="0,0,7,0"/>
-                        <TextBlock Text="CORE STANDBY" Foreground="#8CEBC8" FontSize="9" FontWeight="Bold"/>
+                        <TextBlock x:Name="CoreStatusText" Text="IDLE / STANDBY" Foreground="#8CEBC8" FontSize="9" FontWeight="Bold"/>
                     </StackPanel>
                 </Border>
             </DockPanel>
@@ -139,14 +139,14 @@
                             <!-- Animated SHADOW core -->
                             <Grid Grid.Column="1" Width="280" Height="280" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Ellipse x:Name="OuterGlow" Width="250" Height="250" Fill="#123B63" Opacity="0.45" Effect="{x:Null}"/>
-                                <Ellipse Width="246" Height="246" Stroke="#28618B" StrokeThickness="1" Opacity=".8">
+                                <Ellipse x:Name="OuterRing" Width="246" Height="246" Stroke="#28618B" StrokeThickness="1" Opacity=".8">
                                     <Ellipse.RenderTransform><ScaleTransform x:Name="OuterScale" CenterX="123" CenterY="123"/></Ellipse.RenderTransform>
                                 </Ellipse>
-                                <Ellipse Width="205" Height="205" Stroke="#3E9BC9" StrokeThickness="1.4" Opacity=".85">
+                                <Ellipse x:Name="MiddleOuterRing" Width="205" Height="205" Stroke="#3E9BC9" StrokeThickness="1.4" Opacity=".85">
                                     <Ellipse.RenderTransform><ScaleTransform x:Name="MiddleScale" CenterX="102" CenterY="102"/></Ellipse.RenderTransform>
                                 </Ellipse>
                                 <Ellipse x:Name="MiddleRing" Width="158" Height="158" Stroke="#7BE5FF" StrokeThickness="1.5" Opacity=".8"/>
-                                <Ellipse Width="118" Height="118" Stroke="#9BEAFF" StrokeThickness="1">
+                                <Ellipse x:Name="CoreOrb" Width="118" Height="118" Stroke="#9BEAFF" StrokeThickness="1">
                                     <Ellipse.RenderTransform><ScaleTransform x:Name="CoreScale" CenterX="59" CenterY="59"/></Ellipse.RenderTransform>
                                     <Ellipse.Fill>
                                         <RadialGradientBrush>
@@ -157,7 +157,7 @@
                                     </Ellipse.Fill>
                                 </Ellipse>
                                 <TextBlock Text="S" FontSize="54" FontWeight="Light" Foreground="#E7FAFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <TextBlock Text="SHADOW CORE" FontSize="9" Foreground="#83CDEB" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="CoreStateText" Text="IDLE" FontSize="9" Foreground="#83CDEB" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
                             </Grid>
                         </Grid>
                     </Border>
@@ -226,11 +226,4 @@
             </StackPanel>
         </Border>
     </Grid>
-    <Window.Triggers>
-        <EventTrigger RoutedEvent="Loaded">
-            <BeginStoryboard Storyboard="{StaticResource OuterPulse}"/>
-            <BeginStoryboard Storyboard="{StaticResource MiddlePulse}"/>
-            <BeginStoryboard Storyboard="{StaticResource CorePulse}"/>
-        </EventTrigger>
-    </Window.Triggers>
 </Window>
