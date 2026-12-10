@@ -5,6 +5,8 @@ This log records verified repository changes and test evidence. A source change 
 ## 2026-12-11 — Startup diagnostics hardening
 
 ### Implemented
+- Corrected the dashboard Logs shortcut to open the existing read-only Audit Log window.
+- Disabled the Visual Hub, Soul Studio, Notes, and Tasks shortcuts until their actual workspaces exist, with tooltips explaining why; they no longer open unrelated modules.
 - Removed XAML `StartupUri` startup so the application controls and can report failures while creating/showing the main window.
 - Added application startup logging with runtime, OS, and process architecture metadata.
 - Added centralized handling/logging for WPF UI-thread, AppDomain, and unobserved task exceptions.
@@ -17,9 +19,12 @@ This log records verified repository changes and test evidence. A source change 
 - `587c404` — add startup and unhandled-exception reporting.
 - `153a5b9` — add safe stack-trace diagnostics and log-directory access.
 - `503a248` — test diagnostic logging and message redaction.
+- `c39b020` — route Logs to the actual audit viewer.
+- `86ad8da` — stop unfinished shortcuts from routing to Files, Settings, Memory, or Computer Control.
 
 ### Verification
 - Repository file contents were fetched again after each write and checked against the intended changes.
+- Source review confirmed the Audit Log window exists and is read-only; the dashboard now opens that window for Logs.
 - The latest previously recorded Windows build and release-package runs succeeded on earlier commits (`a2fd1e4`); they do **not** verify the startup changes above.
 - No Windows build, WPF launch, or smoke-test execution has yet been performed for the new commits in this session. This GitHub-only editing session has no Windows desktop runtime.
 - The user's local installation has not been tested.
