@@ -334,10 +334,12 @@ public partial class ChatWindow : Window
         PromptInput.IsEnabled = false;
         StatusText.Text = "Connecting to AI provider…";
         AppLog.Info("chat.request.started", $"model={model}");
+        AssistantRuntime.SetState(AssistantRuntimeState.Thinking);
 
         _requestCts = new CancellationTokenSource();
         var token = _requestCts.Token;
         var streamedText = new StringBuilder();
+        var terminalState = AssistantRuntimeState.Idle;
 
         try
         {
@@ -436,6 +438,7 @@ public partial class ChatWindow : Window
                     await SaveHistorySafelyAsync();
                     AddMessage("SHADOW", $"Provider error ({lastStatusCode}): {Limit(errorBody, 700)}", false);
                     StatusText.Text = "The provider returned an error.";
+                    terminalState = AssistantRuntimeState.Error;
                     return;
                 }
 
@@ -505,8 +508,10 @@ public partial class ChatWindow : Window
                     {
                         AppLog.Info("agent.tool.requested", $"tool={toolName}");
                         StatusText.Text = $"SHADOW is working on: {toolName} • You can stop the request at any time.";
+                        AssistantRuntime.SetState(AssistantRuntimeState.Working);
                         result = await Task.Run(() => toolEngine.Execute(toolName, arguments), token);
                         token.ThrowIfCancellationRequested();
+                        AssistantRuntime.SetState(AssistantRuntimeState.Thinking);
                         AppLog.Info("agent.tool.completed", $"tool={toolName} success={result.IsSuccess}");
                     }
 
@@ -546,6 +551,7 @@ public partial class ChatWindow : Window
         }
         catch (TaskCanceledException ex)
         {
+            terminalState = AssistantRuntimeState.Error;
             AppLog.Error("chat.request.timed_out", ex);
             RemoveLastUserMessage();
             await SaveHistorySafelyAsync();
@@ -554,6 +560,7 @@ public partial class ChatWindow : Window
         }
         catch (Exception ex)
         {
+            terminalState = AssistantRuntimeState.Error;
             AppLog.Error("chat.request.failed", ex);
             if (streamedText.Length > 0)
             {
@@ -578,6 +585,7 @@ public partial class ChatWindow : Window
             ClearHistoryButton.IsEnabled = true;
             PromptInput.IsEnabled = true;
             PromptInput.Focus();
+            AssistantRuntime.SetState(terminalState);
         }
     }
 
@@ -601,6 +609,7 @@ public partial class ChatWindow : Window
 
         var settings = AppSettingsStore.Load();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        AssistantRuntime.SetState(AssistantRuntimeState.Speaking);
         try
         {
             StatusText.Text = "Creating SHADOW's spoken reply…";
@@ -625,6 +634,10 @@ public partial class ChatWindow : Window
         {
             AppLog.Error("chat.voice.failed", ex);
             StatusText.Text = "Reply received, but voice playback failed: " + Limit(ex.Message, 180);
+        }
+        finally
+        {
+            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
         }
     }
 
