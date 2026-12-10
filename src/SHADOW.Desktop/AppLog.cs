@@ -21,7 +21,7 @@ internal static class AppLog
         var safeEvent = Clean(eventName);
         var safeDetails = Clean(details);
         var exceptionDetails = exception is null ? "" : Clean(exception.ToString());
-        var line = $"{DateTimeOffset.Now:O}\t{level}\t{safeEvent}\t{safeDetails}\t{exceptionType}{Environment.NewLine}";
+        var line = $"{DateTimeOffset.Now:O}\t{level}\t{safeEvent}\t{safeDetails}\t{exceptionDetails}{Environment.NewLine}";
 
         lock (Sync)
         {
