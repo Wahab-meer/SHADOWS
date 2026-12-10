@@ -141,6 +141,7 @@ A checked item means code or workflow configuration exists; it does not mean a d
 - [x] Add smoke coverage for each specialist role, allowed/denied delegation, tool allow-lists, browser handoff isolation, cancellation, timeout, read concurrency, write exclusivity, and output limits
 - [x] Persist specialist task lifecycle and plan metadata (plan ID, task key, prerequisite IDs) in the existing local SQLite database; cap history at 500 records, migrate earlier task-store schemas safely, and mark unfinished tasks as interrupted on process restart (raw tool arguments, task prompts, and tool outputs are not persisted)
 - [x] Add dependency-aware multi-step plans with unique task IDs, cycle/unknown-dependency validation, dependency-ready execution waves, and automatic cancellation when a prerequisite fails or is denied
+- [x] Add explicit, bounded result handoff from a successful direct prerequisite into an existing string argument of a dependent specialist tool; cap mappings and input size, treat transferred output as untrusted text, and keep outputs transient
 - [x] Add Sub Agents / task monitor with five specialist role cards, status counters, filters, and SQLite history showing plan IDs, prerequisite links, and lifecycle states
 - [x] Add graphical dependency view with task cards, prerequisite arrows, status colors, saved-plan selection, and execution-stage labels derived from actual lifecycle state
 - [x] Add committed task-state change notifications and a modeless Sub Agents monitor that auto-refreshes alongside an active chat
