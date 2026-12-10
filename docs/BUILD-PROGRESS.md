@@ -2,6 +2,47 @@
 
 This log records verified repository changes and test evidence. A source change is not considered runtime acceptance until the relevant Windows build, tests, and device checks pass.
 
+## 2026-12-11 — Branch CI and first Soul Studio vertical slice
+
+### Implemented
+- Enabled the Windows build workflow on pushes to `work/shadow-master-completion`, not only PRs targeting `main`.
+- Enabled x64/x86 release packaging on pushes to the completion branch, so installer artifacts can be produced from the working branch without merging to `main`.
+- Added per-branch Windows-build concurrency so newer commits supersede stale validation runs.
+- Added `SoulProfileStore` with local JSON persistence, a default SHADOW profile, create/edit/activate/delete operations, duplicate-name and voice validation, atomic file replacement, and protection against deleting the final profile.
+- Added a Soul Studio WPF window to create and edit a character's name, personality, response style, behaviour rules, avatar description, and spoken voice; it includes a profile preview.
+- Reconnected both Soul navigation shortcuts to the real Soul Studio window.
+- Injected the active profile into new chat system instructions; assistant replies use the profile name and an explicitly selected profile voice can override the Settings voice.
+- Added smoke-test coverage for profile persistence, active selection, prompt generation, duplicate names, invalid voices, deletion fallback, and last-profile protection.
+- Updated architecture and completion-audit documentation. Avatar appearance is still descriptive metadata; a dynamic avatar renderer is not implemented.
+
+### Commits on `work/shadow-master-completion`
+- `0b052e8` — run Windows build CI on the completion branch.
+- `a52835b` — run x64/x86 package workflow on the completion branch.
+- `80ff1dd` — add persistent character-profile storage.
+- `cd94bcc` — add Soul Studio editor UI.
+- `0dcb031` — implement Soul Studio profile editing and activation.
+- `1f6b903` — connect Soul navigation buttons.
+- `0b17aa0` — open Soul Studio from the desktop shell.
+- `761c0dd` — apply active Soul profile to chat and spoken replies.
+- `bfd6aa9` — add Soul profile persistence and validation smoke tests.
+- `151c400` — document Soul profile storage and integration.
+- `99fbec4` — update the completion audit.
+- `4924b9e` — keep one Windows build validation run per branch.
+
+### Verification
+- GitHub Actions successfully accepted the new branch triggers and started Windows build/package runs.
+- A Windows build for commit `761c0dd` reached the solution-build step; its final result was not yet available at the time of this log update.
+- Older queued package runs were superseded/cancelled as newer commits arrived. No installer from the latest Soul Studio source has been verified yet.
+- The latest commit still needs its own final Windows build, smoke-test, and x64/x86 packaging results.
+- This session has no local Windows desktop runtime; no local WPF launch or user's-PC verification has been performed.
+
+### Next work
+1. Verify the latest branch-head Windows build and smoke tests; fix any compile or test errors.
+2. Verify x64 and x86 publish/install artifacts and inspect installer contents.
+3. Add dynamic avatar/runtime-state presentation and further UI responsiveness checks.
+4. Audit provider/chat request behaviour, voice interruption/cancellation, skill execution, and browser workflow recovery against the acceptance gates.
+5. Complete clean-machine Windows installation/launch checks before calling release acceptance complete.
+
 ## 2026-12-11 — Startup diagnostics hardening
 
 ### Implemented
