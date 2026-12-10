@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace SHADOW.Desktop;
 
@@ -17,8 +19,110 @@ public partial class MainWindow : Window
         AppLog.Info("app.started");
         RefreshProviderStatus();
         _monitorTimer.Tick += (_, _) => RefreshSystemMetrics();
-        Loaded += (_, _) => { RefreshSystemMetrics(); _monitorTimer.Start(); };
-        Closed += (_, _) => _monitorTimer.Stop();
+        AssistantRuntime.StateChanged += AssistantRuntime_StateChanged;
+        Loaded += (_, _) =>
+        {
+            ApplyAssistantState(AssistantRuntime.Current);
+            RefreshSystemMetrics();
+            _monitorTimer.Start();
+        };
+        Closed += (_, _) =>
+        {
+            _monitorTimer.Stop();
+            AssistantRuntime.StateChanged -= AssistantRuntime_StateChanged;
+            StopCoreAnimations();
+        };
+    }
+
+    private void AssistantRuntime_StateChanged(AssistantRuntimeState state)
+    {
+        if (Dispatcher.CheckAccess())
+            ApplyAssistantState(state);
+        else
+            Dispatcher.BeginInvoke(() => ApplyAssistantState(state));
+    }
+
+    private void ApplyAssistantState(AssistantRuntimeState state)
+    {
+        if (!IsLoaded)
+            return;
+
+        StopCoreAnimations();
+
+        var (label, color) = state switch
+        {
+            AssistantRuntimeState.Listening => ("LISTENING", Color.FromRgb(92, 238, 190)),
+            AssistantRuntimeState.Thinking => ("THINKING", Color.FromRgb(99, 190, 255)),
+            AssistantRuntimeState.Speaking => ("SPEAKING", Color.FromRgb(177, 145, 255)),
+            AssistantRuntimeState.Working => ("WORKING", Color.FromRgb(255, 190, 100)),
+            AssistantRuntimeState.Error => ("ATTENTION", Color.FromRgb(255, 112, 126)),
+            _ => ("IDLE", Color.FromRgb(123, 215, 255))
+        };
+
+        var accent = new SolidColorBrush(color);
+        var glow = new SolidColorBrush(Color.FromArgb(105, color.R, color.G, color.B));
+        OuterRing.Stroke = accent;
+        MiddleOuterRing.Stroke = accent;
+        MiddleRing.Stroke = accent;
+        CoreOrb.Stroke = accent;
+        OuterGlow.Fill = glow;
+        CoreStateText.Text = label;
+        CoreStateText.Foreground = accent;
+        CoreStatusText.Text = state switch
+        {
+            AssistantRuntimeState.Idle => "IDLE / STANDBY",
+            AssistantRuntimeState.Listening => "MICROPHONE ACTIVE",
+            AssistantRuntimeState.Thinking => "PROCESSING REQUEST",
+            AssistantRuntimeState.Speaking => "VOICE OUTPUT",
+            AssistantRuntimeState.Working => "EXECUTING TASK",
+            _ => "CHECK REQUIRED"
+        };
+        CoreStatusText.Foreground = accent;
+
+        switch (state)
+        {
+            case AssistantRuntimeState.Idle:
+                StartCoreAnimation("OuterPulse", 0.42);
+                StartCoreAnimation("CorePulse", 0.45);
+                break;
+            case AssistantRuntimeState.Listening:
+                StartCoreAnimation("OuterPulse", 0.8);
+                StartCoreAnimation("MiddlePulse", 1.2);
+                break;
+            case AssistantRuntimeState.Thinking:
+                StartCoreAnimation("MiddlePulse", 1.45);
+                StartCoreAnimation("CorePulse", 1.35);
+                break;
+            case AssistantRuntimeState.Speaking:
+                StartCoreAnimation("OuterPulse", 1.35);
+                StartCoreAnimation("CorePulse", 1.2);
+                break;
+            case AssistantRuntimeState.Working:
+                StartCoreAnimation("OuterPulse", 0.7);
+                StartCoreAnimation("MiddlePulse", 0.85);
+                StartCoreAnimation("CorePulse", 1.1);
+                break;
+            case AssistantRuntimeState.Error:
+                OuterGlow.Opacity = 0.9;
+                break;
+        }
+    }
+
+    private void StartCoreAnimation(string resourceKey, double speed)
+    {
+        if (FindResource(resourceKey) is not Storyboard storyboard)
+            return;
+        storyboard.Begin(this, true);
+        storyboard.SetSpeedRatio(this, speed);
+    }
+
+    private void StopCoreAnimations()
+    {
+        foreach (var key in new[] { "OuterPulse", "MiddlePulse", "CorePulse" })
+        {
+            if (TryFindResource(key) is Storyboard storyboard)
+                storyboard.Stop(this);
+        }
     }
 
     private void RefreshProviderStatus()
