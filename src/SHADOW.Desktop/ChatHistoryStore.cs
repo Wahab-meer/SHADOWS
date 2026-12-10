@@ -112,35 +112,82 @@ internal sealed class ChatHistoryStore
     {
         await using var connection = await OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
-        await using (var delete = connection.CreateCommand())
+
+        var incoming = messages.TakeLast(200).ToList();
+        var persisted = new List<(long Id, ChatMessage Message)>();
+        await using (var read = connection.CreateCommand())
         {
-            delete.Transaction = (SqliteTransaction)transaction;
-            delete.CommandText = messages.Count == 0
-                ? "DELETE FROM ConversationMessages WHERE ConversationId=$id;"
-                : """
+            read.Transaction = (SqliteTransaction)transaction;
+            read.CommandText = """
+                SELECT Id, Role, Content FROM ConversationMessages
+                WHERE ConversationId=$id ORDER BY Id DESC LIMIT 200;
+                """;
+            read.Parameters.AddWithValue("$id", conversationId);
+            await using var reader = await read.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                persisted.Add((reader.GetInt64(0), new ChatMessage(reader.GetString(1), reader.GetString(2))));
+        }
+        persisted.Reverse();
+
+        if (incoming.Count == 0)
+        {
+            await using var clear = connection.CreateCommand();
+            clear.Transaction = (SqliteTransaction)transaction;
+            clear.CommandText = "DELETE FROM ConversationMessages WHERE ConversationId=$id;";
+            clear.Parameters.AddWithValue("$id", conversationId);
+            await clear.ExecuteNonQueryAsync();
+        }
+        else
+        {
+            var appendOverlap = 0;
+            var maxOverlap = Math.Min(persisted.Count, incoming.Count);
+            for (var length = maxOverlap; length > 0; length--)
+            {
+                var matches = true;
+                for (var i = 0; i < length; i++)
+                {
+                    var oldMessage = persisted[persisted.Count - length + i].Message;
+                    if (oldMessage != incoming[i]) { matches = false; break; }
+                }
+                if (matches) { appendOverlap = length; break; }
+            }
+
+            var commonPrefix = 0;
+            while (commonPrefix < maxOverlap && persisted[commonPrefix].Message == incoming[commonPrefix])
+                commonPrefix++;
+
+            var keepPersisted = appendOverlap >= commonPrefix
+                ? persisted.Count
+                : commonPrefix;
+
+            if (keepPersisted < persisted.Count)
+            {
+                await using var trim = connection.CreateCommand();
+                trim.Transaction = (SqliteTransaction)transaction;
+                trim.CommandText = """
                     DELETE FROM ConversationMessages
-                    WHERE ConversationId=$id
-                      AND Id IN (
-                          SELECT Id FROM ConversationMessages
-                          WHERE ConversationId=$id
-                          ORDER BY Id DESC LIMIT 200
-                      );
+                    WHERE ConversationId=$id AND Id >= $firstRemovedId;
                     """;
-            delete.Parameters.AddWithValue("$id", conversationId);
-            await delete.ExecuteNonQueryAsync();
+                trim.Parameters.AddWithValue("$id", conversationId);
+                trim.Parameters.AddWithValue("$firstRemovedId", persisted[keepPersisted].Id);
+                await trim.ExecuteNonQueryAsync();
+            }
+
+            var overlap = appendOverlap >= commonPrefix ? appendOverlap : commonPrefix;
+            foreach (var message in incoming.Skip(overlap))
+            {
+                await using var insert = connection.CreateCommand();
+                insert.Transaction = (SqliteTransaction)transaction;
+                insert.CommandText = "INSERT INTO ConversationMessages (ConversationId, Role, Content, CreatedUtc) VALUES ($id, $role, $content, $now);";
+                insert.Parameters.AddWithValue("$id", conversationId);
+                insert.Parameters.AddWithValue("$role", message.Role);
+                insert.Parameters.AddWithValue("$content", message.Content);
+                insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+                await insert.ExecuteNonQueryAsync();
+            }
         }
-        foreach (var message in messages.TakeLast(200))
-        {
-            await using var insert = connection.CreateCommand();
-            insert.Transaction = (SqliteTransaction)transaction;
-            insert.CommandText = "INSERT INTO ConversationMessages (ConversationId, Role, Content, CreatedUtc) VALUES ($id, $role, $content, $now);";
-            insert.Parameters.AddWithValue("$id", conversationId);
-            insert.Parameters.AddWithValue("$role", message.Role);
-            insert.Parameters.AddWithValue("$content", message.Content);
-            insert.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
-            await insert.ExecuteNonQueryAsync();
-        }
-        var firstUserText = messages.FirstOrDefault(x => x.Role == "user")?.Content?.Trim();
+
+        var firstUserText = incoming.FirstOrDefault(x => x.Role == "user")?.Content?.Trim();
         var suggestedTitle = string.IsNullOrWhiteSpace(firstUserText)
             ? "New conversation"
             : firstUserText.Length > 48 ? firstUserText[..48].TrimEnd() + "…" : firstUserText;
