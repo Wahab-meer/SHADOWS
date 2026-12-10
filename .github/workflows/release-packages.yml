@@ -59,6 +59,37 @@ jobs:
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" @compilerArgs installer/SHADOW.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Smoke-test installer install, reinstall, and uninstall
+        shell: pwsh
+        run: |
+          $installer = (Resolve-Path "installer/output/${{ matrix.installer }}.exe").Path
+          $installDir = Join-Path $env:RUNNER_TEMP "SHADOW-${{ matrix.rid }}"
+          $setupArguments = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-")
+          function Invoke-SetupProcess {
+            param([string]$Executable, [string[]]$Arguments)
+            $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+            $startInfo.FileName = $Executable
+            $startInfo.UseShellExecute = $false
+            foreach ($argument in $Arguments) { [void]$startInfo.ArgumentList.Add($argument) }
+            $process = [System.Diagnostics.Process]::Start($startInfo)
+            if ($null -eq $process) { throw "Could not start $Executable." }
+            $process.WaitForExit()
+            $exitCode = $process.ExitCode
+            $process.Dispose()
+            if ($exitCode -ne 0) { throw "$Executable failed with exit code $exitCode." }
+          }
+
+          Invoke-SetupProcess $installer ($setupArguments + @("/DIR=$installDir"))
+          $application = Join-Path $installDir "SHADOW.exe"
+          $uninstaller = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path -LiteralPath $application -PathType Leaf)) { throw "Installed SHADOW.exe was not found." }
+          if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw "Inno Setup uninstaller was not created." }
+
+          Invoke-SetupProcess $installer ($setupArguments + @("/DIR=$installDir"))
+          if (-not (Test-Path -LiteralPath $application -PathType Leaf)) { throw "SHADOW.exe is missing after reinstall." }
+
+          Invoke-SetupProcess $uninstaller $setupArguments
+          if (Test-Path -LiteralPath $application) { throw "SHADOW.exe remains after uninstall." }
       - name: Upload publish folder
         uses: actions/upload-artifact@v4
         with:
