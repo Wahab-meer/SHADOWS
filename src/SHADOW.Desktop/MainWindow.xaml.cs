@@ -11,6 +11,7 @@ namespace SHADOW.Desktop;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly HashSet<string> _activeCoreAnimations = [];
     private CpuTimes? _previousCpu;
 
     public MainWindow()
@@ -39,7 +40,7 @@ public partial class MainWindow : Window
         if (Dispatcher.CheckAccess())
             ApplyAssistantState(state);
         else
-            Dispatcher.BeginInvoke(() => ApplyAssistantState(state));
+            Dispatcher.BeginInvoke(new Action(() => ApplyAssistantState(state)));
     }
 
     private void ApplyAssistantState(AssistantRuntimeState state)
@@ -110,7 +111,8 @@ public partial class MainWindow : Window
 
     private void StartCoreAnimation(string resourceKey, double speed)
     {
-        if (FindResource(resourceKey) is not Storyboard storyboard)
+        if (FindResource(resourceKey) is not Storyboard storyboard ||
+            !_activeCoreAnimations.Add(resourceKey))
             return;
         storyboard.Begin(this, true);
         storyboard.SetSpeedRatio(this, speed);
@@ -120,7 +122,8 @@ public partial class MainWindow : Window
     {
         foreach (var key in new[] { "OuterPulse", "MiddlePulse", "CorePulse" })
         {
-            if (TryFindResource(key) is Storyboard storyboard)
+            if (_activeCoreAnimations.Remove(key) &&
+                TryFindResource(key) is Storyboard storyboard)
                 storyboard.Stop(this);
         }
     }
