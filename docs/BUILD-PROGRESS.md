@@ -21,6 +21,7 @@ This log records verified repository changes and test evidence. A source change 
 - `503a248` — test diagnostic logging and message redaction.
 - `c39b020` — route Logs to the actual audit viewer.
 - `86ad8da` — stop unfinished shortcuts from routing to Files, Settings, Memory, or Computer Control.
+- `63ddfcf` — record the navigation safety fixes and current verification limits.
 
 ### Verification
 - Repository file contents were fetched again after each write and checked against the intended changes.
@@ -31,9 +32,10 @@ This log records verified repository changes and test evidence. A source change 
 
 ### Next work
 1. Obtain a fresh Windows CI run for the current branch head and fix any compile/test failures.
-2. Correct the verified navigation mismatches without presenting unfinished Visual Hub or Soul pages as working features.
-3. Continue through the P0/P1 acceptance gates, then provider/chat, voice, character/skills, and bounded computer/browser workflows.
-4. Verify x64/x86 packages and clean-machine installation/launch on Windows before calling the release complete.
+2. Add deterministic tests for navigation route mapping and audit-window access; inspect remaining visible controls for misleading routes.
+3. Implement the missing Character/Soul profile workflow and connect persisted profile settings to actual chat behaviour.
+4. Continue through provider/chat, voice, skills, and bounded computer/browser acceptance gates.
+5. Verify x64/x86 packages and clean-machine installation/launch on Windows before calling the release complete.
 
 ## Current honest status
 Startup diagnostics are implemented in source but await fresh CI and real Windows launch verification. The full SHADOW product, feature acceptance gates, and final installer verification are not complete.
