@@ -17,7 +17,10 @@ internal sealed record AgentDelegationRequest(
     string? InputJson = null,
     string? TaskKey = null,
     IReadOnlyList<string>? DependsOn = null,
-    bool AllowIndividualCancellation = false);
+    bool AllowIndividualCancellation = false,
+    IReadOnlyList<AgentResultInput>? ResultInputs = null);
+
+internal sealed record AgentResultInput(string FromTask, string ToArgument);
 
 internal sealed record AgentTask(
     string Id,
