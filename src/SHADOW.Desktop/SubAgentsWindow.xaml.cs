@@ -119,6 +119,13 @@ public partial class SubAgentsWindow : Window
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var taskId in _liveProgressByTask.Keys.Where(id => !runningIds.Contains(id)).ToArray())
                 _liveProgressByTask.Remove(taskId);
+            var activeProgressTask = _allTasks.FirstOrDefault(task =>
+                task.Status == AgentTaskStatus.Running && _liveProgressByTask.ContainsKey(task.Id));
+            TaskLiveProgressText.Text = activeProgressTask is not null
+                ? $"Live · {AgentLabel(activeProgressTask.AgentId)} · {_liveProgressByTask[activeProgressTask.Id]}"
+                : _allTasks.Any(task => task.Status == AgentTaskStatus.Running)
+                    ? "Running · waiting for the next tool progress update"
+                    : "No live activity";
 
             _allRows = tasks.Select(task => new TaskHistoryRow(
                 task.AgentId switch
