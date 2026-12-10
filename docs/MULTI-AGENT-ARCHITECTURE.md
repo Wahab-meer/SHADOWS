@@ -58,7 +58,7 @@ The target baseline remains Windows 11, Intel Core i3 3rd generation, 4 GB RAM, 
 Use the supplied Stonic AI screenshot as a visual reference, not as a source of implementation claims. Add:
 - Main AI Core with listening/thinking/working/paused/error states.
 - Memory, Soul, Skills, and Settings entry points.
-- Sub Agents panel showing five specialist roles, status counters, filters, persisted task history, and a dependency view backed by stored plan metadata. It supports individual cancellation only for an explicit allow-list of active read-only Research tasks; write-capable and browser tasks are excluded. Activity notices are lifecycle messages, not percentage completion.
+- Sub Agents panel showing five specialist roles, status counters, filters, persisted task history, and a dependency view backed by stored plan metadata. It supports individual cancellation only for an explicit allow-list of active read-only Research tasks; write-capable and browser tasks are excluded. Smoke tests lock down both allowed and denied tool/role combinations. Activity notices are transient, task-correlated, limited to 120 characters, and never presented as percentage completion.
 - A full Visual Hub is not implemented; the current dependency view is a bounded first version.
 - Chats, Logs, Notes, and Tasks views.
 - Your World / Media Link only when their underlying data integrations are implemented.
