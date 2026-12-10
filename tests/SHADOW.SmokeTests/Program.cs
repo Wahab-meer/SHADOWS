@@ -24,6 +24,12 @@ Check(windowResourcesStart >= 0 && firstVisualElement >= 0 && windowResourcesSta
       mainWindowXaml.Contains("x:Key=\"NavButton\"", StringComparison.Ordinal),
     "main window declares NavButton and other window resources before visual elements that use StaticResource");
 
+var appStartupSource = await File.ReadAllTextAsync(Path.Combine("src", "SHADOW.Desktop", "App.xaml.cs"));
+Check(appStartupSource.Contains("DispatcherUnhandledException += OnDispatcherUnhandledException", StringComparison.Ordinal) &&
+      appStartupSource.Contains("AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException", StringComparison.Ordinal) &&
+      appStartupSource.Contains("app.dispatcher.unhandled", StringComparison.Ordinal),
+    "application registers startup/runtime crash logging and a user-visible diagnostic message");
+
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
