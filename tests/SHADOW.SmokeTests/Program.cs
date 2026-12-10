@@ -95,6 +95,36 @@ finally
         Directory.Delete(soulTestRoot, recursive: true);
 }
 
+var observedRuntimeStates = new List<AssistantRuntimeState>();
+void CaptureRuntimeState(AssistantRuntimeState state) => observedRuntimeStates.Add(state);
+AssistantRuntime.StateChanged += CaptureRuntimeState;
+try
+{
+    AssistantRuntime.SetState(AssistantRuntimeState.Thinking);
+    AssistantRuntime.SetState(AssistantRuntimeState.Thinking);
+    AssistantRuntime.SetState(AssistantRuntimeState.Working);
+    AssistantRuntime.SetState(AssistantRuntimeState.Speaking);
+    AssistantRuntime.SetState(AssistantRuntimeState.Listening);
+    AssistantRuntime.SetState(AssistantRuntimeState.Error);
+    AssistantRuntime.SetState(AssistantRuntimeState.Idle);
+    Check(observedRuntimeStates.SequenceEqual(new[]
+    {
+        AssistantRuntimeState.Thinking,
+        AssistantRuntimeState.Working,
+        AssistantRuntimeState.Speaking,
+        AssistantRuntimeState.Listening,
+        AssistantRuntimeState.Error,
+        AssistantRuntimeState.Idle
+    }), "shared assistant runtime publishes real state changes and suppresses duplicate notifications");
+    Check(AssistantRuntime.Current == AssistantRuntimeState.Idle,
+        "shared assistant runtime exposes the current state after transitions");
+}
+finally
+{
+    AssistantRuntime.StateChanged -= CaptureRuntimeState;
+    AssistantRuntime.SetState(AssistantRuntimeState.Idle);
+}
+
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
