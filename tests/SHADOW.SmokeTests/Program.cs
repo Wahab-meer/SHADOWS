@@ -133,6 +133,42 @@ var tempDirectory = Path.Combine(Path.GetTempPath(), "SHADOW-SMOKE-" + Guid.NewG
 try
 {
     Directory.CreateDirectory(tempDirectory);
+
+    var chatDirectory = Path.Combine(tempDirectory, "chat-history");
+    var chatStore = new ChatHistoryStore(chatDirectory);
+    var initialChat = Enumerable.Range(0, 200)
+        .Select(i => new ChatMessage("user", $"message-{i}")).ToList();
+    await chatStore.SaveAsync("default", initialChat);
+    var activeChat = (await chatStore.LoadAsync("default")).ToList();
+    activeChat.Add(new ChatMessage("user", "message-200"));
+    await chatStore.SaveAsync("default", activeChat);
+    await using (var chatDb = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = Path.Combine(chatDirectory, "shadow.db")
+    }.ToString()))
+    {
+        await chatDb.OpenAsync();
+        await using var countCommand = chatDb.CreateCommand();
+        countCommand.CommandText = "SELECT COUNT(*) FROM ConversationMessages WHERE ConversationId='default';";
+        var retainedCount = Convert.ToInt32(await countCommand.ExecuteScalarAsync());
+        var latestChat = await chatStore.LoadAsync("default");
+        Check(retainedCount == 201 && latestChat.Count == 200 &&
+              latestChat[0].Content == "message-1" && latestChat[^1].Content == "message-200",
+            "chat history preserves older SQLite archive rows while loading only the latest 200 messages");
+    }
+    await chatStore.SaveAsync("default", Array.Empty<ChatMessage>());
+    await using (var chatDb = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = Path.Combine(chatDirectory, "shadow.db")
+    }.ToString()))
+    {
+        await chatDb.OpenAsync();
+        await using var countCommand = chatDb.CreateCommand();
+        countCommand.CommandText = "SELECT COUNT(*) FROM ConversationMessages WHERE ConversationId='default';";
+        Check(Convert.ToInt32(await countCommand.ExecuteScalarAsync()) == 0,
+            "clearing a conversation explicitly removes both active messages and its archived history");
+    }
+
     var videoWorkspace = Path.Combine(tempDirectory, "video-edit");
     Directory.CreateDirectory(videoWorkspace);
     var videoInput = Path.Combine(videoWorkspace, "source.mov");
