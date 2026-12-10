@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace SHADOW.Desktop;
 
@@ -122,6 +124,46 @@ internal sealed class AgentCoordinator
         }
         ValidateAcyclic(keys, dependencies);
 
+        // Result handoffs are explicit, bounded, and may read only a direct prerequisite.
+        // Destination fields must already exist as strings in the target tool arguments.
+        var resultInputs = new Dictionary<string, AgentResultInput[]>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < items.Length; index++)
+        {
+            var mappings = items[index].ResultInputs?.ToArray() ?? Array.Empty<AgentResultInput>();
+            if (mappings.Length > 4)
+                throw new ArgumentException("Each task may receive at most four prerequisite result fields.", nameof(requests));
+            var destinations = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var mapping in mappings)
+            {
+                if (mapping is null ||
+                    !dependencies[keys[index]].Contains(mapping.FromTask, StringComparer.OrdinalIgnoreCase) ||
+                    string.IsNullOrWhiteSpace(mapping.ToArgument) ||
+                    mapping.ToArgument.Length > 64 ||
+                    !IsValidArgumentName(mapping.ToArgument) ||
+                    !destinations.Add(mapping.ToArgument))
+                    throw new ArgumentException("Result inputs must map a direct prerequisite to a unique, valid argument field.", nameof(requests));
+            }
+
+            if (mappings.Length > 0)
+            {
+                if (string.IsNullOrWhiteSpace(items[index].InputJson))
+                    throw new ArgumentException("Result inputs require a structured JSON tool request.", nameof(requests));
+                using var inputDocument = JsonDocument.Parse(items[index].InputJson);
+                var inputRoot = inputDocument.RootElement;
+                if (inputRoot.ValueKind != JsonValueKind.Object ||
+                    !inputRoot.TryGetProperty("arguments", out var arguments) ||
+                    arguments.ValueKind != JsonValueKind.Object)
+                    throw new ArgumentException("Result inputs require an arguments object.", nameof(requests));
+                foreach (var mapping in mappings)
+                {
+                    if (!arguments.TryGetProperty(mapping.ToArgument, out var target) ||
+                        target.ValueKind != JsonValueKind.String)
+                        throw new ArgumentException($"Result input target '{mapping.ToArgument}' must already exist as a string argument.", nameof(requests));
+                }
+            }
+            resultInputs[keys[index]] = mappings;
+        }
+
         // Validate the entire plan before creating or persisting any task. A bad later
         // item must not leave earlier tasks stranded in Pending state.
         var validatedProfiles = new AgentProfile[items.Length];
@@ -138,7 +180,7 @@ internal sealed class AgentCoordinator
         }
 
         var planId = Guid.NewGuid().ToString("N");
-        var planned = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)>();
+        var planned = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson, AgentResultInput[] ResultInputs)>();
         for (var index = 0; index < items.Length; index++)
         {
             var item = items[index];
@@ -149,7 +191,7 @@ internal sealed class AgentCoordinator
                 item.Description.Trim(), AgentTaskStatus.Pending, now, now,
                 PlanId: planId, TaskKey: keys[index], DependsOn: dependencies[keys[index]],
                 SupportsIndividualCancellation: item.AllowIndividualCancellation && !profile.CanWrite);
-            planned.Add((keys[index], dependencies[keys[index]], profile, task, item.InputJson));
+            planned.Add((keys[index], dependencies[keys[index]], profile, task, item.InputJson, resultInputs[keys[index]]));
             _tasks[task.Id] = task;
             _taskStore.SaveTask(task);
         }
@@ -198,7 +240,7 @@ internal sealed class AgentCoordinator
                     throw new InvalidOperationException("The specialist task plan cannot make progress; check its dependencies.");
                 }
 
-                var approved = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)>();
+                var approved = new List<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson, AgentResultInput[] ResultInputs)>();
                 foreach (var item in ready)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -222,7 +264,9 @@ internal sealed class AgentCoordinator
                 }
 
                 await Task.WhenAll(approved.Select(item =>
-                    ExecuteApprovedAsync(item.Profile, item.Task, item.InputJson, cancellationToken))).ConfigureAwait(false);
+                    ExecuteApprovedAsync(item.Profile, item.Task, item.InputJson, item.ResultInputs,
+                        planned.ToDictionary(candidate => candidate.Key, candidate => candidate.Task, StringComparer.OrdinalIgnoreCase),
+                        cancellationToken))).ConfigureAwait(false);
 
                 foreach (var item in ready)
                     remaining.Remove(item.Key);
@@ -266,6 +310,47 @@ internal sealed class AgentCoordinator
         }
     }
 
+    private static bool IsValidArgumentName(string value) =>
+        (value[0] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_') &&
+        value.All(character =>
+            character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or
+                >= '0' and <= '9' or '_');
+
+    private string? ApplyResultInputs(
+        string? inputJson,
+        IReadOnlyList<AgentResultInput> mappings,
+        IReadOnlyDictionary<string, AgentTask> tasksByKey)
+    {
+        if (mappings.Count == 0) return inputJson;
+        if (string.IsNullOrWhiteSpace(inputJson))
+            throw new InvalidOperationException("The dependent task has no structured tool input.");
+
+        var payload = JsonNode.Parse(inputJson) as JsonObject
+            ?? throw new InvalidOperationException("The dependent task tool input is not a JSON object.");
+        var arguments = payload["arguments"] as JsonObject
+            ?? throw new InvalidOperationException("The dependent task tool input has no arguments object.");
+
+        foreach (var mapping in mappings)
+        {
+            if (!tasksByKey.TryGetValue(mapping.FromTask, out var prerequisite) ||
+                !_tasks.TryGetValue(prerequisite.Id, out var completed) ||
+                string.IsNullOrEmpty(completed.Result))
+                throw new InvalidOperationException($"Prerequisite '{mapping.FromTask}' produced no result to hand off.");
+            if (!arguments.TryGetPropertyValue(mapping.ToArgument, out var existing) ||
+                existing is null || existing.GetValueKind() != JsonValueKind.String)
+                throw new InvalidOperationException($"Result input target '{mapping.ToArgument}' is not an existing string argument.");
+
+            // Specialist output is untrusted data. It is inserted only as a string value;
+            // the receiving tool still performs its own schema, scope, and approval checks.
+            arguments[mapping.ToArgument] = JsonValue.Create(completed.Result);
+        }
+
+        var resolved = payload.ToJsonString();
+        if (resolved.Length > 32_000)
+            throw new InvalidOperationException("Resolved specialist input exceeds the 32 KB limit.");
+        return resolved;
+    }
+
     private static bool IsValidTaskKey(string? key) =>
         !string.IsNullOrWhiteSpace(key) && key.Length <= 40 &&
         key.All(character =>
@@ -292,6 +377,8 @@ internal sealed class AgentCoordinator
         AgentProfile profile,
         AgentTask task,
         string? inputJson,
+        AgentResultInput[] resultInputs,
+        IReadOnlyDictionary<string, AgentTask> tasksByKey,
         CancellationToken cancellationToken)
     {
         var parallelSlotsHeld = 0;
@@ -328,7 +415,8 @@ internal sealed class AgentCoordinator
             }
 
             SetStatus(task, AgentTaskStatus.Running);
-            var result = await _handlers[profile.Id](task, inputJson, taskToken).ConfigureAwait(false);
+            var resolvedInput = ApplyResultInputs(inputJson, resultInputs, tasksByKey);
+            var result = await _handlers[profile.Id](task, resolvedInput, taskToken).ConfigureAwait(false);
             readOnlyCancellation?.MarkCompleted();
             cancellationToken.ThrowIfCancellationRequested();
             if (readOnlyCancellation?.WasUserRequested == true)
@@ -392,7 +480,7 @@ internal sealed class AgentCoordinator
     }
 
     private void CancelPending(
-        IEnumerable<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson)> planned,
+        IEnumerable<(string Key, string[] DependsOn, AgentProfile Profile, AgentTask Task, string? InputJson, AgentResultInput[] ResultInputs)> planned,
         string reason)
     {
         foreach (var item in planned)
