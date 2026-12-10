@@ -1053,6 +1053,26 @@ try
           !AgentToolEngine.IsSafeReadOnlyCancellationTool("computer", "browser_read_page") &&
           !AgentToolEngine.IsSafeReadOnlyCancellationTool("files", "search_files"),
         "individual cancellation allow-list is restricted to approved read-only Research tools");
+
+    var progressTask = new AgentTask(
+        "progress-smoke-task", "research", "Progress correlation smoke test",
+        AgentTaskStatus.Running, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+    AgentTaskProgressEventArgs? observedProgress = null;
+    EventHandler<AgentTaskProgressEventArgs> progressHandler = (_, args) => observedProgress = args;
+    AgentCoordinator.TaskProgressChanged += progressHandler;
+    try
+    {
+        AgentCoordinator.ReportProgress(progressTask, new string('x', 200));
+        AgentCoordinator.ReportProgress(progressTask, "   ");
+    }
+    finally
+    {
+        AgentCoordinator.TaskProgressChanged -= progressHandler;
+    }
+    Check(observedProgress is not null &&
+          observedProgress.TaskId == progressTask.Id &&
+          observedProgress.Message.Length == 120,
+        "live progress notices preserve task correlation, enforce a bounded message, and ignore blank updates");
     Check(availableTools.Any(tool => tool.Name == "inspect_build_diagnostic_source" &&
           tool.Description.Contains("MSVC", StringComparison.Ordinal)),
         "agent tool registry advertises MSVC diagnostic inspection support");
