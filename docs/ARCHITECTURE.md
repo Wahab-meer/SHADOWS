@@ -4,11 +4,11 @@
 
 SHADOW is currently a single .NET 8 WPF desktop application plus a console smoke-test project. The UI windows own presentation and user interaction; focused service classes handle provider requests, SQLite persistence, credential storage, file search/recovery, and computer-control policy.
 
-- **SHADOW.Desktop** — WPF dashboard and feature windows, OpenAI-compatible chat client, SQLite chat history and explicit memory, locally persisted Soul/character profiles that shape chat system instructions and optional spoken voice, Windows Credential Manager integration, rotating local diagnostics, Windows speech adapters, bounded local file search/document extraction, persistent quarantine history, and confirmation-gated computer-control actions.
+- **SHADOW.Desktop** — WPF dashboard with a shared runtime-state model (idle/listening/thinking/speaking/working/error) driving the animated assistant core, feature windows, OpenAI-compatible chat client, SQLite chat history and explicit memory, locally persisted Soul/character profiles that shape chat system instructions and optional spoken voice, Windows Credential Manager integration, rotating local diagnostics, Windows speech adapters, bounded local file search/document extraction, persistent quarantine history, and confirmation-gated computer-control actions.
 - **SHADOW.SmokeTests** — executable smoke tests for memory CRUD/search, file quarantine/history/restore safety, and computer-control allow-list/path validation.
 - **GitHub Actions** — Windows build and smoke tests, plus self-contained x64/x86 publish and Inno Setup installer packaging.
 
-The proposed SHADOW.Core, SHADOW.Infrastructure, and broader automated UI-test projects are not yet present. They remain possible future refactoring targets rather than current architecture. Soul profiles are stored separately in `%LOCALAPPDATA%\\SHADOW\\soul-profiles.json`; profile preferences are added to new chat requests, and a profile may override the Settings voice for spoken replies. Avatar appearance is currently descriptive/preview metadata, not a dynamic avatar renderer.
+The proposed SHADOW.Core, SHADOW.Infrastructure, and broader automated UI-test projects are not yet present. They remain possible future refactoring targets rather than current architecture. Soul profiles are stored separately in `%LOCALAPPDATA%\\SHADOW\\soul-profiles.json`; profile preferences are added to new chat requests, and a profile may override the Settings voice for spoken replies. Avatar appearance is currently descriptive/preview metadata, not a dynamic avatar renderer. The dashboard animation is now driven by the shared runtime state; it reflects activity but does not yet render per-profile avatar artwork.
 
 ## Design principles
 
