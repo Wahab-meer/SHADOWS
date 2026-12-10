@@ -164,15 +164,22 @@ internal sealed class AgentCoordinator
                 // A dependent task is cancelled if any prerequisite did not succeed.
                 foreach (var item in planned.Where(item => remaining.Contains(item.Key)).ToArray())
                 {
-                    var failedDependencyKey = item.DependsOn.FirstOrDefault(key =>
+                    var blockedDependencyKey = item.DependsOn.FirstOrDefault(key =>
                     {
                         var dependency = planned.Single(candidate => candidate.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
-                        return _tasks[dependency.Task.Id].Status is AgentTaskStatus.Failed or AgentTaskStatus.Cancelled;
+                        var state = _tasks[dependency.Task.Id];
+                        return state.Status is AgentTaskStatus.Failed or AgentTaskStatus.Cancelled ||
+                               state.Status == AgentTaskStatus.Succeeded && state.RequiresUserAction;
                     });
-                    if (failedDependencyKey is not null)
+                    if (blockedDependencyKey is not null)
                     {
-                        SetStatus(item.Task, AgentTaskStatus.Cancelled,
-                            error: $"Dependency '{failedDependencyKey}' did not succeed; this task was not started.");
+                        var blockedDependency = planned.Single(candidate =>
+                            candidate.Key.Equals(blockedDependencyKey, StringComparison.OrdinalIgnoreCase));
+                        var dependencyState = _tasks[blockedDependency.Task.Id];
+                        var reason = dependencyState.RequiresUserAction
+                            ? $"Dependency '{blockedDependencyKey}' requires user action; this task was not started."
+                            : $"Dependency '{blockedDependencyKey}' did not succeed; this task was not started.";
+                        SetStatus(item.Task, AgentTaskStatus.Cancelled, error: reason);
                         remaining.Remove(item.Key);
                     }
                 }
@@ -181,7 +188,8 @@ internal sealed class AgentCoordinator
                     item.DependsOn.All(key =>
                     {
                         var dependency = planned.Single(candidate => candidate.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
-                        return _tasks[dependency.Task.Id].Status == AgentTaskStatus.Succeeded;
+                        var state = _tasks[dependency.Task.Id];
+                        return state.Status == AgentTaskStatus.Succeeded && !state.RequiresUserAction;
                     })).ToArray();
 
                 if (ready.Length == 0)
