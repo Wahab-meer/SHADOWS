@@ -1,101 +1,236 @@
 <Window x:Class="SHADOW.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SHADOW — Personal AI Assistant" Height="760" Width="1180"
-        MinHeight="620" MinWidth="940" WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BackgroundBrush}" Foreground="#EDF5FF">
+        Title="SHADOW — Personal AI Assistant" Height="820" Width="1440"
+        MinHeight="700" MinWidth="1120" WindowStartupLocation="CenterScreen"
+        Background="#070B16" Foreground="#EAF4FF">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Panel" Color="#101A2B"/>
+        <SolidColorBrush x:Key="Panel2" Color="#14243A"/>
+        <SolidColorBrush x:Key="Line" Color="#263D59"/>
+        <SolidColorBrush x:Key="Muted" Color="#8298B5"/>
+        <SolidColorBrush x:Key="Cyan" Color="#61D9FF"/>
+        <Style x:Key="NavButton" TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Foreground" Value="#B8C9DE"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="NavSurface" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="NavSurface" Property="Background" Value="#1A2B43"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="NavSurface" Property="Background" Value="#21415F"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ModuleButton" TargetType="Button">
+            <Setter Property="Background" Value="#13233A"/>
+            <Setter Property="Foreground" Value="#DCEBFA"/>
+            <Setter Property="BorderBrush" Value="#294866"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Storyboard x:Key="OuterPulse" RepeatBehavior="Forever" AutoReverse="True">
+            <DoubleAnimation Storyboard.TargetName="OuterScale" Storyboard.TargetProperty="ScaleX" From="0.96" To="1.04" Duration="0:0:3.8"/>
+            <DoubleAnimation Storyboard.TargetName="OuterScale" Storyboard.TargetProperty="ScaleY" From="0.96" To="1.04" Duration="0:0:3.8"/>
+            <DoubleAnimation Storyboard.TargetName="OuterGlow" Storyboard.TargetProperty="Opacity" From="0.28" To="0.72" Duration="0:0:3.8"/>
+        </Storyboard>
+        <Storyboard x:Key="MiddlePulse" RepeatBehavior="Forever" AutoReverse="True">
+            <DoubleAnimation Storyboard.TargetName="MiddleScale" Storyboard.TargetProperty="ScaleX" From="0.92" To="1.08" Duration="0:0:2.6"/>
+            <DoubleAnimation Storyboard.TargetName="MiddleScale" Storyboard.TargetProperty="ScaleY" From="0.92" To="1.08" Duration="0:0:2.6"/>
+            <DoubleAnimation Storyboard.TargetName="MiddleRing" Storyboard.TargetProperty="Opacity" From="0.45" To="1" Duration="0:0:2.6"/>
+        </Storyboard>
+        <Storyboard x:Key="CorePulse" RepeatBehavior="Forever" AutoReverse="True">
+            <DoubleAnimation Storyboard.TargetName="CoreScale" Storyboard.TargetProperty="ScaleX" From="0.97" To="1.035" Duration="0:0:1.9"/>
+            <DoubleAnimation Storyboard.TargetName="CoreScale" Storyboard.TargetProperty="ScaleY" From="0.97" To="1.035" Duration="0:0:1.9"/>
+        </Storyboard>
+    </Window.Resources>
     <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Background="#0D1321" BorderBrush="#202B40" BorderThickness="0,0,1,0" Padding="18">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Top" Margin="0,8,0,28">
-                    <TextBlock Text="S H A D O W" FontSize="22" FontWeight="Bold" Foreground="#63D8FF"/>
-                    <TextBlock Text="YOUR PERSONAL AI" FontSize="10" Foreground="#91A0B8" Margin="2,5,0,0"/>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="218"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="278"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- LEFT NAVIGATION -->
+        <Border Grid.Column="0" Background="#0A1220" BorderBrush="#1C2C42" BorderThickness="0,0,1,0" Padding="16">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Top">
+                    <StackPanel Margin="4,8,0,28">
+                        <TextBlock Text="S H A D O W" FontSize="21" FontWeight="Bold" Foreground="#69DFFF"/>
+                        <TextBlock Text="PERSONAL INTELLIGENCE" FontSize="9" CharacterSpacing="150" Foreground="#7189A8" Margin="2,5,0,0"/>
+                    </StackPanel>
+                    <TextBlock Text="WORKSPACE" Foreground="#607995" FontSize="9" FontWeight="Bold" Margin="12,0,0,8"/>
+                    <Button Content="◈   Dashboard" Tag="Dashboard" Click="Navigate_Click" Style="{StaticResource NavButton}" Background="#172A42" Foreground="#FFFFFF"/>
+                    <Button Content="✧   AI Chat" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="◉   Voice" Tag="Voice" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="⌘   Computer Agent" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="▤   Visual Hub" Tag="Files" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <TextBlock Text="INTELLIGENCE" Foreground="#607995" FontSize="9" FontWeight="Bold" Margin="12,20,0,8"/>
+                    <Button Content="◷   Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="✦   Skills" Tag="Skills" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="◎   Soul / Character" Tag="Settings" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <Button Content="⚙   Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
+                    <TextBlock Text="LIBRARY" Foreground="#607995" FontSize="9" FontWeight="Bold" Margin="12,20,0,8"/>
+                    <Button Content="▣   Course Library" Tag="Courses" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                 </StackPanel>
-                <StackPanel>
-                    <Button Content="  ◈   Dashboard" Tag="Dashboard" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ✧   AI Chat" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ◉   Voice" Tag="Voice" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ⌘   Computer Control" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ▤   Files" Tag="Files" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ◷   Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ✦   Learned Skills" Tag="Skills" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ▣   Course Library" Tag="Courses" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="  ⚙   Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Margin="0,20,0,0">
-                    <TextBlock Text="SYSTEM STATUS" Foreground="#91A0B8" FontSize="10" Margin="0,0,0,8"/>
-                    <TextBlock Text="●  Desktop shell ready" Foreground="#6DE2B2" FontSize="12"/>
-                    <TextBlock x:Name="ProviderStatus" Text="AI provider: checking…" Foreground="#91A0B8" FontSize="11" Margin="0,5,0,0"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
-        <Grid Grid.Column="1" Margin="28">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <DockPanel Grid.Row="0" Margin="0,0,0,22">
-                <StackPanel>
-                    <TextBlock x:Name="PageTitle" Text="AI COMMAND CENTER" FontSize="24" FontWeight="SemiBold"/>
-                    <TextBlock Text="Your intelligence. Your control." Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
-                </StackPanel>
-                <Border DockPanel.Dock="Right" Background="#142235" CornerRadius="14" Padding="12,7" VerticalAlignment="Center">
-                    <TextBlock Text="●  LOCAL SHELL" Foreground="#6DE2B2" FontSize="11" FontWeight="SemiBold"/>
+                <Border DockPanel.Dock="Bottom" Background="#101E30" BorderBrush="#223B55" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,16,0,4">
+                    <StackPanel>
+                        <TextBlock Text="SYSTEM STATUS" FontSize="9" Foreground="#7790AE" FontWeight="Bold"/>
+                        <TextBlock Text="●  Desktop online" Foreground="#75E5B6" FontSize="11" Margin="0,7,0,2"/>
+                        <TextBlock x:Name="ProviderStatus" Text="AI provider: checking…" Foreground="#91A7C0" FontSize="10" TextWrapping="Wrap"/>
+                    </StackPanel>
                 </Border>
             </DockPanel>
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        </Border>
+
+        <!-- CENTER WORKSPACE -->
+        <Grid Grid.Column="1" Margin="24,20,20,18">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="0,0,0,14">
                 <StackPanel>
-                    <Border Background="#101B2D" BorderBrush="#21405B" BorderThickness="1" CornerRadius="18" Padding="26" Margin="0,0,0,18">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="SHADOW AI CORE" Foreground="#63D8FF" FontSize="12" FontWeight="Bold"/>
-                                <TextBlock Text="Ready when you are." FontSize="30" FontWeight="SemiBold" Margin="0,10,0,8"/>
-                                <TextBlock Text="The desktop foundation is online. Connect an AI provider in Settings to enable intelligent chat." TextWrapping="Wrap" Foreground="#AAB8CC" MaxWidth="570"/>
+                    <TextBlock x:Name="PageTitle" Text="COMMAND CENTER" FontSize="22" FontWeight="SemiBold" Foreground="#F0F7FF"/>
+                    <TextBlock Text="Your intelligence. Your world. Your control." Foreground="#8298B5" FontSize="11" Margin="1,4,0,0"/>
+                </StackPanel>
+                <Border DockPanel.Dock="Right" Background="#102A32" BorderBrush="#245C5B" BorderThickness="1" CornerRadius="14" Padding="11,7" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="7" Height="7" Fill="#67E7B4" Margin="0,0,7,0"/>
+                        <TextBlock Text="CORE STANDBY" Foreground="#8CEBC8" FontSize="9" FontWeight="Bold"/>
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <Border Background="#0D1B2E" BorderBrush="#24435F" BorderThickness="1" CornerRadius="18" Padding="16" Margin="0,0,0,12">
+                        <Grid MinHeight="310">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="310"/></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="12,8,0,8">
+                                <TextBlock Text="PERSONAL AI SYSTEM" Foreground="#69DFFF" FontSize="10" FontWeight="Bold" CharacterSpacing="120"/>
+                                <TextBlock Text="I’m here. What shall we do?" FontSize="27" FontWeight="SemiBold" Margin="0,12,0,8"/>
+                                <TextBlock Text="Talk naturally, ask a question, or give SHADOW a task for your PC." Foreground="#9CB0C8" FontSize="12" TextWrapping="Wrap" MaxWidth="420"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+                                    <Button Content="◉   Start voice" Tag="Voice" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Padding="17,11"/>
+                                    <Button Content="✧   Open chat" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Padding="17,11"/>
+                                </StackPanel>
+                                <TextBlock Text="CPU" Foreground="#6F87A4" FontSize="9" Margin="5,22,0,0"/>
+                                <StackPanel Orientation="Horizontal" Margin="5,3,0,0">
+                                    <TextBlock x:Name="CpuValue" Text="…" FontSize="13" Foreground="#D9E9FA" Margin="0,0,18,0"/>
+                                    <TextBlock Text="MEMORY" FontSize="9" Foreground="#6F87A4" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock x:Name="MemoryValue" Text="…" FontSize="13" Foreground="#D9E9FA" Margin="0,0,18,0"/>
+                                    <TextBlock Text="NET" FontSize="9" Foreground="#6F87A4" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock x:Name="NetworkValue" Text="Checking" FontSize="13" Foreground="#D9E9FA"/>
+                                </StackPanel>
                             </StackPanel>
-                            <Grid Grid.Column="1" Width="150" Height="150" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Ellipse Stroke="#245C82" StrokeThickness="2" Opacity=".8"/>
-                                <Ellipse Margin="13" Stroke="#42C8FF" StrokeThickness="1.5" Opacity=".8"/>
-                                <Ellipse Margin="29" Fill="#173D5B" Stroke="#63D8FF" StrokeThickness="2"/>
-                                <TextBlock Text="S" FontSize="48" FontWeight="Light" Foreground="#D9F7FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                            <!-- Animated SHADOW core -->
+                            <Grid Grid.Column="1" Width="280" Height="280" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Ellipse x:Name="OuterGlow" Width="250" Height="250" Fill="#123B63" Opacity="0.45" Effect="{x:Null}"/>
+                                <Ellipse Width="246" Height="246" Stroke="#28618B" StrokeThickness="1" Opacity=".8">
+                                    <Ellipse.RenderTransform><ScaleTransform x:Name="OuterScale" CenterX="123" CenterY="123"/></Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Ellipse Width="205" Height="205" Stroke="#3E9BC9" StrokeThickness="1.4" Opacity=".85">
+                                    <Ellipse.RenderTransform><ScaleTransform x:Name="MiddleScale" CenterX="102" CenterY="102"/></Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Ellipse x:Name="MiddleRing" Width="158" Height="158" Stroke="#7BE5FF" StrokeThickness="1.5" Opacity=".8"/>
+                                <Ellipse Width="118" Height="118" Stroke="#9BEAFF" StrokeThickness="1" Fill="#123D61">
+                                    <Ellipse.RenderTransform><ScaleTransform x:Name="CoreScale" CenterX="59" CenterY="59"/></Ellipse.RenderTransform>
+                                    <Ellipse.Fill>
+                                        <RadialGradientBrush>
+                                            <GradientStop Color="#45BDEB" Offset="0"/>
+                                            <GradientStop Color="#164A75" Offset="0.7"/>
+                                            <GradientStop Color="#0D203B" Offset="1"/>
+                                        </RadialGradientBrush>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                                <TextBlock Text="S" FontSize="54" FontWeight="Light" Foreground="#E7FAFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <TextBlock Text="SHADOW CORE" FontSize="9" Foreground="#83CDEB" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" CharacterSpacing="120"/>
                             </Grid>
                         </Grid>
                     </Border>
-                    <UniformGrid Columns="3" Rows="1" Margin="0,0,0,18">
-                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="0,0,10,0">
-                            <StackPanel><TextBlock Text="CPU" Foreground="#91A0B8"/><TextBlock x:Name="CpuValue" Text="…" FontSize="26" Margin="0,5"/><TextBlock Text="Live system usage" FontSize="10" Foreground="#91A0B8"/></StackPanel>
-                        </Border>
-                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="5,0">
-                            <StackPanel><TextBlock Text="MEMORY" Foreground="#91A0B8"/><TextBlock x:Name="MemoryValue" Text="…" FontSize="26" Margin="0,5"/><TextBlock Text="Used physical memory" FontSize="10" Foreground="#91A0B8"/></StackPanel>
-                        </Border>
-                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="16" Margin="10,0,0,0">
-                            <StackPanel><TextBlock Text="NETWORK" Foreground="#91A0B8"/><TextBlock x:Name="NetworkValue" Text="Checking" FontSize="26" Margin="0,5"/><TextBlock Text="Network interface status" FontSize="10" Foreground="#91A0B8"/></StackPanel>
-                        </Border>
+
+                    <UniformGrid Columns="4" Rows="1" Margin="-5,0,-5,12">
+                        <Button Content="◷&#x0a;MEMORY" Tag="Memory" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
+                        <Button Content="◎&#x0a;SOUL" Tag="Settings" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
+                        <Button Content="✦&#x0a;SKILLS" Tag="Skills" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
+                        <Button Content="⚙&#x0a;SETTINGS" Tag="Settings" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
                     </UniformGrid>
-                    <TextBlock Text="QUICK ACCESS" Foreground="#91A0B8" FontSize="11" FontWeight="Bold" Margin="0,0,0,10"/>
-                    <UniformGrid Columns="3" Rows="2">
-                        <Button Content="✧  Start a chat" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
-                        <Button Content="◉  Voice assistant" Tag="Voice" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
-                        <Button Content="⌘  Computer tools" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
-                        <Button Content="▤  Browse files" Tag="Files" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
-                        <Button Content="◷  Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
-                        <Button Content="⚙  Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource TileButton}"/>
-                    </UniformGrid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#0E1929" BorderBrush="#203A55" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,6,0">
+                            <StackPanel>
+                                <DockPanel><TextBlock Text="VISUAL HUB" Foreground="#DCEBFA" FontWeight="SemiBold" FontSize="12"/><TextBlock Text="CREATIVE SPACE" DockPanel.Dock="Right" Foreground="#6C89A8" FontSize="9"/></DockPanel>
+                                <Border Background="#101F33" CornerRadius="9" Padding="16" Margin="0,12,0,0" MinHeight="92">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Your visual workspace" Foreground="#BBD2E8" FontSize="13"/>
+                                        <TextBlock Text="Create and explore visual ideas with SHADOW." Foreground="#7893B1" FontSize="10" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="#0E1929" BorderBrush="#203A55" BorderThickness="1" CornerRadius="14" Padding="15" Margin="6,0,0,0">
+                            <StackPanel>
+                                <DockPanel><TextBlock Text="SUB AGENTS" Foreground="#DCEBFA" FontWeight="SemiBold" FontSize="12"/><TextBlock Text="WORKSPACE" DockPanel.Dock="Right" Foreground="#6C89A8" FontSize="9"/></DockPanel>
+                                <TextBlock Text="Specialized helpers for focused tasks." Foreground="#7893B1" FontSize="10" Margin="0,13,0,8" TextWrapping="Wrap"/>
+                                <TextBlock Text="No active agent task" Foreground="#9DB3CA" FontSize="11"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
-            <TextBlock Grid.Row="2" x:Name="FooterStatus" Text="Foundation preview — AI and automation services are not connected yet." Foreground="#91A0B8" FontSize="11" Margin="0,18,0,0"/>
+            <TextBlock Grid.Row="2" x:Name="FooterStatus" Text="SHADOW desktop system ready." Foreground="#7189A5" FontSize="10" Margin="2,12,0,0"/>
         </Grid>
+
+        <!-- RIGHT SIDE PANELS -->
+        <Border Grid.Column="2" Background="#0A1220" BorderBrush="#1C2C42" BorderThickness="1,0,0,0" Padding="15">
+            <StackPanel>
+                <DockPanel Margin="2,8,2,16">
+                    <TextBlock Text="YOUR WORLD" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="TODAY" Foreground="#6F8AA8" FontSize="9" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border Background="#101D30" BorderBrush="#223B55" BorderThickness="1" CornerRadius="11" Padding="12">
+                    <StackPanel>
+                        <TextBlock Text="DAILY BRIEFING" Foreground="#69DFFF" FontSize="9" FontWeight="Bold"/>
+                        <TextBlock Text="A space for what matters to you." Foreground="#C5D7EA" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        <TextBlock Text="Personal updates can appear here when connected." Foreground="#7E96B1" FontSize="9" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="ACTIVITY" Foreground="#66809D" FontSize="9" FontWeight="Bold" Margin="3,22,0,9"/>
+                <UniformGrid Columns="2" Rows="2">
+                    <Button Content="◉  Chats" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="43"/>
+                    <Button Content="▤  Logs" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="43"/>
+                    <Button Content="✎  Notes" Tag="Memory" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="43"/>
+                    <Button Content="✓  Tasks" Tag="Computer Control" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="43"/>
+                </UniformGrid>
+                <Border Background="#101D30" BorderBrush="#223B55" BorderThickness="1" CornerRadius="11" Padding="12" Margin="0,20,0,0">
+                    <StackPanel>
+                        <TextBlock Text="SYSTEM MONITOR" Foreground="#69DFFF" FontSize="9" FontWeight="Bold"/>
+                        <TextBlock Text="CPU, memory and network status are updated locally." Foreground="#829AB5" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="SHADOW / PERSONAL AI" Foreground="#536D89" FontSize="9" Margin="3,Auto,0,0"/>
+            </StackPanel>
+        </Border>
     </Grid>
-    <Window.Resources>
-        <Style x:Key="NavButton" TargetType="Button">
-            <Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Foreground" Value="#C5D2E4"/>
-            <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,13"/><Setter Property="Margin" Value="0,2"/>
-            <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
-        </Style>
-        <Style x:Key="TileButton" TargetType="Button">
-            <Setter Property="Background" Value="#121E30"/><Setter Property="Foreground" Value="#DDEBFA"/>
-            <Setter Property="BorderBrush" Value="#263B55"/><Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="18"/><Setter Property="Margin" Value="0,0,10,10"/>
-            <Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="64"/><Setter Property="Cursor" Value="Hand"/>
-        </Style>
-    </Window.Resources>
+    <Window.Triggers>
+        <EventTrigger RoutedEvent="Loaded">
+            <BeginStoryboard Storyboard="{StaticResource OuterPulse}"/>
+            <BeginStoryboard Storyboard="{StaticResource MiddlePulse}"/>
+            <BeginStoryboard Storyboard="{StaticResource CorePulse}"/>
+        </EventTrigger>
+    </Window.Triggers>
 </Window>
