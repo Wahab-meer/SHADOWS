@@ -17,6 +17,25 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
     throw new InvalidOperationException("FAIL: " + message);
 }
 
+var logSecret = "DO_NOT_LOG_SHADOW_TEST_SECRET";
+try
+{
+    throw new InvalidOperationException(logSecret);
+}
+catch (Exception exception)
+{
+    AppLog.Error("smoke.log.sanitization", exception);
+}
+var diagnosticLogPath = Path.Combine(
+    AppLog.GetLogDirectoryPath(),
+    $"shadow-{DateTime.Now:yyyyMMdd}.log");
+var diagnosticLog = await File.ReadAllTextAsync(diagnosticLogPath);
+Check(diagnosticLog.Contains("smoke.log.sanitization", StringComparison.Ordinal) &&
+      diagnosticLog.Contains("System.InvalidOperationException", StringComparison.Ordinal),
+    "startup diagnostics record the exception type and event name");
+Check(!diagnosticLog.Contains(logSecret, StringComparison.Ordinal),
+    "diagnostic logs do not write exception messages that may contain secrets");
+
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
