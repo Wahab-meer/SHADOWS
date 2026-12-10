@@ -710,8 +710,16 @@ public partial class ChatWindow : Window
         stack.Children.Add(content);
         bubble.Child = stack;
         Messages.Children.Add(bubble);
+        TrimVisibleMessages();
         MessagesScroll.ScrollToEnd();
         return content;
+    }
+
+    private void TrimVisibleMessages()
+    {
+        const int visibleMessageLimit = 200;
+        while (Messages.Children.Count > visibleMessageLimit)
+            Messages.Children.RemoveAt(0);
     }
 
     private void TrimHistory()
@@ -773,6 +781,7 @@ public partial class ChatWindow : Window
         stack.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White });
         bubble.Child = stack;
         Messages.Children.Add(bubble);
+        TrimVisibleMessages();
         MessagesScroll.ScrollToEnd();
     }
 
