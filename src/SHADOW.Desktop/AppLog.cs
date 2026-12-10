@@ -12,6 +12,8 @@ internal static class AppLog
     private const long MaxFileBytes = 1_000_000;
     private const int BackupCount = 3;
 
+    public static string GetLogDirectoryPath() => LogDirectory;
+
     public static void Info(string eventName, string details = "") => Write("INFO", eventName, details, null);
     public static void Warning(string eventName, Exception? exception = null) => Write("WARN", eventName, "", exception);
     public static void Error(string eventName, Exception exception) => Write("ERROR", eventName, "", exception);
@@ -20,8 +22,12 @@ internal static class AppLog
     {
         var safeEvent = Clean(eventName);
         var safeDetails = Clean(details);
-        var exceptionType = exception?.GetType().Name ?? "";
-        var line = $"{DateTimeOffset.Now:O}\t{level}\t{safeEvent}\t{safeDetails}\t{exceptionType}{Environment.NewLine}";
+        var exceptionType = exception?.GetType().FullName ?? "";
+        var exceptionCode = exception is null ? "" : $"0x{exception.HResult:X8}";
+        // Stack traces identify the failing code path without writing exception messages,
+        // which can contain user input, request data, or provider details.
+        var stackTrace = exception is null ? "" : Clean(exception.StackTrace ?? "stack trace unavailable");
+        var line = $"{DateTimeOffset.Now:O}\t{level}\t{safeEvent}\t{safeDetails}\t{exceptionType}\t{exceptionCode}\t{stackTrace}{Environment.NewLine}";
 
         lock (Sync)
         {
