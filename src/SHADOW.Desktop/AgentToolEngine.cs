@@ -160,8 +160,8 @@ internal sealed class AgentToolEngine
             """{"type":"object","properties":{"reason":{"type":"string","enum":["captcha","otp","payment"]}},"required":["reason"],"additionalProperties":false}"""),
         new("browser_workflow", "Run up to 8 sequential browser steps (navigate, read, click, fill). Every step requests its own approval, sensitive fields remain blocked, and the workflow stops immediately on failure.",
             """{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","properties":{"action":{"type":"string","enum":["navigate","read","click","fill","wait_for"]},"url":{"type":"string"},"browser":{"type":"string","enum":["auto","chrome","edge","firefox","chromium","brave","opera","vivaldi","webkit"]},"selector":{"type":"string"},"value":{"type":"string"}},"required":["action"],"additionalProperties":false}}},"required":["steps"],"properties":{"start_at":{"type":"integer","minimum":1,"maximum":8,"description":"Resume at this 1-based step after reviewing the last checkpoint; earlier steps are skipped."}},"additionalProperties":false}"""),
-        new("delegate_specialist_tasks", "Delegate 1–5 bounded tasks to SHADOW's focused specialists. The main SHADOW model plans the work; Research handles project/toolchain analysis and read-only research; Programmer handles workspace diagnostics, edits, and builds; Computer handles allow-listed apps and browser control; Files handles approved file, document, course, and skill operations; Testing handles diagnostics and approved build/test execution (which may run project code). Give each task a unique task_id and use depends_on to name prerequisite task IDs; dependents start only after every prerequisite succeeds without requiring user action; they are cancelled if a prerequisite fails, is denied, or pauses for human action. Dependencies enforce execution order only; all tool arguments are fixed before the batch starts. If a later tool needs an earlier result as input, delegate it in a follow-up call after reviewing that result. Independent read-only tasks may run concurrently; write-capable tasks run exclusively. Each specialist may invoke exactly one existing locally allow-listed tool. This does not start separate local LLMs.",
-            """{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":5,"items":{"type":"object","properties":{"agent_id":{"type":"string","enum":["research","programmer","computer","files","testing"]},"task_id":{"type":"string","minLength":1,"maxLength":40},"depends_on":{"type":"array","maxItems":4,"items":{"type":"string","minLength":1,"maxLength":40}},"description":{"type":"string","minLength":1,"maxLength":1000},"tool_name":{"type":"string","minLength":1,"maxLength":80},"arguments":{"type":"object","description":"The exact JSON arguments required by the selected existing SHADOW tool."}},"required":["agent_id","description","tool_name","arguments"],"additionalProperties":false}}},"required":["tasks"],"additionalProperties":false}"""),
+        new("delegate_specialist_tasks", "Delegate 1–5 bounded tasks to SHADOW's focused specialists. Use task_id and depends_on for a bounded dependency plan. A dependent may use result_inputs to copy a successful direct prerequisite's result into an existing string argument (maximum four mappings); the result is passed as untrusted text and the receiving tool still validates it and applies its own approvals. Prerequisites that fail, are denied, or pause for human action cancel their dependents. Independent read-only tasks may run concurrently; write-capable tasks run exclusively. Each specialist invokes exactly one existing role-allow-listed tool. This does not start separate local LLMs.",
+            """{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":5,"items":{"type":"object","properties":{"agent_id":{"type":"string","enum":["research","programmer","computer","files","testing"]},"task_id":{"type":"string","minLength":1,"maxLength":40},"depends_on":{"type":"array","maxItems":4,"items":{"type":"string","minLength":1,"maxLength":40}},"description":{"type":"string","minLength":1,"maxLength":1000},"tool_name":{"type":"string","minLength":1,"maxLength":80},"arguments":{"type":"object","description":"The exact JSON arguments required by the selected existing SHADOW tool."},"result_inputs":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"from_task":{"type":"string","minLength":1,"maxLength":40},"to_argument":{"type":"string","minLength":1,"maxLength":64}},"required":["from_task","to_argument"],"additionalProperties":false}}},"required":["agent_id","description","tool_name","arguments"],"additionalProperties":false}}},"required":["tasks"],"additionalProperties":false}"""),
     ];
 
     public AgentToolResult Execute(string toolName, string argumentsJson)
@@ -281,13 +281,15 @@ internal sealed class AgentToolEngine
                 return AgentToolResult.Failure("A specialist tool request exceeds the 32 KB input limit.");
             var taskKey = ReadOptionalString(item, "task_id", 40);
             var dependsOn = ReadOptionalStringArray(item, "depends_on", 4, 40);
+            var resultInputs = ReadResultInputs(item);
             requests.Add(new AgentDelegationRequest(
                 agentId,
                 $"Task: {description.Trim()}\nTool: {toolName}",
                 inputJson,
                 taskKey,
                 dependsOn,
-                AllowIndividualCancellation: IsSafeReadOnlyCancellationTool(agentId, toolName)));
+                AllowIndividualCancellation: IsSafeReadOnlyCancellationTool(agentId, toolName),
+                ResultInputs: resultInputs));
         }
 
         var results = _specialistCoordinator.DelegateAsync(requests, _cancellationToken)
@@ -1481,6 +1483,25 @@ internal sealed class AgentToolEngine
             items.Add(text);
         }
         return items;
+    }
+
+    private static IReadOnlyList<AgentResultInput> ReadResultInputs(JsonElement root)
+    {
+        if (!root.TryGetProperty("result_inputs", out var value))
+            return Array.Empty<AgentResultInput>();
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > 4)
+            throw new ArgumentException("result_inputs must contain at most four mappings.");
+
+        var mappings = new List<AgentResultInput>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new ArgumentException("Each result_inputs entry must be an object.");
+            mappings.Add(new AgentResultInput(
+                ReadRequiredString(item, "from_task"),
+                ReadRequiredString(item, "to_argument")));
+        }
+        return mappings;
     }
 
     private static int ReadRequiredInt(JsonElement root, string property)
