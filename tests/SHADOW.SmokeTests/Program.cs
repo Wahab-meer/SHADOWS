@@ -1044,6 +1044,15 @@ try
 
     var agentTools = new AgentToolEngine((_, _) => false);
     var availableTools = agentTools.GetTools();
+    Check(AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "analyze_project_request") &&
+          AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "analyze_build_diagnostics") &&
+          AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "search_course_lessons") &&
+          !AgentToolEngine.IsSafeReadOnlyCancellationTool("programmer", "analyze_build_diagnostics") &&
+          !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "discover_toolchains") &&
+          !AgentToolEngine.IsSafeReadOnlyCancellationTool("research", "browser_navigate") &&
+          !AgentToolEngine.IsSafeReadOnlyCancellationTool("computer", "browser_read_page") &&
+          !AgentToolEngine.IsSafeReadOnlyCancellationTool("files", "search_files"),
+        "individual cancellation allow-list is restricted to approved read-only Research tools");
     Check(availableTools.Any(tool => tool.Name == "inspect_build_diagnostic_source" &&
           tool.Description.Contains("MSVC", StringComparison.Ordinal)),
         "agent tool registry advertises MSVC diagnostic inspection support");
