@@ -134,6 +134,7 @@ public partial class VoiceWindow : Window
             _microphoneStream.Start();
             _recognizer.RecognizeAsync(RecognizeMode.Multiple);
             _isListening = true;
+            AssistantRuntime.SetState(AssistantRuntimeState.Listening);
             MicrophoneChoice.IsEnabled = false;
             StartButton.IsEnabled = false;
             StopButton.IsEnabled = true;
@@ -145,6 +146,7 @@ public partial class VoiceWindow : Window
             AppLog.Error("voice.listening.start_failed", ex);
             StatusText.Text = "Could not start microphone or speech recognition: " + ex.Message;
             CleanupRecognitionInput();
+            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
         }
     }
@@ -200,6 +202,7 @@ public partial class VoiceWindow : Window
         {
             _cloudRecorder = new CloudSpeechRecorder(device.DeviceNumber);
             _cloudRecorder.Start();
+            AssistantRuntime.SetState(AssistantRuntimeState.Listening);
             MicrophoneChoice.IsEnabled = false;
             StartButton.IsEnabled = false;
             StartCloudButton.IsEnabled = false;
@@ -227,6 +230,7 @@ public partial class VoiceWindow : Window
         var recorder = _cloudRecorder;
         _cloudRecorder = null;
         _isCloudTranscribing = true;
+        AssistantRuntime.SetState(AssistantRuntimeState.Thinking);
         StopCloudButton.IsEnabled = false;
         StatusText.Text = "Finishing recording…";
 
@@ -266,6 +270,7 @@ public partial class VoiceWindow : Window
                 catch (Exception ex) { AppLog.Warning("voice.cloud_recording.temp_cleanup_failed", ex); }
             }
             _isCloudTranscribing = false;
+            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
             MicrophoneChoice.IsEnabled = true;
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
             StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
@@ -308,6 +313,7 @@ public partial class VoiceWindow : Window
         Dispatcher.BeginInvoke(new Action(() =>
         {
             _isListening = false;
+            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
             CleanupRecognitionInput();
             MicrophoneChoice.IsEnabled = true;
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
@@ -361,6 +367,7 @@ public partial class VoiceWindow : Window
         _speechPlaybackCancellation?.Dispose();
         _speechPlaybackCancellation = new CancellationTokenSource();
         var token = _speechPlaybackCancellation.Token;
+        AssistantRuntime.SetState(AssistantRuntimeState.Speaking);
         try
         {
             StatusText.Text = "Creating a natural spoken reply…";
@@ -390,6 +397,10 @@ public partial class VoiceWindow : Window
         {
             AppLog.Error("voice.cloud_speech.failed", ex);
             StatusText.Text = "Natural voice failed: " + ex.Message;
+        }
+        finally
+        {
+            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
         }
     }
 
@@ -427,6 +438,7 @@ public partial class VoiceWindow : Window
             _speechPlaybackCancellation?.Cancel();
             _speechPlaybackCancellation?.Dispose();
             _speechPlaybackCancellation = null;
+            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
             _synthesizer?.SpeakAsyncCancelAll();
             _synthesizer?.Dispose();
         }
