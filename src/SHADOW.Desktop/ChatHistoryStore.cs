@@ -9,8 +9,19 @@ internal sealed record ChatConversation(string Id, string Title, DateTime Update
 
 internal sealed class ChatHistoryStore
 {
-    private readonly string _directory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SHADOW");
+    private readonly string _directory;
+
+    public ChatHistoryStore()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SHADOW"))
+    {
+    }
+
+    internal ChatHistoryStore(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new ArgumentException("A storage directory is required.", nameof(directory));
+        _directory = Path.GetFullPath(directory);
+    }
     private string DatabasePath => Path.Combine(_directory, "shadow.db");
     private string LegacyJsonPath => Path.Combine(_directory, "chat-history.json");
     private string ConnectionString => new SqliteConnectionStringBuilder
@@ -104,7 +115,17 @@ internal sealed class ChatHistoryStore
         await using (var delete = connection.CreateCommand())
         {
             delete.Transaction = (SqliteTransaction)transaction;
-            delete.CommandText = "DELETE FROM ConversationMessages WHERE ConversationId=$id;";
+            delete.CommandText = messages.Count == 0
+                ? "DELETE FROM ConversationMessages WHERE ConversationId=$id;"
+                : """
+                    DELETE FROM ConversationMessages
+                    WHERE ConversationId=$id
+                      AND Id IN (
+                          SELECT Id FROM ConversationMessages
+                          WHERE ConversationId=$id
+                          ORDER BY Id DESC LIMIT 200
+                      );
+                    """;
             delete.Parameters.AddWithValue("$id", conversationId);
             await delete.ExecuteNonQueryAsync();
         }
