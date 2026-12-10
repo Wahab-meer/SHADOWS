@@ -156,9 +156,8 @@ internal sealed class ChatHistoryStore
             while (commonPrefix < maxOverlap && persisted[commonPrefix].Message == incoming[commonPrefix])
                 commonPrefix++;
 
-            var keepPersisted = appendOverlap >= commonPrefix
-                ? persisted.Count
-                : commonPrefix;
+            var isAppend = appendOverlap > 0 && appendOverlap >= commonPrefix;
+            var keepPersisted = isAppend ? persisted.Count : commonPrefix;
 
             if (keepPersisted < persisted.Count)
             {
@@ -173,7 +172,7 @@ internal sealed class ChatHistoryStore
                 await trim.ExecuteNonQueryAsync();
             }
 
-            var overlap = appendOverlap >= commonPrefix ? appendOverlap : commonPrefix;
+            var overlap = isAppend ? appendOverlap : commonPrefix;
             foreach (var message in incoming.Skip(overlap))
             {
                 await using var insert = connection.CreateCommand();
