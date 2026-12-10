@@ -665,6 +665,14 @@ try
           SpeechLanguageSupport.ResolveVoiceCulture("ur-PK", "Hello") == "ur-PK",
         "automatic speech voice selection follows Urdu script or English text while respecting explicit language choice");
 
+    Check(SpeechLanguageSupport.ToTranscriptionLanguageCode("ur-PK") == "ur" &&
+          SpeechLanguageSupport.ToTranscriptionLanguageCode("en-GB") == "en" &&
+          SpeechLanguageSupport.ToTranscriptionLanguageCode("zh-CN") == "zh",
+        "selected speech cultures map to valid two-letter transcription language codes");
+    await CheckThrowsAsync<ArgumentException>(
+        () => Task.Run(() => SpeechLanguageSupport.ToTranscriptionLanguageCode("not-a-culture")),
+        "cloud transcription rejects unknown speech cultures");
+
     var guardStatePath = Path.Combine(tempDirectory, "coding-repair-guards.json");
     var conversationGuardStore = new CodingAgentRetryGuardStore(guardStatePath);
     var conversationGuardA = conversationGuardStore.GetOrCreate("conversation-a");
