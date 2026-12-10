@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: shadow-release-packages-${{ github.ref }}
+  group: shadow-release-packages
   cancel-in-progress: true
 
 jobs:
