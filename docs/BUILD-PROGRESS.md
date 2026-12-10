@@ -13,7 +13,7 @@ This log records verified repository changes and test evidence. A source change 
 - Updated architecture and completion audit. Per-profile avatar artwork remains unimplemented; the current core is a state-responsive animated visual, not a custom avatar renderer.
 
 ### Commits
-- `c664b35` — add shared assistant runtime state.
+- `5550898` — place the shared runtime-state model in the existing desktop source file on the requested completion branch.
 - `929fb31` — prepare dashboard core for state-driven animation.
 - `0e68463` — connect dashboard animations to runtime state.
 - `29853de` — connect chat thinking/working/speaking/error transitions.
@@ -27,7 +27,7 @@ This log records verified repository changes and test evidence. A source change 
 - Prior baseline commit `b4d8deda50363e88af54c030776e2fbf3888ccb0` passed the Windows Release build.
 - Earlier baseline Soul profile smoke suite passed with 260 PASS / 0 FAIL on run `48630852339`.
 - A release workflow on `b4d8deda` compiled the x64 installer, but was superseded before its install/launch/uninstall step and artifact upload; x86 packaging was also not completed. No installer release is claimed from that run.
-- Fresh Windows build/tests and x64/x86 installer checks for the runtime-state changes are pending on the latest branch head.
+- The first runtime-state CI attempt failed with two `CS0246` errors because a new-file operation had landed on `main` rather than the requested working branch. The unintended file was immediately removed from `main`; no net application-source change remains there. The state model was then placed in the existing `MainWindow.xaml.cs` file on the completion branch. The corrected branch-head build/tests and x64/x86 installer checks are pending.
 - No local WPF GUI, physical microphone, or user's own Windows PC has been tested in this environment.
 
 ### Next
