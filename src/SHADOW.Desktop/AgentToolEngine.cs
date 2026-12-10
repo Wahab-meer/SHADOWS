@@ -551,36 +551,27 @@ internal sealed class AgentToolEngine
             if (step.ValueKind != JsonValueKind.Object)
                 return AgentToolResult.Failure($"Workflow stopped: step {index} is not an object.");
             var action = ReadRequiredString(step, "action").Trim().ToLowerInvariant();
-            AgentToolResult result = AgentToolResult.Failure("Step was not executed.");
-            var attempts = action is "read" or "wait_for" ? 2 : 1;
-            for (var attempt = 1; attempt <= attempts; attempt++)
+            AgentToolResult result;
+            try
             {
-                try
+                result = action switch
                 {
-                    result = action switch
-                    {
-                        "navigate" => BrowserNavigate(
-                            ReadRequiredString(step, "url"),
-                            ReadOptionalString(step, "browser", 20)),
-                        "read" => BrowserReadPage(),
-                        "click" => BrowserClick(ReadRequiredString(step, "selector")),
-                        "fill" => BrowserFill(
-                            ReadRequiredString(step, "selector"),
-                            ReadContentString(step, "value")),
-                        "wait_for" => BrowserWaitFor(ReadRequiredString(step, "selector")),
-                        _ => AgentToolResult.Failure("Unsupported workflow action. Use navigate, read, click, fill, or wait_for.")
-                    };
-                }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
-                                           UnauthorizedAccessException or IOException or TimeoutException or PlaywrightException)
-                {
-                    result = AgentToolResult.Failure(ex.Message);
-                }
-
-                if (result.IsSuccess || attempt == attempts)
-                    break;
-
-                output.Add($"Step {index} ({action}): transient failure; retrying once (attempt {attempt + 1}/{attempts}).");
+                    "navigate" => BrowserNavigate(
+                        ReadRequiredString(step, "url"),
+                        ReadOptionalString(step, "browser", 20)),
+                    "read" => BrowserReadPage(),
+                    "click" => BrowserClick(ReadRequiredString(step, "selector")),
+                    "fill" => BrowserFill(
+                        ReadRequiredString(step, "selector"),
+                        ReadContentString(step, "value")),
+                    "wait_for" => BrowserWaitFor(ReadRequiredString(step, "selector")),
+                    _ => AgentToolResult.Failure("Unsupported workflow action. Use navigate, read, click, fill, or wait_for.")
+                };
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
+                                       UnauthorizedAccessException or IOException or TimeoutException or PlaywrightException)
+            {
+                result = AgentToolResult.Failure(ex.Message);
             }
 
             if (!result.IsSuccess)
