@@ -82,7 +82,7 @@
                     <TextBlock Text="INTELLIGENCE" Foreground="#607995" FontSize="9" FontWeight="Bold" Margin="12,20,0,8"/>
                     <Button Content="◷   Memory" Tag="Memory" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="✦   Skills" Tag="Skills" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
-                    <Button Content="◎   Soul / Character" IsEnabled="False" ToolTip="Soul Studio is not implemented in this build yet." Style="{StaticResource NavButton}"/>
+                    <Button Content="◎   Soul / Character" Tag="Soul" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <Button Content="⚙   Settings" Tag="Settings" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
                     <TextBlock Text="LIBRARY" Foreground="#607995" FontSize="9" FontWeight="Bold" Margin="12,20,0,8"/>
                     <Button Content="▣   Course Library" Tag="Courses" Click="Navigate_Click" Style="{StaticResource NavButton}"/>
@@ -164,7 +164,7 @@
 
                     <UniformGrid Columns="4" Rows="1" Margin="-5,0,-5,12">
                         <Button Content="◷&#x0a;MEMORY" Tag="Memory" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
-                        <Button Content="◎&#x0a;SOUL" IsEnabled="False" ToolTip="Soul Studio is not implemented in this build yet." Style="{StaticResource ModuleButton}" Height="66"/>
+                        <Button Content="◎&#x0a;SOUL" Tag="Soul" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
                         <Button Content="✦&#x0a;SKILLS" Tag="Skills" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
                         <Button Content="⚙&#x0a;SETTINGS" Tag="Settings" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Height="66"/>
                     </UniformGrid>
