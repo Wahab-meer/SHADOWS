@@ -15,19 +15,21 @@ This audit is based on the repository README, ROADMAP, architecture notes, langu
 - Allow-listed, confirmation-gated launch of Calculator, Notepad, and File Explorer; local audit history.
 - Development/project tooling: capability catalogue, toolchain discovery, workspace-constrained file creation/edits, approval-gated build/test adapters for listed ecosystems, diagnostic parsing, IDE launch, and reviewed single-fix cycle.
 - Skill/course library primitives and related UI.
+- Soul Studio profile CRUD, local persistence, active-profile selection, chat system-instruction integration, and per-profile spoken voice selection are now implemented in source; automated CI verification is pending. Avatar appearance remains descriptive metadata only.
 - CI build and x64/x86 self-contained package/installer workflows.
 
 ## Explicit gaps documented by the repository
 
-1. Dedicated, verified Urdu speech-to-text and natural Urdu text-to-speech; current Windows recognizer availability depends on installed language components.
-2. Wake-word activation.
-3. Broad keyboard/mouse and multi-step computer automation with isolated permissions, reliable undo, and target-device tests.
-4. Fully autonomous IDE-aware coding loop; current reviewed fix cycle is deliberately single-fix and approval-gated.
-5. Browser automation workflows and end-to-end recovery tests.
-6. Graphic design, video editing, and content-creation adapters with verified exports.
-7. Offline language-model experience and measured low-memory behavior.
-8. Clean-machine install/upgrade/uninstall, code signing, and real-device Windows 10/11 verification.
-9. Mobile pairing/remote control and multi-device sync are planned, not implemented.
+1. Dynamic avatar rendering and visual state integration from Soul Studio appearance settings; current appearance text is preview metadata only.
+2. Dedicated, verified Urdu speech-to-text and natural Urdu text-to-speech; current Windows recognizer availability depends on installed language components.
+3. Wake-word activation.
+4. Broad keyboard/mouse and multi-step computer automation with isolated permissions, reliable undo, and target-device tests.
+5. Fully autonomous IDE-aware coding loop; current reviewed fix cycle is deliberately single-fix and approval-gated.
+6. Browser automation workflows and end-to-end recovery tests.
+7. Graphic design, video editing, and content-creation adapters with verified exports.
+8. Offline language-model experience and measured low-memory behavior.
+9. Clean-machine install/upgrade/uninstall, code signing, and real-device Windows 10/11 verification.
+10. Mobile pairing/remote control and multi-device sync are planned, not implemented.
 
 ## Acceptance gates
 
