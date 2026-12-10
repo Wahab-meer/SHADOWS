@@ -156,6 +156,12 @@ try
               latestChat[0].Content == "message-1" && latestChat[^1].Content == "message-200",
             "chat history preserves older SQLite archive rows while loading only the latest 200 messages");
     }
+    var chatExportPath = Path.Combine(chatDirectory, "full-archive.md");
+    var exportedMessages = await chatStore.ExportToFileAsync("default", chatExportPath);
+    var exportedText = await File.ReadAllTextAsync(chatExportPath);
+    Check(exportedMessages == 201 && exportedText.Contains("message-0") && exportedText.Contains("message-200"),
+        "chat export streams the full SQLite archive, including messages outside the active 200-message window");
+
     await chatStore.SaveAsync("default", Array.Empty<ChatMessage>());
     await using (var chatDb = new SqliteConnection(new SqliteConnectionStringBuilder
     {
