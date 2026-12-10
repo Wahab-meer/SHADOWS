@@ -15,12 +15,12 @@ This audit is based on the repository README, ROADMAP, architecture notes, langu
 - Allow-listed, confirmation-gated launch of Calculator, Notepad, and File Explorer; local audit history.
 - Development/project tooling: capability catalogue, toolchain discovery, workspace-constrained file creation/edits, approval-gated build/test adapters for listed ecosystems, diagnostic parsing, IDE launch, and reviewed single-fix cycle.
 - Skill/course library primitives and related UI.
-- Soul Studio profile CRUD, local persistence, active-profile selection, chat system-instruction integration, and per-profile spoken voice selection are now implemented in source; automated CI verification is pending. Avatar appearance remains descriptive metadata only.
+- Soul Studio profile CRUD, local persistence, active-profile selection, chat system-instruction integration, and per-profile spoken voice selection are implemented. The shared runtime state now connects chat, tool execution, microphone capture, transcription, and voice playback to dashboard core animations. Latest runtime-state build/test verification is pending. Avatar appearance remains descriptive metadata only.
 - CI build and x64/x86 self-contained package/installer workflows.
 
 ## Explicit gaps documented by the repository
 
-1. Dynamic avatar rendering and visual state integration from Soul Studio appearance settings; current appearance text is preview metadata only.
+1. Dynamic per-profile avatar rendering from Soul Studio appearance settings; runtime activity states (idle/listening/thinking/speaking/working/error) are now connected to the dashboard core, but profile-specific avatar artwork is still preview metadata only.
 2. Dedicated, verified Urdu speech-to-text and natural Urdu text-to-speech; current Windows recognizer availability depends on installed language components.
 3. Wake-word activation.
 4. Broad keyboard/mouse and multi-step computer automation with isolated permissions, reliable undo, and target-device tests.
@@ -68,9 +68,10 @@ A feature is not called complete until its relevant automated tests pass and its
 
 ## Current verification snapshot
 
-- Latest Windows build workflow: success (run 48105921061).
-- Latest Windows release-packaging workflow: success (run 48105920824).
-- These are CI results only; they do not establish clean-machine installation or target-PC feature acceptance.
+- Baseline Soul Studio source commit `22cbd7c551c044c693a3f657ab16592e1e17728f`: Windows Release build and 260 smoke assertions passed (run `48630852339`).
+- Current branch head is being updated with shared runtime-state integration; its fresh Windows build/test and x64/x86 package workflows must complete before this feature is marked verified.
+- A current-branch x64 installer compile completed successfully in run `48631432274`, but the run was superseded before install/launch/uninstall verification and artifact upload; it is not a verified installer release.
+- CI success does not establish clean-machine installation or target-PC feature acceptance.
 
 ## Working rule
 
