@@ -135,6 +135,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (destination == "Soul")
+        {
+            var soulStudio = new SoulStudioWindow { Owner = this };
+            soulStudio.ShowDialog();
+            var activeProfile = new SoulProfileStore().GetActiveProfile();
+            FooterStatus.Text = $"Active character: {activeProfile.Name}. New AI chats use its profile.";
+            return;
+        }
+
         if (destination == "Settings")
         {
             var settings = new SettingsWindow { Owner = this };
