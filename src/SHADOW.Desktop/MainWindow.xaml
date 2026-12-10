@@ -4,6 +4,20 @@
         Title="SHADOW — Personal AI Assistant" Height="760" Width="1180"
         MinHeight="620" MinWidth="940" WindowStartupLocation="CenterScreen"
         Background="{StaticResource BackgroundBrush}" Foreground="#EDF5FF">
+    <Window.Resources>
+        <Style x:Key="NavButton" TargetType="Button">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Foreground" Value="#C5D2E4"/>
+            <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,13"/><Setter Property="Margin" Value="0,2"/>
+            <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="TileButton" TargetType="Button">
+            <Setter Property="Background" Value="#121E30"/><Setter Property="Foreground" Value="#DDEBFA"/>
+            <Setter Property="BorderBrush" Value="#263B55"/><Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="18"/><Setter Property="Margin" Value="0,0,10,10"/>
+            <Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="64"/><Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="225"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Border Grid.Column="0" Background="#0D1321" BorderBrush="#202B40" BorderThickness="0,0,1,0" Padding="18">
@@ -84,18 +98,5 @@
             <TextBlock Grid.Row="2" x:Name="FooterStatus" Text="Foundation preview — AI and automation services are not connected yet." Foreground="#91A0B8" FontSize="11" Margin="0,18,0,0"/>
         </Grid>
     </Grid>
-    <Window.Resources>
-        <Style x:Key="NavButton" TargetType="Button">
-            <Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Foreground" Value="#C5D2E4"/>
-            <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,13"/><Setter Property="Margin" Value="0,2"/>
-            <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
-        </Style>
-        <Style x:Key="TileButton" TargetType="Button">
-            <Setter Property="Background" Value="#121E30"/><Setter Property="Foreground" Value="#DDEBFA"/>
-            <Setter Property="BorderBrush" Value="#263B55"/><Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="18"/><Setter Property="Margin" Value="0,0,10,10"/>
-            <Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="64"/><Setter Property="Cursor" Value="Hand"/>
-        </Style>
-    </Window.Resources>
+
 </Window>
