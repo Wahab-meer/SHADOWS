@@ -243,24 +243,15 @@ public partial class ChatWindow : Window
 
         try
         {
-            var output = new StringBuilder();
-            output.AppendLine("# SHADOW conversation export");
-            output.AppendLine();
-            output.AppendLine($"Exported: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            output.AppendLine();
-            foreach (var message in _history)
+            var exportedCount = await _historyStore.ExportToFileAsync(_currentConversationId, dialog.FileName);
+            if (exportedCount == 0)
             {
-                output.AppendLine(message.Role == "user" ? "## You" : "## SHADOW");
-                output.AppendLine();
-                output.AppendLine(message.Content);
-                output.AppendLine();
-                output.AppendLine("---");
-                output.AppendLine();
+                StatusText.Text = "There is no saved conversation to export.";
+                return;
             }
 
-            await File.WriteAllTextAsync(dialog.FileName, output.ToString(), new UTF8Encoding(false));
-            StatusText.Text = "Conversation exported to the selected file.";
-            AppLog.Info("chat.history.exported", $"messages={_history.Count}");
+            StatusText.Text = $"Exported the full conversation archive ({exportedCount} messages).";
+            AppLog.Info("chat.history.exported", $"messages={exportedCount}; scope=full-archive");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
