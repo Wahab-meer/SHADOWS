@@ -144,6 +144,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (destination == "Audit Log")
+        {
+            var auditLog = new AuditLogWindow { Owner = this };
+            auditLog.ShowDialog();
+            FooterStatus.Text = "Audit history closed. The local security log is read-only.";
+            return;
+        }
+
         if (destination == "Memory")
         {
             var memory = new MemoryWindow { Owner = this };
