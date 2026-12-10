@@ -71,7 +71,7 @@
                 <StackPanel DockPanel.Dock="Top">
                     <StackPanel Margin="4,8,0,28">
                         <TextBlock Text="S H A D O W" FontSize="21" FontWeight="Bold" Foreground="#69DFFF"/>
-                        <TextBlock Text="PERSONAL INTELLIGENCE" FontSize="9" CharacterSpacing="150" Foreground="#7189A8" Margin="2,5,0,0"/>
+                        <TextBlock Text="PERSONAL INTELLIGENCE" FontSize="9" Foreground="#7189A8" Margin="2,5,0,0"/>
                     </StackPanel>
                     <TextBlock Text="WORKSPACE" Foreground="#607995" FontSize="9" FontWeight="Bold" Margin="12,0,0,8"/>
                     <Button Content="◈   Dashboard" Tag="Dashboard" Click="Navigate_Click" Style="{StaticResource NavButton}" Background="#172A42" Foreground="#FFFFFF"/>
@@ -119,7 +119,7 @@
                         <Grid MinHeight="310">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="310"/></Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center" Margin="12,8,0,8">
-                                <TextBlock Text="PERSONAL AI SYSTEM" Foreground="#69DFFF" FontSize="10" FontWeight="Bold" CharacterSpacing="120"/>
+                                <TextBlock Text="PERSONAL AI SYSTEM" Foreground="#69DFFF" FontSize="10" FontWeight="Bold"/>
                                 <TextBlock Text="I’m here. What shall we do?" FontSize="27" FontWeight="SemiBold" Margin="0,12,0,8"/>
                                 <TextBlock Text="Talk naturally, ask a question, or give SHADOW a task for your PC." Foreground="#9CB0C8" FontSize="12" TextWrapping="Wrap" MaxWidth="420"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
@@ -146,7 +146,7 @@
                                     <Ellipse.RenderTransform><ScaleTransform x:Name="MiddleScale" CenterX="102" CenterY="102"/></Ellipse.RenderTransform>
                                 </Ellipse>
                                 <Ellipse x:Name="MiddleRing" Width="158" Height="158" Stroke="#7BE5FF" StrokeThickness="1.5" Opacity=".8"/>
-                                <Ellipse Width="118" Height="118" Stroke="#9BEAFF" StrokeThickness="1" Fill="#123D61">
+                                <Ellipse Width="118" Height="118" Stroke="#9BEAFF" StrokeThickness="1">
                                     <Ellipse.RenderTransform><ScaleTransform x:Name="CoreScale" CenterX="59" CenterY="59"/></Ellipse.RenderTransform>
                                     <Ellipse.Fill>
                                         <RadialGradientBrush>
@@ -157,7 +157,7 @@
                                     </Ellipse.Fill>
                                 </Ellipse>
                                 <TextBlock Text="S" FontSize="54" FontWeight="Light" Foreground="#E7FAFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <TextBlock Text="SHADOW CORE" FontSize="9" Foreground="#83CDEB" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" CharacterSpacing="120"/>
+                                <TextBlock Text="SHADOW CORE" FontSize="9" Foreground="#83CDEB" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
                             </Grid>
                         </Grid>
                     </Border>
@@ -222,7 +222,7 @@
                         <TextBlock Text="CPU, memory and network status are updated locally." Foreground="#829AB5" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="SHADOW / PERSONAL AI" Foreground="#536D89" FontSize="9" Margin="3,Auto,0,0"/>
+                <TextBlock Text="SHADOW / PERSONAL AI" Foreground="#536D89" FontSize="9" Margin="3,20,0,0"/>
             </StackPanel>
         </Border>
     </Grid>
