@@ -1192,6 +1192,9 @@ try
     await CheckThrowsAsync<OperationCanceledException>(
         () => BrowserAutomationService.ValidatePublicWebAsync("https://example.com", cancelledBrowserValidation.Token),
         "browser DNS validation respects cancellation before resolving a hostname");
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => BrowserAutomationService.Shared.NewTabAsync("https://cancelled.invalid", cancelledBrowserValidation.Token),
+        "opening a URL in a new browser tab respects cancellation before DNS resolution");
     var blockedAddresses = new[]
     {
         "0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
