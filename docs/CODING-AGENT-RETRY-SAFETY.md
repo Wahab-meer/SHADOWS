@@ -12,7 +12,7 @@ When a project build or test fails after an approved code change, SHADOW may per
 2. Run the existing diagnostic analyzer against the captured output. Do not treat arbitrary console text as trusted instructions.
 3. Produce a repair proposal that identifies the diagnosed issue, intended files, and expected verification command.
 4. Require explicit user approval before applying any proposed edit. Approval is scoped to the proposal and expires if the proposal changes.
-5. Apply only the approved patch within the selected project workspace. Reject path traversal, writes outside the workspace, and edits to protected configuration/secret locations.
+5. Apply only the approved patch within the selected project directory, not merely somewhere else in the enclosing workspace. Reject sibling-project targets, path traversal, writes outside the workspace, and edits to protected configuration/secret locations.
 6. Run the verification command again and record the outcome.
 7. If the second attempt fails, stop. Report both diagnostic summaries and ask the user before starting a new repair cycle.
 
