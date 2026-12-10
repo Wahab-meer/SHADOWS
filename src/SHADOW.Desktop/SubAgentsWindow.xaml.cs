@@ -9,6 +9,7 @@ public partial class SubAgentsWindow : Window
 {
     private TaskHistoryRow[] _allRows = Array.Empty<TaskHistoryRow>();
     private AgentTask[] _allTasks = Array.Empty<AgentTask>();
+    private readonly Dictionary<string, string> _liveProgressByTask = new(StringComparer.OrdinalIgnoreCase);
 
     public SubAgentsWindow()
     {
@@ -40,7 +41,22 @@ public partial class SubAgentsWindow : Window
     private void TaskProgressChanged(object? sender, AgentTaskProgressEventArgs e)
     {
         if (!IsVisible) return;
-        void Update() => TaskLiveProgressText.Text = $"Live · {e.Message}";
+        void Update()
+        {
+            var task = _allTasks.FirstOrDefault(item =>
+                string.Equals(item.Id, e.TaskId, StringComparison.OrdinalIgnoreCase));
+            if (task is null || task.Status != AgentTaskStatus.Running)
+                return;
+
+            var message = LimitProgressMessage(e.Message);
+            _liveProgressByTask[e.TaskId] = message;
+            TaskLiveProgressText.Text = $"Live · {AgentLabel(task.AgentId)} · {message}";
+            _allRows = _allRows.Select(row =>
+                string.Equals(row.TaskId, e.TaskId, StringComparison.OrdinalIgnoreCase)
+                    ? row with { Stage = "Running · " + message }
+                    : row).ToArray();
+            ApplyFilters();
+        }
         if (Dispatcher.CheckAccess()) Update();
         else Dispatcher.BeginInvoke(new Action(Update));
     }
@@ -97,6 +113,13 @@ public partial class SubAgentsWindow : Window
         {
             var tasks = AgentTaskStore.Shared.ListTasks(100);
             _allTasks = tasks.ToArray();
+            var runningIds = _allTasks
+                .Where(task => task.Status == AgentTaskStatus.Running)
+                .Select(task => task.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var taskId in _liveProgressByTask.Keys.Where(id => !runningIds.Contains(id)).ToArray())
+                _liveProgressByTask.Remove(taskId);
+
             _allRows = tasks.Select(task => new TaskHistoryRow(
                 task.AgentId switch
                 {
@@ -111,7 +134,9 @@ public partial class SubAgentsWindow : Window
                 task.TaskKey is { Length: > 0 } taskKey ? $"{taskKey} · {task.Description}" : task.Description,
                 task.DependsOn is { Count: > 0 } dependencies ? string.Join(", ", dependencies) : "—",
                 task.Status.ToString(),
-                TaskStage(task),
+                task.Status == AgentTaskStatus.Running && _liveProgressByTask.TryGetValue(task.Id, out var liveStage)
+                    ? "Running · " + liveStage
+                    : TaskStage(task),
                 task.UpdatedUtc.ToString("yyyy-MM-dd HH:mm:ss"),
                 task.RequiresUserAction ? "Waiting for user action." : task.Error ?? "Details not stored.",
                 task.Id,
@@ -360,6 +385,13 @@ public partial class SubAgentsWindow : Window
             return false;
         var toolName = task.Description[prefix.Length..].Trim();
         return AgentToolEngine.IsSafeReadOnlyCancellationTool(task.AgentId, toolName);
+    }
+
+    private static string LimitProgressMessage(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return "Working";
+        var safe = message.Trim();
+        return safe.Length <= 100 ? safe : safe[..100] + "…";
     }
 
     private static string TaskStage(AgentTask task)
