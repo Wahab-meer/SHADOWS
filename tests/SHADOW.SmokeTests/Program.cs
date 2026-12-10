@@ -1689,10 +1689,14 @@ await CheckThrowsAsync<InvalidOperationException>(
     "natural speech synthesis refuses requests without a provider key");
 
 
-Check(AgentCoordinator.GetRecommendedParallelism(4L * 1024 * 1024 * 1024) == 1 &&
-      AgentCoordinator.GetRecommendedParallelism(6L * 1024 * 1024 * 1024) == 1 &&
-      AgentCoordinator.GetRecommendedParallelism(8L * 1024 * 1024 * 1024) == 2,
-    "4 GB memory profile limits specialist concurrency while higher-memory PCs retain two read-only slots");
+const long sixGiB = 6L * 1024 * 1024 * 1024;
+Check(AgentCoordinator.GetRecommendedParallelism(0) == 1 &&
+      AgentCoordinator.GetRecommendedParallelism(4L * 1024 * 1024 * 1024) == 1 &&
+      AgentCoordinator.GetRecommendedParallelism(sixGiB) == 1 &&
+      AgentCoordinator.GetRecommendedParallelism(sixGiB + 1) == 2 &&
+      AgentCoordinator.GetRecommendedParallelism(8L * 1024 * 1024 * 1024) == 2 &&
+      AgentCoordinator.GetRecommendedParallelism(long.MaxValue) == 2,
+    "low-memory concurrency stays at one through the 6 GiB boundary and rises to two only above it");
 
 var agentProfiles = DefaultAgentProfiles.Create();
 Check(agentProfiles.Count == 5 &&
