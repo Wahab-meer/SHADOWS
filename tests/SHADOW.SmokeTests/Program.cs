@@ -36,6 +36,65 @@ Check(diagnosticLog.Contains("smoke.log.sanitization", StringComparison.Ordinal)
 Check(!diagnosticLog.Contains(logSecret, StringComparison.Ordinal),
     "diagnostic logs do not write exception messages that may contain secrets");
 
+var soulTestRoot = Path.Combine(Path.GetTempPath(), "SHADOW-SOUL-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(soulTestRoot);
+try
+{
+    var soulStore = new SoulProfileStore(soulTestRoot);
+    var defaultSoul = soulStore.GetActiveProfile();
+    Check(defaultSoul.Name == "SHADOW" && soulStore.GetProfiles().Count == 1,
+        "Soul profile store creates a safe default SHADOW character on first use");
+
+    var customSoul = soulStore.CreateProfile("Urdu Companion");
+    Check(soulStore.GetActiveProfile().Id == customSoul.Id,
+        "creating a character profile activates it");
+    var editedSoul = soulStore.SaveProfile(customSoul with
+    {
+        Personality = "Friendly, patient, and precise.",
+        ResponseStyle = "Reply in natural Pakistani Urdu unless asked otherwise.",
+        BehaviorRules = "Never claim an action succeeded unless verified.",
+        AvatarStyle = "Soft cyan holographic orb",
+        Voice = "nova"
+    });
+    soulStore.SetActiveProfile(editedSoul.Id);
+    var reloadedSoul = new SoulProfileStore(soulTestRoot).GetActiveProfile();
+    Check(reloadedSoul.Name == "Urdu Companion" &&
+          reloadedSoul.Personality == "Friendly, patient, and precise." &&
+          reloadedSoul.ResponseStyle.Contains("Pakistani Urdu", StringComparison.Ordinal) &&
+          reloadedSoul.AvatarStyle == "Soft cyan holographic orb" &&
+          reloadedSoul.Voice == "nova",
+        "Soul profile edits persist across store instances, including language style, avatar description, and voice");
+    var soulInstruction = SoulProfileStore.BuildSystemInstruction(reloadedSoul);
+    Check(soulInstruction.Contains("Urdu Companion", StringComparison.Ordinal) &&
+          soulInstruction.Contains("Pakistani Urdu", StringComparison.Ordinal) &&
+          soulInstruction.Contains("Never claim an action succeeded", StringComparison.Ordinal),
+        "active Soul profile produces a system instruction for real chat behaviour");
+
+    var duplicateRejected = false;
+    try { soulStore.CreateProfile("urdu companion"); }
+    catch (ArgumentException) { duplicateRejected = true; }
+    Check(duplicateRejected, "Soul profile store rejects duplicate names without overwriting existing profiles");
+
+    var invalidVoiceRejected = false;
+    try { soulStore.SaveProfile(editedSoul with { Voice = "unsupported-voice" }); }
+    catch (ArgumentException) { invalidVoiceRejected = true; }
+    Check(invalidVoiceRejected, "Soul profile store validates voice choices");
+
+    soulStore.DeleteProfile(editedSoul.Id);
+    Check(soulStore.GetActiveProfile().Name == "SHADOW" && soulStore.GetProfiles().Count == 1,
+        "deleting the active character safely selects the remaining default profile");
+
+    var lastProfileRejected = false;
+    try { soulStore.DeleteProfile(defaultSoul.Id); }
+    catch (InvalidOperationException) { lastProfileRejected = true; }
+    Check(lastProfileRejected, "Soul profile store prevents deleting the final remaining character");
+}
+finally
+{
+    if (Directory.Exists(soulTestRoot))
+        Directory.Delete(soulTestRoot, recursive: true);
+}
+
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
