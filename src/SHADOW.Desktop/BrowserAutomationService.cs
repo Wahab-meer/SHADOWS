@@ -186,7 +186,7 @@ internal sealed class BrowserAutomationService
     public async Task<string> NewTabAsync(string? rawUrl = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var uri = string.IsNullOrWhiteSpace(rawUrl) ? null : await ValidatePublicWebAsync(rawUrl);
+        var uri = string.IsNullOrWhiteSpace(rawUrl) ? null : await ValidatePublicWebAsync(rawUrl, cancellationToken);
         await _gate.WaitAsync(cancellationToken);
         try
         {
