@@ -17,6 +17,13 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
     throw new InvalidOperationException("FAIL: " + message);
 }
 
+var mainWindowXaml = await File.ReadAllTextAsync(Path.Combine("src", "SHADOW.Desktop", "MainWindow.xaml"));
+var windowResourcesStart = mainWindowXaml.IndexOf("<Window.Resources>", StringComparison.Ordinal);
+var firstVisualElement = mainWindowXaml.IndexOf("<Grid>", StringComparison.Ordinal);
+Check(windowResourcesStart >= 0 && firstVisualElement >= 0 && windowResourcesStart < firstVisualElement &&
+      mainWindowXaml.Contains("x:Key=\"NavButton\"", StringComparison.Ordinal),
+    "main window declares NavButton and other window resources before visual elements that use StaticResource");
+
 var diagnosticReport = BuildDiagnosticAnalyzer.Analyze("C:\\repo\\App.cs(12,8): error CS0103: The name 'missingValue' does not exist in the current context");
 Check(diagnosticReport.Contains("CS0103") && diagnosticReport.Contains("Check spelling, scope"),
     "build diagnostic analyzer parses compiler errors and gives bounded investigation guidance");
