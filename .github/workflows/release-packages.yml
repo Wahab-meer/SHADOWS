@@ -88,6 +88,35 @@ jobs:
           Invoke-SetupProcess $installer ($setupArguments + @("/DIR=$installDir"))
           if (-not (Test-Path -LiteralPath $application -PathType Leaf)) { throw "SHADOW.exe is missing after reinstall." }
 
+          # Verify the installed WPF app survives startup, not merely that its files exist.
+          $applicationProcess = Start-Process -FilePath $application -PassThru
+          if ($null -eq $applicationProcess) { throw "Could not launch installed SHADOW.exe." }
+          try {
+            Start-Sleep -Seconds 8
+            $applicationProcess.Refresh()
+            if ($applicationProcess.HasExited) {
+              $logDirectory = Join-Path $env:LOCALAPPDATA "SHADOW\Logs"
+              if (Test-Path -LiteralPath $logDirectory) {
+                Get-ChildItem -LiteralPath $logDirectory -Filter "shadow-*.log" -File |
+                  Sort-Object LastWriteTime -Descending |
+                  Select-Object -First 1 |
+                  ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 30 | Write-Host }
+              }
+              throw "Installed SHADOW.exe exited during the 8-second startup smoke test (exit code $($applicationProcess.ExitCode))."
+            }
+            Write-Host "PASS: installed SHADOW.exe remained running for 8 seconds."
+          }
+          finally {
+            $applicationProcess.Refresh()
+            if (-not $applicationProcess.HasExited) {
+              [void]$applicationProcess.CloseMainWindow()
+              if (-not $applicationProcess.WaitForExit(5000)) {
+                Stop-Process -Id $applicationProcess.Id -Force
+              }
+            }
+            $applicationProcess.Dispose()
+          }
+
           Invoke-SetupProcess $uninstaller $setupArguments
           if (Test-Path -LiteralPath $application) { throw "SHADOW.exe remains after uninstall." }
       - name: Upload publish folder
