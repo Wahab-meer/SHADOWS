@@ -1064,6 +1064,24 @@ try
     Check(!fixWorkflowDenied.IsSuccess && await File.ReadAllTextAsync(fixWorkflowOutside) == "keep outside unchanged",
         "fix-and-verify rejects source paths outside the workspace before editing");
 
+    var siblingDirectory = Path.Combine(workspace, "shared");
+    Directory.CreateDirectory(siblingDirectory);
+    var siblingSource = Path.Combine(siblingDirectory, "Shared.cs");
+    await File.WriteAllTextAsync(siblingSource, "class Shared { }");
+    var siblingFix = agentTools.Execute("apply_fix_and_verify", System.Text.Json.JsonSerializer.Serialize(new
+    {
+        workspace,
+        relative_path = Path.Combine("shared", "Shared.cs"),
+        expected_content = "class Shared { }",
+        replacement_content = "class Shared { int Value => 1; }",
+        project_path = "node-project",
+        adapter = "node"
+    }));
+    Check(!siblingFix.IsSuccess &&
+          siblingFix.Message.Contains("inside the selected project", StringComparison.OrdinalIgnoreCase) &&
+          await File.ReadAllTextAsync(siblingSource) == "class Shared { }",
+        "fix-and-verify rejects edits to a sibling workspace project before approval or file changes");
+
     var fixWorkflowSource = Path.Combine(workspace, "src", "Sample.cs");
     var fixWorkflowCurrent = await File.ReadAllTextAsync(fixWorkflowSource);
     var failedFixReview = agentTools.Execute("review_failed_fix", System.Text.Json.JsonSerializer.Serialize(new
