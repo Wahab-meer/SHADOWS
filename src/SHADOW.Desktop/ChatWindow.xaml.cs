@@ -298,6 +298,18 @@ public partial class ChatWindow : Window
         }
 
         var settings = AppSettingsStore.Load();
+        SoulProfile activeProfile;
+        try
+        {
+            activeProfile = new SoulProfileStore().GetActiveProfile();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("chat.soul_profile.load.failed", ex);
+            StatusText.Text = "Could not load the saved character profile. Open Soul Studio to review the profile file.";
+            return;
+        }
+
         var baseUrl = Environment.GetEnvironmentVariable("SHADOW_API_BASE_URL");
         if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = settings.ApiBaseUrl;
         var model = Environment.GetEnvironmentVariable("SHADOW_MODEL");
@@ -333,7 +345,9 @@ public partial class ChatWindow : Window
             requestMessages.Add(new
             {
                 role = "system",
-                content = LanguagePolicy.BuildSystemInstruction(settings.ResponseLanguage)
+                content = LanguagePolicy.BuildSystemInstruction(settings.ResponseLanguage) +
+                          Environment.NewLine + Environment.NewLine +
+                          SoulProfileStore.BuildSystemInstruction(activeProfile)
             });
             if (UseMemoriesCheckBox.IsChecked == true)
             {
@@ -443,7 +457,7 @@ public partial class ChatWindow : Window
                     if (!string.IsNullOrWhiteSpace(contentText))
                     {
                         streamedText.Append(contentText);
-                        AddMessage("SHADOW", contentText, false);
+                        AddMessage(activeProfile.Name, contentText, false);
                     }
                     completed = true;
                     break;
@@ -512,7 +526,7 @@ public partial class ChatWindow : Window
             if (await SaveHistorySafelyAsync())
                 StatusText.Text = "Connected • Response received • Conversation saved on this PC.";
             if (SpeakRepliesCheckBox.IsChecked == true)
-                await SpeakAssistantReplyAsync(streamedText.ToString());
+                await SpeakAssistantReplyAsync(streamedText.ToString(), activeProfile);
             AppLog.Info("chat.request.completed", $"status={lastStatusCode} chars={streamedText.Length} toolCalls={toolCallCount}");
         }
         catch (OperationCanceledException) when (_requestCts?.IsCancellationRequested == true)
@@ -568,7 +582,7 @@ public partial class ChatWindow : Window
     }
 
 
-    private async Task SpeakAssistantReplyAsync(string reply)
+    private async Task SpeakAssistantReplyAsync(string reply, SoulProfile activeProfile)
     {
         string? apiKey;
         try { apiKey = WindowsCredentialStore.Read(); }
@@ -590,9 +604,12 @@ public partial class ChatWindow : Window
         try
         {
             StatusText.Text = "Creating SHADOW's spoken reply…";
+            var voice = activeProfile.Voice == "default"
+                ? settings.CloudSpeechVoice
+                : activeProfile.Voice;
             var audio = await new CloudSpeechSynthesisService().SynthesizeAsync(
                 reply, settings.ApiBaseUrl, apiKey,
-                settings.CloudSpeechSynthesisModel, settings.CloudSpeechVoice,
+                settings.CloudSpeechSynthesisModel, voice,
                 cancellation.Token);
             using var stream = new MemoryStream(audio, writable: false);
             using var reader = new Mp3FileReader(stream);
@@ -602,7 +619,7 @@ public partial class ChatWindow : Window
             while (output.PlaybackState == PlaybackState.Playing)
                 await Task.Delay(100, cancellation.Token);
             StatusText.Text = "Spoken reply completed.";
-            AppLog.Info("chat.voice.completed", $"characters={reply.Length}; voice={settings.CloudSpeechVoice}");
+            AppLog.Info("chat.voice.completed", $"characters={reply.Length}; voice={voice}; profile={activeProfile.Id}");
         }
         catch (Exception ex)
         {
