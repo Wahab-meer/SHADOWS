@@ -162,6 +162,12 @@ try
     Check(exportedMessages == 201 && exportedText.Contains("message-0") && exportedText.Contains("message-200"),
         "chat export streams the full SQLite archive, including messages outside the active 200-message window");
 
+    activeChat.RemoveAt(activeChat.Count - 1);
+    await chatStore.SaveAsync("default", activeChat);
+    var afterRollback = await chatStore.LoadAsync("default");
+    Check(afterRollback.Count == 200 && afterRollback[^1].Content == "message-199",
+        "chat history safely removes a failed final message without duplicating or erasing archived rows");
+
     await chatStore.SaveAsync("default", Array.Empty<ChatMessage>());
     await using (var chatDb = new SqliteConnection(new SqliteConnectionStringBuilder
     {
