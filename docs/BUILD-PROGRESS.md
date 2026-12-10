@@ -2,6 +2,33 @@
 
 This log records verified repository changes and test evidence. A source change is not considered runtime acceptance until the relevant Windows build, tests, and device checks pass.
 
+## 2026-12-11 — CI verification and installer launch gate
+
+### Verified results
+- Windows build workflow run `48630852339` on source commit `22cbd7c551c044c693a3f657ab16592e1e17728f`: **success**.
+- `dotnet build SHADOW.sln --configuration Release`: succeeded.
+- Smoke-test command: succeeded with **260 PASS, 0 FAIL**. This includes the new Soul profile persistence/validation tests, existing memory/file/computer/browser/coding-agent checks, and Urdu speech request/response checks.
+- Earlier Soul Studio source commits `0dcb031` and `1f6b903` also passed Windows build and smoke tests.
+- An intermediate commit `cd94bcc` briefly failed because the XAML file had landed before its code-behind handlers; the next commit added the code-behind and the following Windows run passed. No unresolved handler errors remain in the verified source commit.
+
+### Installer verification work
+- Added an x64/x86 release-workflow step to silently install, reinstall, launch the installed `SHADOW.exe`, require it to remain alive for eight seconds, then uninstall and verify the executable is removed.
+- Installer/uninstaller subprocesses have a 120-second timeout; early application exit prints the latest diagnostic log tail.
+- Release-package workflow run `48631225518` on commit `214bf9a` was still building x64/x86 packages at the time of this update. The new install/launch/uninstall step had not yet been reached; no current-branch installer artifact is claimed.
+- An older package run successfully built and uploaded the x64 installer, but its x86 installer job remained stuck at the installer-compile step; that run predates the new installation smoke test and is not release acceptance.
+
+### Current verification boundary
+- The verified code/test commit is `22cbd7c`. Subsequent commits in this session changed only GitHub Actions workflow configuration, not application source.
+- The latest branch head is newer than the verified code commit; a fresh build is pending for the workflow-only changes.
+- No interactive GUI, real microphone, target-PC performance, or user's local install/upgrade/uninstall has been verified.
+
+### Next work
+1. Complete the current x64/x86 package workflow and inspect both installer artifacts.
+2. Fix any install/launch/uninstall smoke-test failure from the hosted Windows runner.
+3. Add dynamic avatar/runtime-state presentation; Soul Studio's avatar description is still preview metadata only.
+4. Continue auditing streaming chat, voice interruption, skill execution, and browser recovery.
+5. Perform the final clean-machine Windows 10/11 and target-PC checks before release acceptance.
+
 ## 2026-12-11 — Branch CI and first Soul Studio vertical slice
 
 ### Implemented
