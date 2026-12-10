@@ -1242,6 +1242,13 @@ try
         "browser workflow rejects unsupported actions");
     Check(!agentTools.Execute("browser_workflow", """{"steps":[{"action":"wait_for","selector":"#result"}]}""").IsSuccess,
         "browser workflow requires approval before waiting for page state");
+    var browserApprovalAttempts = 0;
+    var deniedBrowserWorkflow = new AgentToolEngine((_, _) => { browserApprovalAttempts++; return false; },
+        auditPath: Path.Combine(Path.GetTempPath(), "SHADOW-browser-denial-" + Guid.NewGuid().ToString("N"), "audit.log"));
+    var deniedBrowserStep = deniedBrowserWorkflow.Execute("browser_workflow",
+        """{"steps":[{"action":"wait_for","selector":"#result"}]}""");
+    Check(!deniedBrowserStep.IsSuccess && browserApprovalAttempts == 1,
+        "browser workflow does not repeat a step after the user denies its approval");
     var resumedWorkflow = agentTools.Execute("browser_workflow", """{"start_at":2,"steps":[{"action":"navigate","url":"https://example.com"},{"action":"read"}]}""");
     Check(!resumedWorkflow.IsSuccess && resumedWorkflow.Message.Contains("Step 1: skipped by explicit resume request", StringComparison.Ordinal),
         "workflow recovery skips completed steps when explicitly resumed from a checkpoint");
