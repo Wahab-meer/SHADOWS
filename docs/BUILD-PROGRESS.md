@@ -2,6 +2,40 @@
 
 This log records verified repository changes and test evidence. A source change is not considered runtime acceptance until the relevant Windows build, tests, and device checks pass.
 
+## 2026-12-11 — Shared assistant runtime state and animated core
+
+### Implemented in source
+- Added `AssistantRuntime`, a shared state publisher with six explicit states: Idle, Listening, Thinking, Speaking, Working, and Error. Duplicate state notifications are suppressed.
+- Removed the dashboard's unconditional always-on animation trigger. The assistant core now starts/stops its storyboards according to the actual shared runtime state and changes its status label/accent accordingly.
+- Connected chat request processing to Thinking, tool execution to Working, spoken response playback to Speaking, provider/runtime failures to Error, and cancellation/completion to Idle.
+- Connected local microphone listening and cloud recording to Listening; online transcription uses Thinking; voice playback uses Speaking; stopping/closing the voice window returns to Idle.
+- Added smoke tests for state transitions, current-state access, and duplicate-notification suppression.
+- Updated architecture and completion audit. Per-profile avatar artwork remains unimplemented; the current core is a state-responsive animated visual, not a custom avatar renderer.
+
+### Commits
+- `c664b35` — add shared assistant runtime state.
+- `929fb31` — prepare dashboard core for state-driven animation.
+- `0e68463` — connect dashboard animations to runtime state.
+- `29853de` — connect chat thinking/working/speaking/error transitions.
+- `548927c` — connect microphone and voice playback states.
+- `f08092a` — add runtime state transition smoke tests.
+- `cd875e1` — harden storyboard lifecycle and dispatcher callback.
+- `3271911` — document runtime state architecture.
+- `d4a473e` — update acceptance gaps and verification snapshot.
+
+### Verification status
+- Prior baseline commit `b4d8deda50363e88af54c030776e2fbf3888ccb0` passed the Windows Release build.
+- Earlier baseline Soul profile smoke suite passed with 260 PASS / 0 FAIL on run `48630852339`.
+- A release workflow on `b4d8deda` compiled the x64 installer, but was superseded before its install/launch/uninstall step and artifact upload; x86 packaging was also not completed. No installer release is claimed from that run.
+- Fresh Windows build/tests and x64/x86 installer checks for the runtime-state changes are pending on the latest branch head.
+- No local WPF GUI, physical microphone, or user's own Windows PC has been tested in this environment.
+
+### Next
+1. Verify the latest branch-head Release build and runtime-state smoke tests; fix any errors.
+2. Complete x64 and x86 installer compile, silent install/reinstall, launch, uninstall, and artifact upload.
+3. Continue P1 layout/DPI and navigation review, then audit streaming chat, speech cancellation, skills, and browser recovery.
+4. Finish profile-specific avatar rendering and the remaining acceptance gates before release.
+
 ## 2026-12-11 — CI verification and installer launch gate
 
 ### Verified results
