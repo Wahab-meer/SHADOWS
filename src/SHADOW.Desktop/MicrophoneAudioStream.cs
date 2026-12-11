@@ -10,8 +10,9 @@ internal sealed class MicrophoneAudioStream : Stream
     private readonly AutoResetEvent _dataAvailable = new(false);
     private volatile bool _completed;
     private bool _disposed;
+    private Exception? _recordingError;
 
-    public Exception? RecordingError { get; private set; }
+    public Exception? RecordingError => Volatile.Read(ref _recordingError);
 
     public MicrophoneAudioStream(int deviceNumber)
     {
@@ -48,17 +49,22 @@ internal sealed class MicrophoneAudioStream : Stream
             _buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
             _dataAvailable.Set();
         }
-        catch (InvalidOperationException)
+        catch (Exception ex)
         {
-            // Ignore data arriving after the stream has been completed.
+            RecordFailure(ex);
+            Complete();
         }
     }
 
     private void Capture_RecordingStopped(object? sender, StoppedEventArgs e)
     {
-        RecordingError = e.Exception;
+        if (e.Exception is not null)
+            RecordFailure(e.Exception);
         Complete();
     }
+
+    private void RecordFailure(Exception exception) =>
+        Interlocked.CompareExchange(ref _recordingError, exception, null);
 
     public void Complete()
     {
@@ -66,6 +72,7 @@ internal sealed class MicrophoneAudioStream : Stream
         _dataAvailable.Set();
         try { _capture.StopRecording(); }
         catch (InvalidOperationException) { }
+        catch (Exception ex) { RecordFailure(ex); }
     }
 
     public override int Read(byte[] buffer, int offset, int count)
