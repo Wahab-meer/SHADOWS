@@ -473,3 +473,17 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 1. Continue P0/P1 startup diagnostics and responsive UI review; use user-side logs only if the app still fails to open.
 2. Test low-memory behaviour and actual Windows UI/audio devices on target hardware.
 3. Continue remaining roadmap items without claiming full product completion.
+
+
+## 2026-12-11 — Voice window shutdown cleanup isolation
+
+### Implemented
+- Changed VoiceWindow shutdown to run each independent cleanup action through the existing failure-isolating cleanup policy.
+- A failure while releasing mouse capture, cancelling recognition/playback, disposing the cloud recorder, or stopping/disposing the synthesizer no longer prevents later resources from being cleaned up.
+- Resource fields are detached before disposal so a failed disposal does not leave the closed window retaining stale resource references.
+- The first cleanup exception is retained and logged after all cleanup actions have been attempted.
+
+### Verification
+- Reuses the existing deterministic smoke assertions for cleanup ordering, continuation after multiple failures, and first-error preservation.
+- A fresh Windows Release build, smoke suite, and x64/x86 installer lifecycle run are required for this new commit. No test result is claimed until those workflows complete.
+- Actual microphone/speaker hardware and the user's PC remain separate verification requirements.
