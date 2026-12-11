@@ -280,3 +280,21 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 ### Remaining
 - Avatar appearance is currently a tested style-to-accent mapping, not arbitrary image generation or a 3D character renderer.
 - Continue with real chat/voice state integration, voice interruption reliability, provider behaviour, skill execution and browser recovery.
+
+## 2026-12-11 — Voice lifecycle and browser action safety
+
+### Implemented
+- Added a shared voice-operation policy so microphone capture cannot begin while speech playback is active, and speech playback cannot start while local listening, cloud recording, or cloud transcription is active.
+- Protected replacement speech playback from the cancelled predecessor resetting the shared assistant runtime state to Idle.
+- Added a conservative browser click safety policy. Generic browser clicks now block submit buttons and controls/links whose visible labels, accessible labels, titles, or target URLs indicate payment, purchase, destructive, account, transfer, publishing, booking, or external submission actions.
+- Added smoke assertions for allowed ordinary clicks and blocked high-impact actions.
+
+### Verification
+- The preceding voice-only source commit `c703c75` passed Windows Release build and both x64/x86 installer lifecycle workflows. The package workflow uploaded artifacts from that exact commit.
+- Browser click safety changes are committed but their Windows build, smoke suite, and installer lifecycle checks are pending. They are not yet release-verified.
+- The new browser guard is deliberately conservative; it is not a substitute for a full semantic browser-agent planner or user confirmation workflow for every high-impact action.
+
+### Next
+1. Verify the browser safety guard compiles and its smoke assertions pass in Windows CI.
+2. Continue strengthening browser workflow verification/recovery and Computer Agent plan/execute boundaries.
+3. Keep final installer artifacts tied to the exact latest verified source commit; user's own PC, actual WPF UI/DPI, microphone hardware, and provider setup remain user-side checks.
