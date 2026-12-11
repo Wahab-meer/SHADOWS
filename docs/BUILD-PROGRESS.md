@@ -255,3 +255,28 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - This is hosted Windows CI evidence, not a test on the user's own PC. Actual desktop appearance, DPI scaling, microphone/device behaviour, provider credentials, and local upgrade experience still need target-PC confirmation.
 - The full SHADOW product is not complete: remaining documented gaps include dynamic per-profile avatar rendering, wake word, dedicated real-device Urdu voice validation, broader computer/browser automation recovery, offline model/performance work, and mobile/remote support.
 - Do not distribute artifacts from older workflow runs as current. Use only artifacts whose run head SHA matches the source being tested.
+
+
+## 2026-12-11 — Active Soul avatar appearance integration
+
+### Implemented
+- Added `AvatarAppearancePolicy` to map the active Soul profile's appearance description to a deterministic dashboard accent palette (cyan/blue, violet, emerald, warm gold, crimson; safe cyan fallback).
+- Dashboard avatar now displays the active profile name and appearance description.
+- Dashboard idle avatar styling now follows the active Soul profile's selected appearance accent; listening/thinking/speaking/working/error states retain their explicit runtime-state colours and animation behaviour.
+- Refreshes the dashboard avatar identity when Soul Studio closes, after reading the newly active persisted profile.
+- Added smoke-test assertions for each supported appearance mapping and unknown-style fallback.
+
+### Commits
+- `e1251c5` — add avatar appearance accent policy.
+- `a1663ba` — show active Soul identity in dashboard avatar.
+- `9e73825` — apply active Soul appearance styling and refresh profile.
+- `06828d1` — test avatar appearance mapping.
+
+### Verification
+- Source changes were committed to `work/shadow-master-completion`.
+- A new Windows CI run is required for this final code state; no build or smoke-test result for these commits is claimed yet.
+- Hosted Windows CI is not a substitute for the user's actual desktop, DPI, audio-device, or microphone validation.
+
+### Remaining
+- Avatar appearance is currently a tested style-to-accent mapping, not arbitrary image generation or a 3D character renderer.
+- Continue with real chat/voice state integration, voice interruption reliability, provider behaviour, skill execution and browser recovery.
