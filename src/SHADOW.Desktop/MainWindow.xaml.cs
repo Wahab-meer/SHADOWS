@@ -2,6 +2,7 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -50,6 +51,24 @@ public partial class MainWindow : Window
         NavigationColumn.Width = showNavigation ? new GridLength(218) : new GridLength(0);
         ContextPanel.Visibility = showContext ? Visibility.Visible : Visibility.Collapsed;
         ContextColumn.Width = showContext ? new GridLength(278) : new GridLength(0);
+    }
+
+    private void DashboardCommandInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            return;
+
+        e.Handled = true;
+        var command = DashboardCommandInput.Text.Trim();
+        if (command.Length == 0)
+            return;
+
+        DashboardCommandInput.Clear();
+        FooterStatus.Text = "Opening SHADOW task session…";
+        var chat = new ChatWindow { Owner = this, InitialPrompt = command };
+        chat.ShowDialog();
+        FooterStatus.Text = "Task session closed. You can give SHADOW another command.";
+        DashboardCommandInput.Focus();
     }
 
     private void AssistantRuntime_StateChanged(AssistantRuntimeState state)

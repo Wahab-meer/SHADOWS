@@ -121,11 +121,17 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="310"/></Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center" Margin="12,8,0,8">
                                 <TextBlock Text="PERSONAL AI SYSTEM" Foreground="#69DFFF" FontSize="10" FontWeight="Bold"/>
-                                <TextBlock Text="I’m here. What shall we do?" FontSize="27" FontWeight="SemiBold" Margin="0,12,0,8"/>
+                                <TextBlock Text="Give me a task. I’ll handle the steps." FontSize="27" FontWeight="SemiBold" Margin="0,12,0,8"/>
                                 <TextBlock Text="Talk naturally, ask a question, or give SHADOW a task for your PC." Foreground="#9CB0C8" FontSize="12" TextWrapping="Wrap" MaxWidth="420"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
-                                    <Button Content="◉   Start voice" Tag="Voice" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Padding="17,11"/>
-                                    <Button Content="✧   Open chat" Tag="AI Chat" Click="Navigate_Click" Style="{StaticResource ModuleButton}" Padding="17,11"/>
+                                <StackPanel Margin="0,20,0,0" MaxWidth="520">
+                                    <TextBlock Text="GIVE SHADOW A TASK" Foreground="#69DFFF" FontSize="9" FontWeight="Bold" Margin="3,0,0,7"/>
+                                    <TextBox x:Name="DashboardCommandInput" MinHeight="46" Padding="13,11"
+                                             Background="#111D2D" Foreground="#EDF5FF" BorderBrush="#3A6888"
+                                             FontSize="13" VerticalContentAlignment="Center"
+                                             ToolTip="Type a natural-language command and press Enter."
+                                             KeyDown="DashboardCommandInput_KeyDown"/>
+                                    <TextBlock Text="Press Enter to send • Voice input is available from Voice tools"
+                                               Foreground="#7893B1" FontSize="9" Margin="3,7,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <TextBlock Text="CPU" Foreground="#6F87A4" FontSize="9" Margin="5,22,0,0"/>
                                 <StackPanel Orientation="Horizontal" Margin="5,3,0,0">

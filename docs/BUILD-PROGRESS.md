@@ -1,3 +1,22 @@
+## 2026-12-11 — Dashboard command-first task entry
+
+### Implemented
+- Replaced the dashboard's two equally prominent Start voice / Open chat action buttons with one natural-language task field. The field is the primary entry point; Enter submits the command, while Voice remains available as an optional input route in the Voice tools.
+- Dashboard commands now open the existing unified chat/task pipeline with the submitted prompt prefilled and automatically dispatched after local conversation history loads.
+- This reuses existing offline local-command handling, configured provider chat, bounded tool execution, and existing approval gates; it does not introduce a parallel or fake command engine.
+- Updated the dashboard greeting to describe task delegation rather than button navigation.
+
+### Verification status
+- Source changes are prepared on top of `0b6e4aa`; Windows build, smoke tests, and x64/x86 release workflows must run against the resulting commit before this slice is marked verified.
+- The parent commit's Windows build #928 passed. Release workflow #734 has x64 install/launch/uninstall and artifact upload passed; x86 installer lifecycle is still in progress. No installer is being distributed from this in-progress run.
+
+### Next
+1. Verify the command-entry XAML and auto-dispatch path in Windows build/smoke CI.
+2. Verify x86 installer lifecycle and retain exact-SHA artifact provenance.
+3. Continue voice hands-free/wake-word capability and task progress visibility without making buttons the primary interaction.
+
+---
+
 ## 2026-12-11 — Ordinary-PC compatibility audit and CI re-verification queued
 
 ### Source audit

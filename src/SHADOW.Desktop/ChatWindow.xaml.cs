@@ -60,8 +60,14 @@ public partial class ChatWindow : Window
         SendButton.IsEnabled = true;
         ClearHistoryButton.IsEnabled = true;
         if (!string.IsNullOrWhiteSpace(InitialPrompt))
+        {
             PromptInput.Text = InitialPrompt;
-        PromptInput.Focus();
+            await SendMessageAsync();
+        }
+        else
+        {
+            PromptInput.Focus();
+        }
     }
 
     private async Task LoadConversationAsync(string id)
