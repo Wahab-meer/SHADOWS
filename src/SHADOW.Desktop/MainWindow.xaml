@@ -59,10 +59,10 @@
         </Storyboard>
     </Window.Resources>
     <Grid>
-        <Grid.ColumnDefinitions x:Name="ShellColumns">
-            <ColumnDefinition Width="218"/>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="NavigationColumn" Width="218"/>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="278"/>
+            <ColumnDefinition x:Name="ContextColumn" Width="278"/>
         </Grid.ColumnDefinitions>
 
         <!-- LEFT NAVIGATION -->
