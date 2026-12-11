@@ -1336,6 +1336,17 @@ MicrophoneFailurePolicy.NotifySafely(
     firstMicFailure);
 Check(notificationCount == 1,
     "microphone failure notifications isolate faulty observers and still notify later subscribers");
+var cleanupOrder = new List<string>();
+var cleanupFirstFailure = new IOException("first cleanup failure");
+var cleanupLaterFailure = new InvalidOperationException("later cleanup failure");
+var cleanupResult = MicrophoneFailurePolicy.RunCleanupSafely(
+    null,
+    () => { cleanupOrder.Add("first"); throw cleanupFirstFailure; },
+    () => { cleanupOrder.Add("second"); throw cleanupLaterFailure; },
+    () => cleanupOrder.Add("third"));
+Check(cleanupOrder.SequenceEqual(new[] { "first", "second", "third" }) &&
+      ReferenceEquals(cleanupResult, cleanupFirstFailure),
+    "microphone cleanup attempts every resource after failures and preserves the first cleanup error");
 
 Check(VoiceOperationPolicy.CanStartCapture(false, false, false, false),
     "voice capture can start when no voice operation is active");

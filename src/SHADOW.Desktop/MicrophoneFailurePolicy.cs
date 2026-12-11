@@ -19,4 +19,19 @@ internal static class MicrophoneFailurePolicy
             }
         }
     }
+
+    public static Exception? RunCleanupSafely(Exception? existing, params Action[] cleanupActions)
+    {
+        foreach (var cleanupAction in cleanupActions)
+        {
+            try { cleanupAction(); }
+            catch (Exception cleanupError)
+            {
+                existing = PreserveFirst(existing, cleanupError);
+                AppLog.Warning("voice.microphone.resource_cleanup_failed", cleanupError);
+            }
+        }
+
+        return existing;
+    }
 }

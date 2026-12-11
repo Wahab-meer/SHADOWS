@@ -401,3 +401,16 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 1. Verify the new microphone failure-policy tests and both recorder code paths in Windows CI.
 2. Inspect any compiler/test/packaging failures and fix them before sharing the new installer.
 3. Continue voice interruption/device recovery, then return to the remaining product acceptance gaps. Actual microphone hardware and the user's PC remain user-side verification gates.
+
+## 2026-12-11 — Cloud microphone disposal cleanup resilience
+
+### Implemented
+- Hardened CloudSpeechRecorder.Dispose() so a capture-stop, writer-dispose, event-detach, capture-dispose, or temporary-file-delete failure cannot prevent later cleanup attempts.
+- Added a disposal-start guard so concurrent disposal calls do not independently dispose the same NAudio resources.
+- Added a reusable cleanup policy that attempts every cleanup action, preserves the first exception, and records sanitized diagnostics.
+- Added a deterministic smoke test proving cleanup continues after multiple failures and preserves the first failure.
+
+### Verification
+- Previous branch-head commit fa4b18950e44bbcbd223b20d0700d9d73a5907fa passed Windows build/smoke tests and both x64/x86 installer lifecycle jobs. This new cleanup change requires its own fresh CI run.
+- Hosted CI verified the installers can install, launch, and uninstall on its Windows runner; it does not verify physical microphone hardware or the user's PC.
+

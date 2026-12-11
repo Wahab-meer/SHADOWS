@@ -10,6 +10,7 @@ internal sealed class CloudSpeechRecorder : IDisposable
     private readonly WaveFileWriter _writer;
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
+    private bool _disposeStarted;
     private bool _started;
     private Exception? _recordingError;
 
@@ -162,27 +163,38 @@ internal sealed class CloudSpeechRecorder : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        try
+        lock (_gate)
         {
-            if (_started && !_stopped.Task.IsCompleted)
-            {
-                _capture.StopRecording();
-                _stopped.Task.Wait(TimeSpan.FromSeconds(2));
-            }
+            if (_disposed || _disposeStarted) return;
+            _disposeStarted = true;
         }
-        catch (InvalidOperationException) { }
+
+        Exception? cleanupError = null;
+        if (_started && !_stopped.Task.IsCompleted)
+        {
+            cleanupError = MicrophoneFailurePolicy.RunCleanupSafely(
+                cleanupError,
+                _capture.StopRecording,
+                () => _stopped.Task.Wait(TimeSpan.FromSeconds(2)));
+        }
+
         lock (_gate)
         {
             if (!_disposed)
             {
-                _writer.Dispose();
                 _disposed = true;
+                cleanupError = MicrophoneFailurePolicy.RunCleanupSafely(cleanupError, _writer.Dispose);
             }
         }
-        _capture.DataAvailable -= Capture_DataAvailable;
-        _capture.RecordingStopped -= Capture_RecordingStopped;
-        _capture.Dispose();
-        try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
+
+        cleanupError = MicrophoneFailurePolicy.RunCleanupSafely(
+            cleanupError,
+            () => _capture.DataAvailable -= Capture_DataAvailable,
+            () => _capture.RecordingStopped -= Capture_RecordingStopped,
+            _capture.Dispose,
+            () => { if (File.Exists(FilePath)) File.Delete(FilePath); });
+
+        if (cleanupError is not null)
+            AppLog.Warning("voice.microphone.dispose_cleanup_failed", cleanupError);
     }
 }
