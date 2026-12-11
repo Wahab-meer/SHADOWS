@@ -35,6 +35,17 @@ public partial class MainWindow : Window
         };
     }
 
+    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var showNavigation = MainWindowLayoutPolicy.ShouldShowNavigation(ActualWidth);
+        var showContext = MainWindowLayoutPolicy.ShouldShowContextPanel(ActualWidth);
+
+        NavigationPanel.Visibility = showNavigation ? Visibility.Visible : Visibility.Collapsed;
+        ShellColumns[0].Width = showNavigation ? new GridLength(218) : new GridLength(0);
+        ContextPanel.Visibility = showContext ? Visibility.Visible : Visibility.Collapsed;
+        ShellColumns[2].Width = showContext ? new GridLength(278) : new GridLength(0);
+    }
+
     private void AssistantRuntime_StateChanged(AssistantRuntimeState state)
     {
         if (Dispatcher.CheckAccess())
@@ -303,6 +314,15 @@ public partial class MainWindow : Window
         PageTitle.Text = destination.ToUpperInvariant();
         FooterStatus.Text = "SHADOW desktop foundation is running.";
     }
+}
+
+internal static class MainWindowLayoutPolicy
+{
+    public const double NavigationBreakpoint = 1020;
+    public const double ContextPanelBreakpoint = 1220;
+
+    public static bool ShouldShowNavigation(double width) => width >= NavigationBreakpoint;
+    public static bool ShouldShowContextPanel(double width) => width >= ContextPanelBreakpoint;
 }
 
 internal enum AssistantRuntimeState
