@@ -1,3 +1,18 @@
+## 2026-12-11 — Chat response status wording
+
+### Implemented
+- Corrected the AI Chat header so it no longer promises streaming: the current request pipeline sends non-streaming chat-completion requests and reads the completed response body before displaying it.
+- This is a documentation/UX accuracy correction only; true token streaming remains an incomplete chat acceptance item.
+
+### Verification
+- Source review confirmed the request payload currently sets `stream = false` and parses the completed JSON response.
+- A fresh Windows CI run is required for this XAML change; no build result is claimed yet.
+
+### Next
+1. Implement and test streaming response parsing, including streamed tool-call assembly, without regressing cancellation and bounded tool execution.
+2. Continue voice interruption/device lifecycle and responsive layout verification.
+3. Obtain user-PC checks for actual WPF rendering, microphone devices, and installed-app launch.
+
 # SHADOW Build Progress
 
 This log records verified repository changes and test evidence. A source change is not considered runtime acceptance until the relevant Windows build, tests, and device checks pass.
