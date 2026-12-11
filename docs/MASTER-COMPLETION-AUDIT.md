@@ -6,7 +6,7 @@ This audit is based on the repository README, ROADMAP, architecture notes, langu
 
 ## Existing implementation (preserve)
 
-- .NET 8 WPF desktop shell, dashboard, navigation, CPU/RAM/network indicators.
+- .NET 8 WPF desktop shell, dashboard, navigation, CPU/RAM/network indicators. Dashboard side panels now collapse at tested policy breakpoints (right panel below 1220 DIP, left navigation below 1020 DIP), with a 900 DIP minimum window width; actual interactive DPI/layout acceptance remains pending.
 - OpenAI-compatible streaming chat, cancellation/retry, provider settings, Credential Manager API-key storage.
 - SQLite conversation history, multiple conversations, export, and explicit local memory with opt-in context injection.
 - Urdu-first response policy and configurable language settings.
@@ -15,7 +15,7 @@ This audit is based on the repository README, ROADMAP, architecture notes, langu
 - Allow-listed, confirmation-gated launch of Calculator, Notepad, and File Explorer; local audit history.
 - Development/project tooling: capability catalogue, toolchain discovery, workspace-constrained file creation/edits, approval-gated build/test adapters for listed ecosystems, diagnostic parsing, IDE launch, and reviewed single-fix cycle.
 - Skill/course library primitives and related UI.
-- Soul Studio profile CRUD, local persistence, active-profile selection, chat system-instruction integration, and per-profile spoken voice selection are implemented. The shared runtime state now connects chat, tool execution, microphone capture, transcription, and voice playback to dashboard core animations. Latest runtime-state build/test verification is pending. Avatar appearance remains descriptive metadata only.
+- Soul Studio profile CRUD, local persistence, active-profile selection, chat system-instruction integration, and per-profile spoken voice selection are implemented. The shared runtime state now connects chat, tool execution, microphone capture, transcription, and voice playback to dashboard core animations. Runtime-state build/test and x64/x86 installer workflow verification passed on the prior branch head (runs `48632540615` and `48632540518`). The responsive-layout commits added after that verified head are awaiting a fresh Windows CI run. Avatar appearance remains descriptive metadata only.
 - CI build and x64/x86 self-contained package/installer workflows.
 
 ## Explicit gaps documented by the repository
