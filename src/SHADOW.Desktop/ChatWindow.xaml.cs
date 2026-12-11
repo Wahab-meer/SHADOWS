@@ -425,7 +425,7 @@ public partial class ChatWindow : Window
                     tools = providerTools,
                     tool_choice = "auto",
                     temperature = 0.7,
-                    stream = false
+                    stream = true
                 };
 
                 using var response = await SendWithRetryAsync(endpoint, apiKey, requestPayload, token);
@@ -442,26 +442,24 @@ public partial class ChatWindow : Window
                     return;
                 }
 
-                var body = await response.Content.ReadAsStringAsync(token);
-                using var json = JsonDocument.Parse(body);
-                var choices = json.RootElement.GetProperty("choices");
-                if (choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
-                    throw new InvalidOperationException("The provider returned no choices.");
+                TextBlock? streamBubble = null;
+                var streamResult = await ChatStreamParser.ReadAsync(
+                    response.Content,
+                    delta => Dispatcher.Invoke(() =>
+                    {
+                        if (streamBubble is null)
+                            streamBubble = AddStreamingMessage();
+                        streamBubble.Text += delta;
+                        MessagesScroll.ScrollToEnd();
+                    }),
+                    token);
 
-                var assistantMessage = choices[0].GetProperty("message");
-                var contentText = assistantMessage.TryGetProperty("content", out var contentElement) &&
-                                  contentElement.ValueKind == JsonValueKind.String
-                    ? contentElement.GetString()
-                    : null;
-
-                if (!assistantMessage.TryGetProperty("tool_calls", out var calls) ||
-                    calls.ValueKind != JsonValueKind.Array || calls.GetArrayLength() == 0)
+                var contentText = streamResult.Content;
+                var calls = streamResult.ToolCalls;
+                if (calls is not { ValueKind: JsonValueKind.Array } || calls.Value.GetArrayLength() == 0)
                 {
                     if (!string.IsNullOrWhiteSpace(contentText))
-                    {
                         streamedText.Append(contentText);
-                        AddMessage(activeProfile.Name, contentText, false);
-                    }
                     completed = true;
                     break;
                 }
@@ -473,10 +471,10 @@ public partial class ChatWindow : Window
                 {
                     role = "assistant",
                     content = contentText,
-                    tool_calls = calls.Clone()
+                    tool_calls = calls.Value
                 });
 
-                foreach (var call in calls.EnumerateArray())
+                foreach (var call in calls.Value.EnumerateArray())
                 {
                     token.ThrowIfCancellationRequested();
                     if (++toolCallCount > 16)
