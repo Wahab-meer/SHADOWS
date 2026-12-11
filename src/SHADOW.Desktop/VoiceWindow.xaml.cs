@@ -17,6 +17,7 @@ public partial class VoiceWindow : Window
     private CloudSpeechRecorder? _cloudRecorder;
     private bool _isListening;
     private bool _isCloudTranscribing;
+    private bool _isSpeaking;
     private bool _pushToTalkActive;
     private CancellationTokenSource? _speechPlaybackCancellation;
 
@@ -96,7 +97,7 @@ public partial class VoiceWindow : Window
     private void Start_Click(object sender, RoutedEventArgs e)
     {
         if (_isListening) return;
-        if (_cloudRecorder is not null || _isCloudTranscribing)
+        if (!VoiceOperationPolicy.CanStartCapture(_isListening, _cloudRecorder is not null, _isCloudTranscribing, _isSpeaking))
         {
             StatusText.Text = "Stop the online recording first before starting local listening.";
             return;
@@ -199,7 +200,7 @@ public partial class VoiceWindow : Window
 
     private void StartCloud_Click(object sender, RoutedEventArgs e)
     {
-        if (_isListening || _cloudRecorder is not null || _isCloudTranscribing)
+        if (!VoiceOperationPolicy.CanStartCapture(_isListening, _cloudRecorder is not null, _isCloudTranscribing, _isSpeaking))
         {
             StatusText.Text = "Stop the current voice operation before starting another recording.";
             return;
@@ -389,6 +390,12 @@ public partial class VoiceWindow : Window
 
     private async void Speak_Click(object sender, RoutedEventArgs e)
     {
+        if (!VoiceOperationPolicy.CanStartSpeech(_isListening, _cloudRecorder is not null, _isCloudTranscribing))
+        {
+            StatusText.Text = "Stop microphone recording or transcription before speaking.";
+            return;
+        }
+
         var text = TranscriptBox.Text.Trim();
         if (text.Length == 0)
         {
@@ -412,8 +419,10 @@ public partial class VoiceWindow : Window
 
         _speechPlaybackCancellation?.Cancel();
         _speechPlaybackCancellation?.Dispose();
-        _speechPlaybackCancellation = new CancellationTokenSource();
-        var token = _speechPlaybackCancellation.Token;
+        var playbackCancellation = new CancellationTokenSource();
+        _speechPlaybackCancellation = playbackCancellation;
+        _isSpeaking = true;
+        var token = playbackCancellation.Token;
         AssistantRuntime.SetState(AssistantRuntimeState.Speaking);
         try
         {
@@ -447,7 +456,14 @@ public partial class VoiceWindow : Window
         }
         finally
         {
-            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
+            // An interrupted playback must not reset the runtime while its replacement is still speaking.
+            if (ReferenceEquals(_speechPlaybackCancellation, playbackCancellation))
+            {
+                _isSpeaking = false;
+                _speechPlaybackCancellation = null;
+                playbackCancellation.Dispose();
+                AssistantRuntime.SetState(AssistantRuntimeState.Idle);
+            }
         }
     }
 
