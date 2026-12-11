@@ -428,3 +428,21 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 ### Verification
 - Source, smoke tests, and this progress entry are committed together. A fresh Windows CI build, smoke run, and x64/x86 installer lifecycle run are required before this source state can be treated as release-verified.
 - These deterministic tests do not open a microphone device; real device disconnect/recovery and target-PC behaviour remain unverified.
+
+
+## 2026-12-11 — Local voice stop-failure recovery
+
+### Implemented
+- Centralized local listening shutdown into an idempotent reset path shared by normal recognition completion and stop-failure recovery.
+- If completing the microphone stream or cancelling recognition throws, SHADOW now returns the runtime to Idle, cleans up recognition resources, re-enables the microphone controls, and disables Stop instead of leaving the UI stuck in Listening.
+- Replaced the silent microphone-stream completion catch during cleanup with a sanitized warning log.
+
+### Verification
+- Source change committed as `150a42a5c5350ea1e2f92ec25b231398331fa3ef` on `work/shadow-master-completion`.
+- The previous hosted Windows build and x64/x86 installer run passed on parent commit `94911e870ae756060fc4208f0f1f43822b4b9d33`; this voice-window recovery change still needs its own Windows build, smoke tests, and package lifecycle run.
+- No physical microphone test or user-PC launch test is claimed.
+
+### Next
+1. Verify this exact source commit in Windows CI and x64/x86 installer lifecycle workflows.
+2. Continue P0 startup reliability investigation using the user's local diagnostic log if available.
+3. Keep target-PC launch, 4 GB memory performance, and real microphone behaviour as explicit acceptance gates.
