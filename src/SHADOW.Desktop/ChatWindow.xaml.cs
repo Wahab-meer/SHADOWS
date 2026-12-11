@@ -337,7 +337,9 @@ public partial class ChatWindow : Window
         AssistantRuntime.SetState(AssistantRuntimeState.Thinking);
 
         _requestCts = new CancellationTokenSource();
-        var token = _requestCts.Token;
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_requestCts.Token, timeoutCts.Token);
+        var token = linkedCts.Token;
         var streamedText = new StringBuilder();
         var terminalState = AssistantRuntimeState.Idle;
 
@@ -546,13 +548,22 @@ public partial class ChatWindow : Window
                 StatusText.Text = "Request cancelled.";
             }
         }
-        catch (TaskCanceledException ex)
+        catch (OperationCanceledException ex) when (timeoutCts.IsCancellationRequested)
         {
             terminalState = AssistantRuntimeState.Error;
             AppLog.Error("chat.request.timed_out", ex);
-            RemoveLastUserMessage();
-            await SaveHistorySafelyAsync();
-            AddMessage("SHADOW", "The request timed out. Check your connection and try again.", false);
+            if (streamedText.Length > 0)
+            {
+                _history.Add(new ChatMessage("assistant", streamedText.ToString()));
+                TrimHistory();
+                await SaveHistorySafelyAsync();
+            }
+            else
+            {
+                RemoveLastUserMessage();
+                await SaveHistorySafelyAsync();
+                AddMessage("SHADOW", "The request timed out. Check your connection and try again.", false);
+            }
             StatusText.Text = "Request timed out.";
         }
         catch (Exception ex)
