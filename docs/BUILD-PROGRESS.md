@@ -2,6 +2,29 @@
 
 This log records verified repository changes and test evidence. A source change is not considered runtime acceptance until the relevant Windows build, tests, and device checks pass.
 
+## 2026-12-11 — Responsive dashboard shell
+
+### Implemented
+- Reduced the dashboard minimum width from 1120 to 900 device-independent pixels and minimum height from 700 to 620.
+- Added live width breakpoints: the contextual right panel collapses below 1220px; the left navigation collapses below 1020px. The main workspace remains visible.
+- Added a pure layout policy and smoke assertions for wide, medium, minimum-width, and exact breakpoint-boundary cases.
+
+### Commits
+- `cc0345c` — responsive shell XAML and window sizing.
+- `154161a` — responsive panel visibility and column sizing.
+- `7b0ca38` — breakpoint regression tests.
+
+### Verification
+- Source and test changes are committed on `work/shadow-master-completion`.
+- CI for this new head has not yet been observed; do not treat these changes as build-verified until the Windows workflow completes.
+- Earlier branch-head Windows runtime build/smoke and x64/x86 installer workflows succeeded on the previous source head (runs `48632540615` and `48632540518`).
+- Actual WPF resizing/DPI behaviour and the user's PC remain unverified.
+
+### Next
+1. Verify this responsive change in the Windows build workflow; inspect logs and fix any XAML/compiler/test failures.
+2. Continue P1 navigation/DPI and chat/voice lifecycle review.
+3. Finish profile-specific avatar rendering and the remaining acceptance gates.
+
 ## 2026-12-11 — Shared assistant runtime state and animated core
 
 ### Implemented in source
