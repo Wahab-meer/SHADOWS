@@ -13,6 +13,8 @@ internal sealed class CloudSpeechRecorder : IDisposable
     private bool _started;
 
     public string FilePath { get; }
+    public Exception? RecordingError { get; private set; }
+    public event Action<Exception>? RecordingFailed;
 
     public CloudSpeechRecorder(int deviceNumber)
     {
@@ -48,11 +50,23 @@ internal sealed class CloudSpeechRecorder : IDisposable
 
     private void Capture_RecordingStopped(object? sender, StoppedEventArgs e)
     {
+        Exception? failure = e.Exception;
         lock (_gate)
         {
-            if (!_disposed) _writer.Flush();
+            if (!_disposed)
+            {
+                try { _writer.Flush(); }
+                catch (Exception ex) { failure ??= ex; }
+            }
+
+            if (failure is not null)
+                RecordingError = failure;
+
             _stopped.TrySetResult();
         }
+
+        if (failure is not null)
+            RecordingFailed?.Invoke(failure);
     }
 
     public async Task<string> StopAsync(CancellationToken cancellationToken = default)
@@ -62,15 +76,32 @@ internal sealed class CloudSpeechRecorder : IDisposable
             _capture.StopRecording();
             await _stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
         }
+        Exception? recordingError;
         lock (_gate)
         {
-            _writer.Flush();
-            _writer.Dispose();
-            _disposed = true;
+            recordingError = RecordingError;
+            if (!_disposed)
+            {
+                if (recordingError is null)
+                {
+                    try { _writer.Flush(); }
+                    catch (Exception ex) { recordingError = ex; }
+                }
+
+                _writer.Dispose();
+                _disposed = true;
+            }
         }
+
         _capture.DataAvailable -= Capture_DataAvailable;
         _capture.RecordingStopped -= Capture_RecordingStopped;
         _capture.Dispose();
+
+        if (recordingError is not null)
+            throw new InvalidOperationException(
+                "The microphone stopped unexpectedly. The recording was discarded and was not uploaded.",
+                recordingError);
+
         return FilePath;
     }
 
