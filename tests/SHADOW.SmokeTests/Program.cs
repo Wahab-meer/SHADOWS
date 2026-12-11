@@ -1348,6 +1348,17 @@ Check(cleanupOrder.SequenceEqual(new[] { "first", "second", "third" }) &&
       ReferenceEquals(cleanupResult, cleanupFirstFailure),
     "microphone cleanup attempts every resource after failures and preserves the first cleanup error");
 
+using (var microphoneReadContract = new MicrophoneAudioStream(0))
+{
+    Check(microphoneReadContract.Read(Array.Empty<byte>(), 0, 0) == 0,
+        "microphone stream returns immediately for a zero-length read");
+    var invalidReadRejected = false;
+    try { microphoneReadContract.Read(Array.Empty<byte>(), 0, 1); }
+    catch (ArgumentOutOfRangeException) { invalidReadRejected = true; }
+    Check(invalidReadRejected,
+        "microphone stream rejects read ranges beyond the destination buffer");
+}
+
 Check(VoiceOperationPolicy.CanStartCapture(false, false, false, false),
     "voice capture can start when no voice operation is active");
 Check(!VoiceOperationPolicy.CanStartCapture(false, false, false, true),

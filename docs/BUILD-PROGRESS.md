@@ -414,3 +414,17 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - Previous branch-head commit fa4b18950e44bbcbd223b20d0700d9d73a5907fa passed Windows build/smoke tests and both x64/x86 installer lifecycle jobs. This new cleanup change requires its own fresh CI run.
 - Hosted CI verified the installers can install, launch, and uninstall on its Windows runner; it does not verify physical microphone hardware or the user's PC.
 
+
+
+## 2026-12-11 — Local microphone stream lifecycle hardening
+
+### Implemented
+- Serialized microphone start/complete/dispose transitions so a start cannot race with disposal and a completed stream cannot be restarted.
+- Made completion and disposal idempotent, and made cleanup attempt event detachment, capture disposal, and reader-signal disposal independently.
+- Fixed zero-length Stream.Read calls so they return immediately instead of waiting for microphone data.
+- Hardened read-range validation against integer overflow and made readers exit safely if the wait handle is disposed during shutdown.
+- Added smoke coverage for zero-length reads and invalid destination ranges.
+
+### Verification
+- Source, smoke tests, and this progress entry are committed together. A fresh Windows CI build, smoke run, and x64/x86 installer lifecycle run are required before this source state can be treated as release-verified.
+- These deterministic tests do not open a microphone device; real device disconnect/recovery and target-PC behaviour remain unverified.

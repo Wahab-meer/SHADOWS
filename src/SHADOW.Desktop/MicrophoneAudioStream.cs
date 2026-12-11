@@ -5,11 +5,13 @@ namespace SHADOW.Desktop;
 
 internal sealed class MicrophoneAudioStream : Stream
 {
+    private readonly object _lifecycleGate = new();
     private readonly WaveInEvent _capture;
     private readonly BufferedWaveProvider _buffer;
     private readonly AutoResetEvent _dataAvailable = new(false);
-    private volatile bool _completed;
-    private bool _disposed;
+    private int _completed;
+    private int _disposed;
+    private bool _started;
     private Exception? _recordingError;
 
     public Exception? RecordingError => Volatile.Read(ref _recordingError);
@@ -37,13 +39,18 @@ internal sealed class MicrophoneAudioStream : Stream
 
     public void Start()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _capture.StartRecording();
+        lock (_lifecycleGate)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 ||
+                Volatile.Read(ref _completed) != 0, this);
+            _capture.StartRecording();
+            _started = true;
+        }
     }
 
     private void Capture_DataAvailable(object? sender, WaveInEventArgs e)
     {
-        if (_completed || e.BytesRecorded <= 0) return;
+        if (Volatile.Read(ref _completed) != 0 || e.BytesRecorded <= 0) return;
         try
         {
             _buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
@@ -74,18 +81,29 @@ internal sealed class MicrophoneAudioStream : Stream
 
     public void Complete()
     {
-        _completed = true;
-        SignalReader();
-        try { _capture.StopRecording(); }
-        catch (InvalidOperationException) { }
-        catch (Exception ex) { RecordFailure(ex); }
+        lock (_lifecycleGate)
+        {
+            if (Interlocked.Exchange(ref _completed, 1) != 0)
+            {
+                SignalReader();
+                return;
+            }
+
+            SignalReader();
+            if (!_started) return;
+
+            try { _capture.StopRecording(); }
+            catch (InvalidOperationException) { }
+            catch (Exception ex) { RecordFailure(ex); }
+        }
     }
 
     public override int Read(byte[] buffer, int offset, int count)
     {
         ArgumentNullException.ThrowIfNull(buffer);
-        if (offset < 0 || count < 0 || offset + count > buffer.Length)
+        if (offset < 0 || count < 0 || offset > buffer.Length - count)
             throw new ArgumentOutOfRangeException(nameof(offset));
+        if (count == 0) return 0;
 
         while (true)
         {
@@ -98,12 +116,13 @@ internal sealed class MicrophoneAudioStream : Stream
                     return _buffer.Read(buffer, offset, requested);
             }
 
-            if (_completed || _disposed) return 0;
-            _dataAvailable.WaitOne(250);
+            if (Volatile.Read(ref _completed) != 0 || Volatile.Read(ref _disposed) != 0) return 0;
+            try { _dataAvailable.WaitOne(250); }
+            catch (ObjectDisposedException) when (Volatile.Read(ref _disposed) != 0) { return 0; }
         }
     }
 
-    public override bool CanRead => !_disposed;
+    public override bool CanRead => Volatile.Read(ref _disposed) == 0;
     public override bool CanSeek => false;
     public override bool CanWrite => false;
     public override long Length => throw new NotSupportedException();
@@ -115,14 +134,26 @@ internal sealed class MicrophoneAudioStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && !_disposed)
+        if (disposing)
         {
-            Complete();
-            _capture.DataAvailable -= Capture_DataAvailable;
-            _capture.RecordingStopped -= Capture_RecordingStopped;
-            _capture.Dispose();
-            _dataAvailable.Dispose();
-            _disposed = true;
+            lock (_lifecycleGate)
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                {
+                    base.Dispose(disposing);
+                    return;
+                }
+            }
+
+            var cleanupError = MicrophoneFailurePolicy.RunCleanupSafely(
+                null,
+                Complete,
+                () => _capture.DataAvailable -= Capture_DataAvailable,
+                () => _capture.RecordingStopped -= Capture_RecordingStopped,
+                _capture.Dispose,
+                _dataAvailable.Dispose);
+            if (cleanupError is not null)
+                AppLog.Warning("voice.microphone.stream_cleanup_failed", cleanupError);
         }
 
         base.Dispose(disposing);
