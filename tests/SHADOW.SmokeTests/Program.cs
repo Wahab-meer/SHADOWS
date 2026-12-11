@@ -1376,6 +1376,29 @@ Check(!VoiceOperationPolicy.CanStartSpeech(true, false, false) &&
       !VoiceOperationPolicy.CanStartSpeech(false, false, true),
     "speech playback is blocked during local listening, cloud recording, and transcription");
 
+var lowResourceProfile = AdaptivePerformancePolicy.Create(4L * 1024 * 1024 * 1024, 2);
+Check(lowResourceProfile.Tier == PerformanceTier.LowResource &&
+      !lowResourceProfile.EnableAmbientAnimations &&
+      lowResourceProfile.MetricsRefreshInterval == TimeSpan.FromSeconds(5),
+    "adaptive hardware policy selects low-overhead mode for a 4 GB dual-core PC");
+var balancedProfile = AdaptivePerformancePolicy.Create(8L * 1024 * 1024 * 1024, 4);
+Check(balancedProfile.Tier == PerformanceTier.Balanced &&
+      balancedProfile.EnableAmbientAnimations &&
+      balancedProfile.MetricsRefreshInterval == TimeSpan.FromSeconds(3),
+    "adaptive hardware policy selects balanced mode for an everyday 8 GB quad-core PC");
+var highPerformanceProfile = AdaptivePerformancePolicy.Create(16L * 1024 * 1024 * 1024, 8);
+Check(highPerformanceProfile.Tier == PerformanceTier.HighPerformance &&
+      highPerformanceProfile.EnableAmbientAnimations &&
+      highPerformanceProfile.MetricsRefreshInterval == TimeSpan.FromSeconds(2),
+    "adaptive hardware policy enables the full experience on higher-spec PCs");
+var lowMemoryProfile = AdaptivePerformancePolicy.Create(5L * 1024 * 1024 * 1024, 8);
+Check(lowMemoryProfile.Tier == PerformanceTier.LowResource,
+    "adaptive hardware policy prioritizes memory limits even with many CPU cores");
+var invalidHardwareRejected = false;
+try { AdaptivePerformancePolicy.Create(0, 4); }
+catch (ArgumentOutOfRangeException) { invalidHardwareRejected = true; }
+Check(invalidHardwareRejected, "adaptive hardware policy rejects invalid memory measurements");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
