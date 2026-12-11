@@ -122,10 +122,16 @@ internal sealed class SkillLibraryStore
     {
         if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
         await using var connection = await OpenAsync();
+        await using var transaction = connection.BeginTransaction();
         await using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM LearnedSkills WHERE Id=$id;";
+        command.Transaction = transaction;
+        command.CommandText = """
+            DELETE FROM SkillPracticeReviews WHERE SkillId=$id;
+            DELETE FROM LearnedSkills WHERE Id=$id;
+            """;
         command.Parameters.AddWithValue("$id", id);
         await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
     }
 
     private async Task<SqliteConnection> OpenAsync()
@@ -149,6 +155,17 @@ internal sealed class SkillLibraryStore
                     UpdatedUtc TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS IX_LearnedSkills_UpdatedUtc ON LearnedSkills(UpdatedUtc);
+                CREATE TABLE IF NOT EXISTS SkillPracticeReviews (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    SkillId INTEGER NOT NULL,
+                    Task TEXT NOT NULL,
+                    Outcome TEXT NOT NULL,
+                    Rating INTEGER NOT NULL CHECK (Rating BETWEEN 1 AND 5),
+                    Feedback TEXT NOT NULL,
+                    CreatedUtc TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS IX_SkillPracticeReviews_SkillId
+                    ON SkillPracticeReviews(SkillId, Id DESC);
                 """;
             await schema.ExecuteNonQueryAsync();
             return connection;
