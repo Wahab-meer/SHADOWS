@@ -247,6 +247,7 @@ public partial class VoiceWindow : Window
         try
         {
             _cloudRecorder = new CloudSpeechRecorder(device.DeviceNumber);
+            _cloudRecorder.RecordingFailed += CloudRecorder_RecordingFailed;
             _cloudRecorder.Start();
             AssistantRuntime.SetState(AssistantRuntimeState.Listening);
             MicrophoneChoice.IsEnabled = false;
@@ -259,6 +260,8 @@ public partial class VoiceWindow : Window
         catch (Exception ex)
         {
             AppLog.Error("voice.cloud_recording.start_failed", ex);
+            if (_cloudRecorder is not null)
+                _cloudRecorder.RecordingFailed -= CloudRecorder_RecordingFailed;
             _cloudRecorder?.Dispose();
             _cloudRecorder = null;
             MicrophoneChoice.IsEnabled = true;
@@ -267,6 +270,15 @@ public partial class VoiceWindow : Window
             StopCloudButton.IsEnabled = false;
             StatusText.Text = "Could not start online recording: " + ex.Message;
         }
+    }
+
+    private void CloudRecorder_RecordingFailed(Exception exception)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            AppLog.Error("voice.cloud_recording.device_failed", exception);
+            StatusText.Text = "Microphone stopped unexpectedly. Press Stop & transcribe to discard this recording; it will not be uploaded.";
+        }));
     }
 
     private async void StopCloud_Click(object sender, RoutedEventArgs e)
