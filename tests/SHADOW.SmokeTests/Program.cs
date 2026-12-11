@@ -17,6 +17,43 @@ static async Task CheckThrowsAsync<TException>(Func<Task> action, string message
     throw new InvalidOperationException("FAIL: " + message);
 }
 
+var sseFixture = """
+data: {"choices":[{"delta":{"content":"Assalam "}}]}
+
+data: {"choices":[{"delta":{"content":"alaikum"}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_","arguments":"{\\"city\\":"}}]}}]}
+
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":"\\"Karachi\\"}"}}]}}]}
+
+data: [DONE]
+
+""";
+var streamedDeltas = new System.Text.StringBuilder();
+using (var streamContent = new StringContent(sseFixture, System.Text.Encoding.UTF8, "text/event-stream"))
+{
+    var parsedStream = await ChatStreamParser.ReadAsync(streamContent, delta => streamedDeltas.Append(delta), CancellationToken.None);
+    Check(parsedStream.Content == "Assalam alaikum" && streamedDeltas.ToString() == parsedStream.Content,
+        "chat SSE parser emits incremental text deltas in their original order");
+    Check(parsedStream.ToolCalls is { ValueKind: System.Text.Json.JsonValueKind.Array } &&
+          parsedStream.ToolCalls.Value.GetArrayLength() == 1 &&
+          parsedStream.ToolCalls.Value[0].GetProperty("id").GetString() == "call_1" &&
+          parsedStream.ToolCalls.Value[0].GetProperty("function").GetProperty("name").GetString() == "get_weather",
+        "chat SSE parser assembles fragmented streamed tool-call IDs and function names");
+    using var arguments = System.Text.Json.JsonDocument.Parse(
+        parsedStream.ToolCalls!.Value[0].GetProperty("function").GetProperty("arguments").GetString()!);
+    Check(arguments.RootElement.GetProperty("city").GetString() == "Karachi",
+        "chat SSE parser assembles fragmented JSON tool arguments without corruption");
+}
+using (var cancelledContent = new StringContent("data: [DONE]\n", System.Text.Encoding.UTF8, "text/event-stream"))
+{
+    using var cancelled = new CancellationTokenSource();
+    cancelled.Cancel();
+    await CheckThrowsAsync<OperationCanceledException>(
+        () => ChatStreamParser.ReadAsync(cancelledContent, null, cancelled.Token),
+        "chat SSE parser honours cancellation before consuming another event");
+}
+
 var logSecret = "DO_NOT_LOG_SHADOW_TEST_SECRET";
 try
 {
