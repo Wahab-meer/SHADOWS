@@ -11,9 +11,13 @@ internal sealed class CloudSpeechRecorder : IDisposable
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
     private bool _started;
+    private Exception? _recordingError;
 
     public string FilePath { get; }
-    public Exception? RecordingError { get; private set; }
+    public Exception? RecordingError
+    {
+        get { lock (_gate) return _recordingError; }
+    }
     public event Action<Exception>? RecordingFailed;
 
     public CloudSpeechRecorder(int deviceNumber)
@@ -40,11 +44,31 @@ internal sealed class CloudSpeechRecorder : IDisposable
 
     private void Capture_DataAvailable(object? sender, WaveInEventArgs e)
     {
+        Exception? failure = null;
         lock (_gate)
         {
             if (_disposed || e.BytesRecorded <= 0) return;
-            _writer.Write(e.Buffer, 0, e.BytesRecorded);
-            _writer.Flush();
+            try
+            {
+                _writer.Write(e.Buffer, 0, e.BytesRecorded);
+                _writer.Flush();
+            }
+            catch (Exception ex)
+            {
+                _recordingError = MicrophoneFailurePolicy.PreserveFirst(_recordingError, ex);
+                failure = _recordingError;
+            }
+        }
+
+        if (failure is not null)
+        {
+            MicrophoneFailurePolicy.NotifySafely(RecordingFailed, failure);
+            try { _capture.StopRecording(); }
+            catch (Exception ex)
+            {
+                lock (_gate)
+                    _recordingError = MicrophoneFailurePolicy.PreserveFirst(_recordingError, ex);
+            }
         }
     }
 
@@ -60,13 +84,14 @@ internal sealed class CloudSpeechRecorder : IDisposable
             }
 
             if (failure is not null)
-                RecordingError = failure;
+                _recordingError = MicrophoneFailurePolicy.PreserveFirst(_recordingError, failure);
 
+            failure = _recordingError;
             _stopped.TrySetResult();
         }
 
         if (failure is not null)
-            RecordingFailed?.Invoke(failure);
+            MicrophoneFailurePolicy.NotifySafely(RecordingFailed, failure);
     }
 
     public async Task<string> StopAsync(CancellationToken cancellationToken = default)
@@ -79,13 +104,13 @@ internal sealed class CloudSpeechRecorder : IDisposable
         Exception? recordingError;
         lock (_gate)
         {
-            recordingError = RecordingError;
+            recordingError = _recordingError;
             if (!_disposed)
             {
                 if (recordingError is null)
                 {
                     try { _writer.Flush(); }
-                    catch (Exception ex) { recordingError = ex; }
+                    catch (Exception ex) { recordingError = MicrophoneFailurePolicy.PreserveFirst(_recordingError, ex); _recordingError = recordingError; }
                 }
 
                 _writer.Dispose();
