@@ -65,9 +65,15 @@ public partial class SettingsWindow : Window
                 .Select(item => item.VoiceInfo.Culture.Name).ToArray();
             var voiceCulture = responseLanguage == "auto" ? "ur-PK" : responseLanguage;
             var available = SpeechLanguageSupport.IsVoiceAvailable(voiceCulture, voices);
-            SpeechOutputAvailabilityText.Text = available
-                ? $"Speech output: a {voiceCulture} Windows voice is installed."
-                : $"Speech output: no {voiceCulture} Windows voice is installed. Text replies still work; spoken replies need a matching voice.";
+            var localVoiceStatus = available
+                ? $"Local Windows speech output: a {voiceCulture} voice is installed."
+                : $"Local Windows speech output: no {voiceCulture} voice is installed.";
+            var cloudSettings = AppSettingsStore.Load();
+            var cloudVoiceStatus =
+                $" Cloud speech output is configured to request model '{cloudSettings.CloudSpeechSynthesisModel}' " +
+                $"with voice '{cloudSettings.CloudSpeechVoice}' from the selected provider. Provider and voice " +
+                "compatibility are verified when you press Speak transcript.";
+            SpeechOutputAvailabilityText.Text = localVoiceStatus + cloudVoiceStatus;
         }
         catch (Exception ex)
         {
