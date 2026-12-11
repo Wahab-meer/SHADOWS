@@ -81,8 +81,20 @@ internal sealed class BrowserAutomationService
                 var count = await locator.CountAsync();
                 if (count != 1)
                     throw new ArgumentException($"Selector must match exactly one element; it matched {count}.");
+
+                var tagName = await locator.EvaluateAsync<string>("el => el.tagName.toLowerCase()");
+                var type = await locator.GetAttributeAsync("type") ?? string.Empty;
+                var role = await locator.GetAttributeAsync("role") ?? string.Empty;
+                var label = await locator.GetAttributeAsync("aria-label") ?? string.Empty;
+                var title = await locator.GetAttributeAsync("title") ?? string.Empty;
+                var text = await locator.InnerTextAsync(new LocatorInnerTextOptions { Timeout = 5000 });
+                var href = await locator.GetAttributeAsync("href") ?? string.Empty;
+                var formAction = await locator.GetAttributeAsync("formaction") ?? string.Empty;
+                if (BrowserClickSafetyPolicy.TryGetBlockReason(tagName, type, role, label, title, text, href, formAction, out var reason))
+                    throw new InvalidOperationException(reason);
+
                 await locator.ClickAsync(new LocatorClickOptions { Timeout = 10000 });
-                return "Clicked the single matching element. Review the visible browser page to confirm the result.";
+                return "Clicked the single matching low-risk element. Review the visible browser page to confirm the result.";
             }, cancellationToken);
         }
         finally { _gate.Release(); }
