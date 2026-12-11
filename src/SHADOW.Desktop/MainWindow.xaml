@@ -92,6 +92,7 @@
                         <TextBlock Text="SYSTEM STATUS" FontSize="9" Foreground="#7790AE" FontWeight="Bold"/>
                         <TextBlock Text="●  Desktop online" Foreground="#75E5B6" FontSize="11" Margin="0,7,0,2"/>
                         <TextBlock x:Name="ProviderStatus" Text="AI provider: checking…" Foreground="#91A7C0" FontSize="10" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PerformanceModeText" Text="Hardware profile: detecting…" Foreground="#91A7C0" FontSize="9" TextWrapping="Wrap" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
             </DockPanel>
