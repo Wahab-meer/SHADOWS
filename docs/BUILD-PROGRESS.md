@@ -300,3 +300,9 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 3. Keep final installer artifacts tied to the exact latest verified source commit; user's own PC, actual WPF UI/DPI, microphone hardware, and provider setup remain user-side checks.
 
 - Follow-up hardening: click safety now inspects the nearest clickable ancestor as well as the selected child element, preventing a harmless-looking nested span/icon selector from bypassing a risky parent button or link's label and destination.
+
+## 2026-12-11 — Browser workflow audit fail-closed
+
+- Browser workflows now stop immediately after a completed step if its audit checkpoint cannot be persisted; subsequent steps are not executed without a durable record.
+- Added a small policy seam and regression assertions for continue-on-success / stop-on-audit-failure.
+- This change is pending Windows build, smoke suite, and installer lifecycle verification.
