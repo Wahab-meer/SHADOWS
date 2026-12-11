@@ -290,7 +290,9 @@ public partial class ChatWindow : Window
             localReply = $"آج کی تاریخ {DateTime.Now:dddd, dd MMMM yyyy} ہے۔";
         }
         else if (normalized.Contains("offline help") || normalized.Contains("what can you do offline") ||
-                 normalized.Contains("بغیر انٹرنیٹ") || normalized.Contains("آف لائن کیا کر سکتے"))
+                 normalized.Contains("بغیر انٹرنیٹ") || normalized.Contains("آف لائن کیا کر سکتے") ||
+                 normalized.Contains("offline mein kya kar sakte") || normalized.Contains("offline help batao") ||
+                 normalized.Contains("baghair internet kya kar sakte"))
         {
             localReply = "Offline Mode میں میں وقت اور تاریخ بتا سکتا ہوں، Calculator، Notepad اور File Explorer کھول سکتا ہوں، اور HTTPS ویب سائٹ default browser میں کھول سکتا ہوں۔ ChatGPT جیسی عمومی گفتگو اور AI سے پیچیدہ کام کرنے کے لیے کسی AI provider کی API Key یا دستیاب local model درکار ہے۔";
         }
