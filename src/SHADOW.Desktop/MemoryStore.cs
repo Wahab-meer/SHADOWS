@@ -79,6 +79,24 @@ internal sealed class MemoryStore
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
+    public async Task<bool> UpdateAsync(long id, string category, string content)
+    {
+        if (id < 1) throw new ArgumentOutOfRangeException(nameof(id));
+        category = string.IsNullOrWhiteSpace(category) ? "General" : category.Trim();
+        content = content.Trim();
+        if (category.Length > 40) category = category[..40];
+        if (content.Length == 0) throw new ArgumentException("Memory content cannot be empty.", nameof(content));
+        if (content.Length > 2000) throw new ArgumentException("Memory content must be 2,000 characters or fewer.", nameof(content));
+
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE MemoryEntries SET Category=$category, Content=$content WHERE Id=$id;";
+        command.Parameters.AddWithValue("$category", category);
+        command.Parameters.AddWithValue("$content", content);
+        command.Parameters.AddWithValue("$id", id);
+        return await command.ExecuteNonQueryAsync() == 1;
+    }
+
     public async Task DeleteAsync(long id)
     {
         await using var connection = await OpenAsync();
