@@ -5,6 +5,7 @@ namespace SHADOW.Desktop;
 public partial class MemoryWindow : Window
 {
     private readonly MemoryStore _store = new();
+    private long? _editingMemoryId;
 
     public MemoryWindow()
     {
@@ -41,7 +42,7 @@ public partial class MemoryWindow : Window
                 return;
             }
             await _store.AddAsync(CategoryInput.Text, content);
-            ContentInput.Clear();
+            ResetEditor();
             await RefreshAsync(SearchInput.Text);
             StatusText.Text = "Memory saved locally.";
             AppLog.Info("memory.entry.added");
@@ -51,6 +52,55 @@ public partial class MemoryWindow : Window
             AppLog.Error("memory.add.failed", ex);
             MessageBox.Show(this, ex.Message, "Could not save memory", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void MemoryList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (MemoryList.SelectedItem is not MemoryEntry entry)
+        {
+            _editingMemoryId = null;
+            UpdateButton.IsEnabled = false;
+            return;
+        }
+        _editingMemoryId = entry.Id;
+        CategoryInput.Text = entry.Category;
+        ContentInput.Text = entry.Content;
+        UpdateButton.IsEnabled = true;
+        StatusText.Text = "Editing selected memory. Save changes or clear the editor to add a new memory.";
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_editingMemoryId is not long id) return;
+        try
+        {
+            var updated = await _store.UpdateAsync(id, CategoryInput.Text, ContentInput.Text);
+            if (!updated)
+            {
+                StatusText.Text = "This memory no longer exists. Refresh the list and try again.";
+                ResetEditor();
+                await RefreshAsync(SearchInput.Text);
+                return;
+            }
+            ResetEditor();
+            await RefreshAsync(SearchInput.Text);
+            StatusText.Text = "Memory updated locally.";
+            AppLog.Info("memory.entry.updated");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("memory.update.failed", ex);
+            MessageBox.Show(this, ex.Message, "Could not update memory", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ResetEditor()
+    {
+        _editingMemoryId = null;
+        MemoryList.SelectedItem = null;
+        CategoryInput.Text = "General";
+        ContentInput.Clear();
+        UpdateButton.IsEnabled = false;
     }
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
