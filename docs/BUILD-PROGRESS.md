@@ -31,10 +31,10 @@ This log records verified repository changes and test evidence. A source change 
 - No local WPF GUI, physical microphone, or user's own Windows PC has been tested in this environment.
 
 ### Next
-1. Verify the latest branch-head Release build and runtime-state smoke tests; fix any errors.
-2. Complete x64 and x86 installer compile, silent install/reinstall, launch, uninstall, and artifact upload.
-3. Continue P1 layout/DPI and navigation review, then audit streaming chat, speech cancellation, skills, and browser recovery.
-4. Finish profile-specific avatar rendering and the remaining acceptance gates before release.
+1. Continue P1 layout/DPI and navigation review, including the dashboard's fixed minimum width and responsive behaviour.
+2. Audit streaming chat cancellation/retry, speech cancellation and device failure handling, skills, and browser workflow recovery; implement the next complete tested slice.
+3. Finish profile-specific avatar rendering and the remaining acceptance gates before release.
+4. Obtain the user's real Windows PC check for installation, first launch, microphone permission, and provider configuration.
 
 ## 2026-12-11 — CI verification and installer launch gate
 
