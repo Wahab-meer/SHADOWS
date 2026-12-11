@@ -422,6 +422,7 @@ public partial class VoiceWindow : Window
         var playbackCancellation = new CancellationTokenSource();
         _speechPlaybackCancellation = playbackCancellation;
         _isSpeaking = true;
+        StopSpeakingButton.IsEnabled = true;
         var token = playbackCancellation.Token;
         AssistantRuntime.SetState(AssistantRuntimeState.Speaking);
         try
@@ -461,10 +462,22 @@ public partial class VoiceWindow : Window
             {
                 _isSpeaking = false;
                 _speechPlaybackCancellation = null;
+                StopSpeakingButton.IsEnabled = false;
                 playbackCancellation.Dispose();
                 AssistantRuntime.SetState(AssistantRuntimeState.Idle);
             }
         }
+    }
+
+    private void StopSpeaking_Click(object sender, RoutedEventArgs e)
+    {
+        if (_speechPlaybackCancellation is null || _speechPlaybackCancellation.IsCancellationRequested)
+            return;
+
+        StopSpeakingButton.IsEnabled = false;
+        StatusText.Text = "Stopping voice playback…";
+        AppLog.Info("voice.cloud_speech.stop_requested");
+        _speechPlaybackCancellation.Cancel();
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => TranscriptBox.Clear();
