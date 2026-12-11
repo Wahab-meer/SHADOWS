@@ -298,3 +298,5 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 1. Verify the browser safety guard compiles and its smoke assertions pass in Windows CI.
 2. Continue strengthening browser workflow verification/recovery and Computer Agent plan/execute boundaries.
 3. Keep final installer artifacts tied to the exact latest verified source commit; user's own PC, actual WPF UI/DPI, microphone hardware, and provider setup remain user-side checks.
+
+- Follow-up hardening: click safety now inspects the nearest clickable ancestor as well as the selected child element, preventing a harmless-looking nested span/icon selector from bypassing a risky parent button or link's label and destination.
