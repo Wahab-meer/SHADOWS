@@ -12,9 +12,10 @@ internal static class MicrophoneFailurePolicy
         foreach (Action<Exception> handler in handlers.GetInvocationList())
         {
             try { handler(exception); }
-            catch
+            catch (Exception observerError)
             {
                 // Device callback threads must not be terminated by UI or diagnostic subscribers.
+                AppLog.Warning("voice.microphone.failure_observer_failed", observerError);
             }
         }
     }
