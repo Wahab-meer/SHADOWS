@@ -1320,6 +1320,14 @@ Check(BrowserWorkflowCheckpointPolicy.ShouldContinue(true),
     "browser workflow continues only after a checkpoint is successfully audited");
 Check(!BrowserWorkflowCheckpointPolicy.ShouldContinue(false),
     "browser workflow stops before the next step when checkpoint audit persistence fails");
+Check(BrowserSessionRecoveryPolicy.CanReuseSession(true, true, true),
+    "browser session reuses a live page with a connected browser and context");
+Check(!BrowserSessionRecoveryPolicy.CanReuseSession(true, false, true),
+    "browser session is rebuilt when the browser process has disconnected");
+Check(!BrowserSessionRecoveryPolicy.CanReuseSession(false, true, true),
+    "browser session is rebuilt when the active page has closed");
+Check(!BrowserSessionRecoveryPolicy.CanReuseSession(true, true, false),
+    "browser session is rebuilt when its context is unavailable");
 
 Check(!BrowserClickSafetyPolicy.TryGetBlockReason("button", "button", "", "Search", "", "Search", "", "", out _),
     "browser click policy allows ordinary non-submitting search buttons");
