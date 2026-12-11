@@ -487,3 +487,21 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - Reuses the existing deterministic smoke assertions for cleanup ordering, continuation after multiple failures, and first-error preservation.
 - A fresh Windows Release build, smoke suite, and x64/x86 installer lifecycle run are required for this new commit. No test result is claimed until those workflows complete.
 - Actual microphone/speaker hardware and the user's PC remain separate verification requirements.
+
+
+## 2026-12-11 — Common-PC compatibility and adaptive performance
+
+### Implemented
+- Added a deterministic hardware-adaptive performance policy using physical RAM and logical processor count.
+- SHADOW now selects Efficiency, Balanced, or Full experience profiles at startup; low-resource PCs skip ambient dashboard animations and run system monitoring less frequently.
+- Dashboard displays the selected profile and detected RAM/CPU counts.
+- Reduced the main window minimum size to 760 × 540 so it can fit more common desktop resolutions.
+- Changed the installer to per-user installation under the current user's LocalAppData profile and removed the administrator requirement.
+- Added smoke coverage for low-resource, balanced, high-performance, memory-priority, and invalid hardware measurements.
+- Added `docs/COMPATIBILITY.md` to define x86/x64 packages, capability fallbacks, and honest verification boundaries.
+
+### Verification
+- Source and test changes are committed to `work/shadow-master-completion`.
+- A fresh Windows build, smoke-test run, and x86/x64 installer lifecycle run are required for this hardware compatibility change.
+- Hardware profiles reduce SHADOW's own dashboard overhead; they do not make demanding local AI models or unavailable speech engines run on every PC.
+- Actual audio-device and display/DPI combinations remain covered by defensive runtime handling and broader future hardware testing, not by the hosted CI installer smoke test.
