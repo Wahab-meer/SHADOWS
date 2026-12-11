@@ -347,7 +347,9 @@ internal sealed class BrowserAutomationService
 
     private async Task EnsurePageAsync(string browser, string? storageState = null)
     {
-        if (_page is { IsClosed: false } && string.Equals(_activeBrowser, browser, StringComparison.OrdinalIgnoreCase))
+        if (BrowserSessionRecoveryPolicy.CanReuseSession(
+            _page is { IsClosed: false }, _browser is { IsConnected: true }, _context is not null) &&
+            string.Equals(_activeBrowser, browser, StringComparison.OrdinalIgnoreCase))
             return;
 
         if (_browser is not null)
@@ -508,6 +510,23 @@ internal sealed class BrowserAutomationService
             try { await operation; } catch { }
             throw new OperationCanceledException("The active browser operation was cancelled and its temporary session was closed.", cancellationToken);
         }
+        catch (PlaywrightException ex)
+        {
+            await ResetBrowserSessionAsync();
+            throw new InvalidOperationException(
+                "The browser session stopped unexpectedly. SHADOW closed the stale session; retry this step to reopen a clean browser session.",
+                ex);
+        }
+    }
+
+    private async Task ResetBrowserSessionAsync()
+    {
+        try { if (_context is not null) await _context.CloseAsync(); } catch { }
+        try { if (_browser is not null) await _browser.CloseAsync(); } catch { }
+        _context = null;
+        _browser = null;
+        _page = null;
+        _activeBrowser = null;
     }
 
     private void EnsureActivePage()
