@@ -1,3 +1,25 @@
+## 2026-12-11 — Live chat streaming and tool-call assembly
+
+### Implemented
+- Changed chat-completion requests to request server-sent-event streaming.
+- Added an SSE parser that displays text deltas as they arrive and assembles fragmented tool-call IDs, function names, and JSON arguments by tool index.
+- Preserved the existing bounded agent loop (maximum 8 rounds / 16 calls), approval gate, retry handling, and cancellation token.
+- Partial streamed text is retained and saved when the user stops generation; the active Soul profile name is shown on the live response bubble.
+- Added a compatibility path for providers that ignore streaming and return a standard chat-completion JSON response.
+- Added smoke coverage for ordered text deltas, fragmented tool-call reconstruction, JSON fallback, and cancellation.
+
+### Verification
+- Source edits and smoke tests are committed on `work/shadow-master-completion`.
+- These new parser tests have not yet run in Windows CI. A fresh build, smoke-test run, and x64/x86 installer lifecycle run are required before this change is considered verified.
+- Previous successful runs `48699279964` (Windows build) and `48699280000` (x64/x86 release packages) belong to earlier commit `139b39b02ee5de2090771901d1760c21234757b7`; their installer artifacts are explicitly not the new streaming build.
+- Do not distribute the earlier artifacts as the current release. Wait for artifacts whose workflow head SHA matches the final tested source commit.
+
+### Next
+1. Inspect the new CI build and smoke-test output; fix any compiler or parser regression.
+2. Verify x64 and x86 installer install/launch/uninstall jobs and artifacts on the exact tested commit.
+3. Continue the remaining voice, Visual Hub, Sub-Agent, floating assistant, awareness, and remote acceptance work.
+4. Keep the user's own PC installation, GUI/DPI, microphone, and provider test as the final user-side gate.
+
 ## 2026-12-11 — Chat response status wording
 
 ### Implemented
