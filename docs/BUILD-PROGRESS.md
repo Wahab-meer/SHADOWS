@@ -1,3 +1,26 @@
+## 2026-12-11 — Hold-to-talk and streaming CI verification
+
+### Implemented
+- Added a local microphone Hold to talk button. Holding the button starts the configured Windows speech recognizer; releasing it (or losing mouse capture) stops recognition.
+- The control requires successful mouse capture before starting the microphone, is disabled when no microphone is available, and does not silently start while online recording is active.
+- Existing Start/Stop local listening controls remain available for continuous dictation.
+
+### Streaming verification
+- Commit `5ee90dc0211169b1ff4bd65a5c9c2d214fda0ade`: Windows Release build #854 **success**, 0 warnings / 0 errors.
+- Windows smoke suite: **271 PASS / 0 FAIL**, including live SSE text delivery, fragmented tool-call reconstruction, JSON fallback, and cancellation.
+- Release workflow #660: x64 and x86 both built, passed smoke tests, published self-contained applications, built installers, and passed install/reinstall/launch/uninstall checks.
+- Both architectures' installer and portable artifacts were uploaded for that intermediate commit. They are not the final SHADOW release and must not be sent as the user's requested final installer.
+
+### Current verification boundary
+- The Hold-to-talk changes in commits `42f7af8`, `433b5f8`, and `5ec232a` were made after run #854/#660 and still require their own Windows build, smoke, and package validation.
+- The hosted install/launch check proves the installed process remained alive for eight seconds on GitHub's Windows runner; it does not prove microphone hardware, Urdu recognizer availability, or the user's own PC behaviour.
+- Final release artifacts must be uniquely labelled with the exact source commit so an older installer cannot be mistaken for the latest one.
+
+### Next
+1. Verify the Hold-to-talk XAML event wiring and microphone state lifecycle in Windows CI.
+2. Continue wake-word, voice interruption/device recovery, and other incomplete product requirements.
+3. Before final delivery, make installer filenames and artifact labels commit-specific, then verify both architectures on the final tested source head.
+
 ## 2026-12-11 — Live chat streaming and tool-call assembly
 
 ### Implemented
