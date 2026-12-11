@@ -381,7 +381,14 @@ internal sealed class AgentToolEngine
             }
 
             output.Add($"Step {index} ({action}): {result.Message}");
-            WriteAudit("checkpoint", "browser_workflow", $"completed step {index} of {steps.GetArrayLength()}; next step {index + 1}; no form values or page content recorded");
+            var checkpointRecorded = WriteAudit(
+                "checkpoint", "browser_workflow",
+                $"completed step {index} of {steps.GetArrayLength()}; next step {index + 1}; no form values or page content recorded");
+            if (!BrowserWorkflowCheckpointPolicy.ShouldContinue(checkpointRecorded))
+            {
+                output.Add($"Workflow stopped after step {index}: its result was produced, but the audit checkpoint could not be saved. No later steps were executed.");
+                return AgentToolResult.Failure(string.Join(Environment.NewLine, output));
+            }
         }
 
         return AgentToolResult.Success("Browser workflow completed:" + Environment.NewLine +
