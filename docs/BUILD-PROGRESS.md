@@ -224,3 +224,34 @@ This log records verified repository changes and test evidence. A source change 
 
 ## Current honest status
 Startup diagnostics are implemented in source but await fresh CI and real Windows launch verification. The full SHADOW product, feature acceptance gates, and final installer verification are not complete.
+
+
+## 2026-12-11 — Latest branch-head Windows and installer verification
+
+### Verified source
+- Branch: `work/shadow-master-completion`
+- Tested source commit: `3c705509bd33cd6ca11947fd99b8e7ba113411e1`
+- Windows build run `48701417331`: succeeded. The Release solution build and memory/computer-control smoke-test step both completed successfully.
+- Release package run `48701417342`: both matrix jobs succeeded on the exact same source commit.
+
+### x64 and x86 installer lifecycle evidence
+For each architecture, CI successfully:
+- Built the self-contained Windows app and Inno Setup installer.
+- Installed the app silently.
+- Reinstalled over the existing installation.
+- Launched the installed `SHADOW.exe` and verified it remained running for the full 8-second startup check.
+- Uninstalled the app and verified `SHADOW.exe` was removed.
+- Uploaded the portable package and installer artifacts.
+
+Artifacts from run `48701417342`:
+- `SHADOW-Setup-x64` (artifact `16481163197`)
+- `SHADOW-Setup-x86` (artifact `16480189272`)
+- `SHADOW-win-x64-portable` (artifact `16481913298`)
+- `SHADOW-win-x86-portable` (artifact `16482141071`)
+
+All four artifacts identify the tested head SHA above and were unexpired when checked. They are temporary GitHub Actions artifacts, not a permanent signed public release.
+
+### Remaining acceptance boundary
+- This is hosted Windows CI evidence, not a test on the user's own PC. Actual desktop appearance, DPI scaling, microphone/device behaviour, provider credentials, and local upgrade experience still need target-PC confirmation.
+- The full SHADOW product is not complete: remaining documented gaps include dynamic per-profile avatar rendering, wake word, dedicated real-device Urdu voice validation, broader computer/browser automation recovery, offline model/performance work, and mobile/remote support.
+- Do not distribute artifacts from older workflow runs as current. Use only artifacts whose run head SHA matches the source being tested.
