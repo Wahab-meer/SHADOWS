@@ -1384,6 +1384,17 @@ Check(!VoiceOperationPolicy.CanStartCapture(false, true, false, false),
     "voice capture policy prevents overlapping cloud recording");
 Check(!VoiceOperationPolicy.CanStartCapture(false, false, true, false),
     "voice capture policy prevents overlapping cloud transcription");
+Check(VoiceOperationPolicy.CanOfferCloudCapture(true, true, false, false) &&
+      !VoiceOperationPolicy.CanOfferCloudCapture(false, true, false, false) &&
+      !VoiceOperationPolicy.CanOfferCloudCapture(true, false, false, false) &&
+      !VoiceOperationPolicy.CanOfferCloudCapture(true, true, true, false),
+    "online microphone capture is offered only when a device exists, the feature is enabled, and no recording is active");
+var voiceMarkup = File.ReadAllText(Path.Combine(
+    Directory.GetCurrentDirectory(), "src", "SHADOW.Desktop", "VoiceWindow.xaml"));
+Check(voiceMarkup.Contains("Microphone is optional", StringComparison.Ordinal) &&
+      voiceMarkup.Contains("Type or paste your command", StringComparison.Ordinal) &&
+      voiceMarkup.Contains("TranscriptBox", StringComparison.Ordinal),
+    "voice window exposes a typed command fallback when microphone hardware is missing");
 Check(VoiceOperationPolicy.CanStartSpeech(false, false, false),
     "speech playback can start when microphone operations are idle");
 Check(!VoiceOperationPolicy.CanStartSpeech(true, false, false) &&

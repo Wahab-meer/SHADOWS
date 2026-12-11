@@ -29,7 +29,6 @@ public partial class VoiceWindow : Window
     {
         InitializeComponent();
         RefreshMicrophones();
-        StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
         StopCloudButton.IsEnabled = false;
 
         try
@@ -59,9 +58,11 @@ public partial class VoiceWindow : Window
             MicrophoneChoice.SelectedItem = selected ?? devices.FirstOrDefault();
             StartButton.IsEnabled = devices.Count > 0;
             PushToTalkButton.IsEnabled = devices.Count > 0;
+            StartCloudButton.IsEnabled = VoiceOperationPolicy.CanOfferCloudCapture(
+                devices.Count > 0, AppSettingsStore.Load().EnableCloudSpeechRecognition, _cloudRecorder is not null, _isCloudTranscribing);
 
             StatusText.Text = devices.Count == 0
-                ? "No microphone input device was found. Connect a microphone and press Refresh."
+                ? "No microphone input device was found. Voice capture is unavailable, but you can type or paste a command in the transcript area and send it to AI Chat."
                 : $"Found {devices.Count} microphone device(s). Choose one, then press Start listening.";
         }
         catch (Exception ex)
@@ -70,7 +71,8 @@ public partial class VoiceWindow : Window
             MicrophoneChoice.ItemsSource = null;
             StartButton.IsEnabled = false;
             PushToTalkButton.IsEnabled = false;
-            StatusText.Text = "Could not list microphone devices: " + ex.Message;
+            StartCloudButton.IsEnabled = false;
+            StatusText.Text = "Could not list microphone devices: " + ex.Message + " You can still type or paste a command in the transcript area and send it to AI Chat.";
         }
     }
 
@@ -266,7 +268,8 @@ public partial class VoiceWindow : Window
             _cloudRecorder = null;
             MicrophoneChoice.IsEnabled = true;
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
-            StartCloudButton.IsEnabled = true;
+            StartCloudButton.IsEnabled = VoiceOperationPolicy.CanOfferCloudCapture(
+                MicrophoneChoice.Items.Count > 0, AppSettingsStore.Load().EnableCloudSpeechRecognition, false, false);
             StopCloudButton.IsEnabled = false;
             StatusText.Text = "Could not start online recording: " + ex.Message;
         }
@@ -331,7 +334,8 @@ public partial class VoiceWindow : Window
             AssistantRuntime.SetState(AssistantRuntimeState.Idle);
             MicrophoneChoice.IsEnabled = true;
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
-            StartCloudButton.IsEnabled = AppSettingsStore.Load().EnableCloudSpeechRecognition;
+            StartCloudButton.IsEnabled = VoiceOperationPolicy.CanOfferCloudCapture(
+                MicrophoneChoice.Items.Count > 0, AppSettingsStore.Load().EnableCloudSpeechRecognition, false, false);
             StopCloudButton.IsEnabled = false;
         }
     }

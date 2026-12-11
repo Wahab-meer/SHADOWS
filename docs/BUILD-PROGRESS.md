@@ -1,3 +1,18 @@
+## 2026-12-11 — Microphone-optional voice window fallback
+
+### Implemented
+- Made the transcript editor explicitly usable as a typed/pasted command surface when no microphone exists or Windows cannot enumerate audio devices.
+- The no-device state now explains that voice capture is unavailable while typed commands can still be sent to the existing AI Chat pipeline.
+- Online recording is disabled unless a microphone is present, cloud speech is enabled in Settings, and no cloud recording/transcription is active. This prevents a misleading enabled recording action on PCs without input hardware.
+- Added smoke assertions for the cloud-capture availability policy and the microphone-free typed fallback copy. No microphone, speaker, or GPU is made a startup requirement.
+
+### Verification
+- The parent command-first commit `cc442c5` passed Windows build #929 and Release #735 for both x64 and x86, including installer build, install/reinstall, launch, uninstall, and artifact upload.
+- These new voice-fallback changes require their own fresh Windows build, smoke tests, and release package verification before they are considered tested.
+- This UI fallback supports text commands without a microphone; it does not claim that voice recognition works without audio hardware.
+
+---
+
 ## 2026-12-11 — Dashboard command-first task entry
 
 ### Implemented
