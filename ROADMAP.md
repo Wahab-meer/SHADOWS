@@ -55,7 +55,7 @@
 ## Milestone 6 — Packaging and release
 - [x] Add Inno Setup installer definition
 - [x] Add CI workflow for self-contained x64 and x86 packages/installers
-- [x] Verify initial x64 and x86 package generation in GitHub Actions; repeat against the final release commit
+- [x] Verify x64 and x86 package generation and installer lifecycle in GitHub Actions on branch head `ad02c1fdd1bd7fe5253b4568b30b49fc1b645241`
 - [ ] Test clean install, upgrade, launch, and uninstall on clean Windows machines
 - [ ] Code signing
 - [ ] Low-memory performance testing
