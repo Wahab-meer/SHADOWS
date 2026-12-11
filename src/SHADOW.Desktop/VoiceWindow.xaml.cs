@@ -528,26 +528,32 @@ public partial class VoiceWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        try
-        {
-            _pushToTalkActive = false;
-            if (PushToTalkButton.IsMouseCaptured) PushToTalkButton.ReleaseMouseCapture();
-            _microphoneStream?.Complete();
-            _recognizer?.RecognizeAsyncCancel();
-            CleanupRecognitionInput();
-            _cloudRecorder?.Dispose();
-            _cloudRecorder = null;
-            _speechPlaybackCancellation?.Cancel();
-            _speechPlaybackCancellation?.Dispose();
-            _speechPlaybackCancellation = null;
-            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
-            _synthesizer?.SpeakAsyncCancelAll();
-            _synthesizer?.Dispose();
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warning("voice.cleanup.failed", ex);
-        }
+        var playbackCancellation = _speechPlaybackCancellation;
+        _speechPlaybackCancellation = null;
+        var cloudRecorder = _cloudRecorder;
+        _cloudRecorder = null;
+        var synthesizer = _synthesizer;
+        _synthesizer = null;
+
+        var cleanupError = MicrophoneFailurePolicy.RunCleanupSafely(
+            null,
+            () =>
+            {
+                _pushToTalkActive = false;
+                if (PushToTalkButton.IsMouseCaptured)
+                    PushToTalkButton.ReleaseMouseCapture();
+            },
+            () => _recognizer?.RecognizeAsyncCancel(),
+            CleanupRecognitionInput,
+            () => cloudRecorder?.Dispose(),
+            () => playbackCancellation?.Cancel(),
+            () => playbackCancellation?.Dispose(),
+            () => AssistantRuntime.SetState(AssistantRuntimeState.Idle),
+            () => synthesizer?.SpeakAsyncCancelAll(),
+            () => synthesizer?.Dispose());
+
+        if (cleanupError is not null)
+            AppLog.Warning("voice.cleanup.failed", cleanupError);
 
         base.OnClosed(e);
     }
