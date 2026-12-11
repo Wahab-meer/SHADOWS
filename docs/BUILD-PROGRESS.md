@@ -446,3 +446,30 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 1. Verify this exact source commit in Windows CI and x64/x86 installer lifecycle workflows.
 2. Continue P0 startup reliability investigation using the user's local diagnostic log if available.
 3. Keep target-PC launch, 4 GB memory performance, and real microphone behaviour as explicit acceptance gates.
+
+
+## 2026-12-11 — Voice recovery fix: Windows CI and x64/x86 installer verification
+
+### Verified source and tests
+- Branch: `work/shadow-master-completion`
+- Source commit: `150a42a5c5350ea1e2f92ec25b231398331fa3ef` (voice stop-failure recovery).
+- Final branch head including this verification record: `ad02c1fdd1bd7fe5253b4568b30b49fc1b645241`.
+- Windows build run `48740262815`: **success**; Release solution build and memory/computer-control smoke-test step passed.
+- Windows release package run `48740262924`: **success** for both x64 and x86.
+
+### Installer lifecycle evidence
+- Both architectures built self-contained packages and Inno Setup installers.
+- Both passed installer install/reinstall/launch/uninstall smoke tests.
+- Both uploaded installer and portable artifacts from exact source head `ad02c1fdd1bd7fe5253b4568b30b49fc1b645241`.
+- x64 installer artifact: `SHADOW-Setup-x64`, artifact ID `16498038885`, SHA-256 archive digest `bf9132b8ed0050709b271cac905626f0e19d7c7c5b8ab9f382897660eef978fd`.
+- x86 installer artifact: `SHADOW-Setup-x86`, artifact ID `16498713764`, SHA-256 archive digest `f47a3671769993fca36e71bfdb4139bd70ed8a37354301e73269fc1c62fbf446`.
+- GitHub Actions artifacts are temporary and expire after 14 days; they are not a permanent signed public release.
+
+### Verification boundary
+- Hosted Windows CI verifies the scripted installer lifecycle on GitHub runners; it does not verify the user's own PC, interactive GUI/DPI, 4 GB RAM performance, installed Urdu speech engines, or physical microphone/speaker behaviour.
+- The exact x64 installer archive was downloaded and its contents inspected; it contains `SHADOW-Setup-x64.exe` (82,404,722 bytes). Extracted installer SHA-256: `9b6f4feff9e75be769b3b2ee9136443de2ede5c09d8f2f6fc5b04f4e4db931e4`.
+
+### Next
+1. Continue P0/P1 startup diagnostics and responsive UI review; use user-side logs only if the app still fails to open.
+2. Test low-memory behaviour and actual Windows UI/audio devices on target hardware.
+3. Continue remaining roadmap items without claiming full product completion.
