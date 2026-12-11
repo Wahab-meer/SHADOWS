@@ -411,6 +411,8 @@ try
     await CheckThrowsAsync<ArgumentException>(
         () => store.UpdateAsync(id, "Work", new string('x', 2001)),
         "memory update rejects oversized content");
+    Check(await store.UpdateAsync(id, "Personal", "User-selected test memory"),
+        "memory update can restore the original category and content for subsequent search checks");
     Check((await store.ListAsync("SELECT * FROM MemoryEntries")).Count == 0,
         "SQL statement text is searched literally, not executed");
     Check((await store.ListAsync("' OR 1=1 --")).Count == 0,
