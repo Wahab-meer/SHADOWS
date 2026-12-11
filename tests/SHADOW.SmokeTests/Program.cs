@@ -1319,6 +1319,25 @@ Check(BrowserClickSafetyPolicy.TryGetBlockReason("button", "button", "", "", "",
 Check(BrowserClickSafetyPolicy.TryGetBlockReason("a", "", "link", "", "", "Continue", "", "https://shop.example/checkout", out _),
     "browser click policy inspects form action destinations before clicking");
 
+var firstMicFailure = new IOException("first capture failure");
+var laterMicFailure = new InvalidOperationException("later capture failure");
+Check(ReferenceEquals(MicrophoneFailurePolicy.PreserveFirst(null, firstMicFailure), firstMicFailure) &&
+      ReferenceEquals(MicrophoneFailurePolicy.PreserveFirst(firstMicFailure, laterMicFailure), firstMicFailure),
+    "microphone failure policy preserves the first actionable device or recording error");
+var notificationCount = 0;
+MicrophoneFailurePolicy.NotifySafely(
+    _ => throw new InvalidOperationException("observer failure"),
+    firstMicFailure);
+MicrophoneFailurePolicy.NotifySafely(
+    exception =>
+    {
+        if (ReferenceEquals(exception, firstMicFailure))
+            notificationCount++;
+    },
+    firstMicFailure);
+Check(notificationCount == 1,
+    "microphone failure notifications isolate faulty observers and still notify later subscribers");
+
 Check(VoiceOperationPolicy.CanStartCapture(false, false, false, false),
     "voice capture can start when no voice operation is active");
 Check(!VoiceOperationPolicy.CanStartCapture(false, false, false, true),
