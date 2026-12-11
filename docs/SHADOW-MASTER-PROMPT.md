@@ -167,3 +167,17 @@ Do not overwhelm the user with repeated long plans. Keep a durable progress log 
 
 ## Session start command
 "Read this master prompt, inspect the latest repository state and continue implementation from the highest-priority incomplete task. Make real code changes, test them, commit them, update the progress log, and continue without asking me to repeat the requirements. Report only verified progress."
+
+
+## Additional acceptance requirement — ordinary Windows PC compatibility
+
+The user explicitly requires SHADOW to run normally on a broad range of ordinary Windows PCs, not only the developer's machine. Treat this as a product requirement:
+- Maintain self-contained x86 and x64 Windows builds and select the correct installer for the target architecture.
+- Install per-user without administrator privileges unless a documented feature genuinely requires elevation; never require elevation just to launch SHADOW.
+- Detect available RAM and logical CPU count, then adapt background monitoring and visual effects to avoid wasting resources on low-end PCs.
+- Keep the desktop shell usable on smaller common display resolutions and Windows DPI scaling.
+- Treat microphones, speakers, GPUs, network, local models, and optional speech engines as optional capabilities. Their absence must not prevent unrelated core features from starting.
+- Provide explicit, actionable fallback messages for unavailable capabilities; do not crash or silently pretend that unavailable features work.
+- Do not promise that every optional AI model or provider works offline or on every machine. Document minimum OS/runtime, memory, architecture, network, and optional-feature requirements accurately.
+- Add deterministic tests for hardware profiles and capability fallbacks, plus Windows CI coverage for x86/x64 installation and launch.
+- Keep the difference clear between hosted CI verification and real-world device compatibility. Aim for broad compatibility through defensive design and test matrices rather than claiming literally every PC is supported.
