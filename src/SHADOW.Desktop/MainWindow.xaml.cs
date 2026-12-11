@@ -13,12 +13,16 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly HashSet<string> _activeCoreAnimations = [];
     private CpuTimes? _previousCpu;
+    private SoulProfile _activeSoulProfile = new SoulProfile(
+        "default-shadow", "SHADOW", "", "", "", "Minimal dark holographic assistant", "default");
+
 
     public MainWindow()
     {
         InitializeComponent();
         AppLog.Info("app.started");
         RefreshProviderStatus();
+        RefreshActiveSoulProfile();
         _monitorTimer.Tick += (_, _) => RefreshSystemMetrics();
         AssistantRuntime.StateChanged += AssistantRuntime_StateChanged;
         Loaded += (_, _) =>
@@ -71,6 +75,8 @@ public partial class MainWindow : Window
             _ => ("IDLE", Color.FromRgb(123, 215, 255))
         };
 
+        if (state == AssistantRuntimeState.Idle)
+            color = AvatarAppearancePolicy.ResolveAccent(_activeSoulProfile.AvatarStyle);
         var accent = new SolidColorBrush(color);
         var glow = new SolidColorBrush(Color.FromArgb(105, color.R, color.G, color.B));
         OuterRing.Stroke = accent;
@@ -136,6 +142,25 @@ public partial class MainWindow : Window
             if (_activeCoreAnimations.Remove(key) &&
                 TryFindResource(key) is Storyboard storyboard)
                 storyboard.Stop(this);
+        }
+    }
+
+    private void RefreshActiveSoulProfile()
+    {
+        try
+        {
+            _activeSoulProfile = new SoulProfileStore().GetActiveProfile();
+            ActiveSoulName.Text = _activeSoulProfile.Name.ToUpperInvariant();
+            ActiveSoulAppearance.Text = string.IsNullOrWhiteSpace(_activeSoulProfile.AvatarStyle)
+                ? "CUSTOM AVATAR"
+                : _activeSoulProfile.AvatarStyle.Trim().ToUpperInvariant();
+            ApplyAssistantState(AssistantRuntime.Current);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("dashboard.soul_profile.failed", ex);
+            ActiveSoulName.Text = "SHADOW";
+            ActiveSoulAppearance.Text = "DEFAULT AVATAR";
         }
     }
 
@@ -258,6 +283,7 @@ public partial class MainWindow : Window
             var soulStudio = new SoulStudioWindow { Owner = this };
             soulStudio.ShowDialog();
             var activeProfile = new SoulProfileStore().GetActiveProfile();
+            RefreshActiveSoulProfile();
             FooterStatus.Text = $"Active character: {activeProfile.Name}. New AI chats use its profile.";
             return;
         }
