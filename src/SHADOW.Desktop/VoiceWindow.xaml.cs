@@ -368,6 +368,7 @@ public partial class VoiceWindow : Window
 
     private void Recognizer_RecognizeCompleted(object? sender, RecognizeCompletedEventArgs e)
     {
+        var microphoneError = _microphoneStream?.RecordingError;
         Dispatcher.BeginInvoke(new Action(() =>
         {
             _isListening = false;
@@ -379,7 +380,12 @@ public partial class VoiceWindow : Window
             _pushToTalkActive = false;
             StopButton.IsEnabled = false;
 
-            if (e.Error is not null)
+            if (microphoneError is not null)
+            {
+                AppLog.Error("voice.microphone.device_failed", microphoneError);
+                StatusText.Text = "Microphone stopped unexpectedly: " + microphoneError.Message + " Connect or select a working device, then press Refresh.";
+            }
+            else if (e.Error is not null)
             {
                 AppLog.Error("voice.recognition.failed", e.Error);
                 StatusText.Text = "Recognition error: " + e.Error.Message;
