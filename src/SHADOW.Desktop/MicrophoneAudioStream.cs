@@ -47,7 +47,7 @@ internal sealed class MicrophoneAudioStream : Stream
         try
         {
             _buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
-            _dataAvailable.Set();
+            SignalReader();
         }
         catch (Exception ex)
         {
@@ -66,10 +66,16 @@ internal sealed class MicrophoneAudioStream : Stream
     private void RecordFailure(Exception exception) =>
         Interlocked.CompareExchange(ref _recordingError, exception, null);
 
+    private void SignalReader()
+    {
+        try { _dataAvailable.Set(); }
+        catch (ObjectDisposedException) { }
+    }
+
     public void Complete()
     {
         _completed = true;
-        _dataAvailable.Set();
+        SignalReader();
         try { _capture.StopRecording(); }
         catch (InvalidOperationException) { }
         catch (Exception ex) { RecordFailure(ex); }
