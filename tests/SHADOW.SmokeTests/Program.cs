@@ -332,6 +332,8 @@ try
     await skillStore.DeleteAsync(skillId);
     Check((await skillStore.SearchAsync()).Count == 0,
         "skill library deletes the selected skill by ID");
+    Check((await practiceStore.SearchAsync(skillId)).Count == 0,
+        "deleting a skill atomically removes its dependent practice reviews");
 
     var lessonStore = new CourseLessonStore(tempDirectory);
     var lessonId = await lessonStore.SaveAsync("DaVinci Resolve Color Basics",
