@@ -41,9 +41,9 @@ public partial class MainWindow : Window
         var showContext = MainWindowLayoutPolicy.ShouldShowContextPanel(ActualWidth);
 
         NavigationPanel.Visibility = showNavigation ? Visibility.Visible : Visibility.Collapsed;
-        ShellColumns[0].Width = showNavigation ? new GridLength(218) : new GridLength(0);
+        NavigationColumn.Width = showNavigation ? new GridLength(218) : new GridLength(0);
         ContextPanel.Visibility = showContext ? Visibility.Visible : Visibility.Collapsed;
-        ShellColumns[2].Width = showContext ? new GridLength(278) : new GridLength(0);
+        ContextColumn.Width = showContext ? new GridLength(278) : new GridLength(0);
     }
 
     private void AssistantRuntime_StateChanged(AssistantRuntimeState state)
