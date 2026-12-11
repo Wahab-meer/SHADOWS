@@ -45,6 +45,17 @@ using (var streamContent = new StringContent(sseFixture, System.Text.Encoding.UT
     Check(arguments.RootElement.GetProperty("city").GetString() == "Karachi",
         "chat SSE parser assembles fragmented JSON tool arguments without corruption");
 }
+using (var jsonContent = new StringContent(
+    """{"choices":[{"message":{"content":"JSON fallback","tool_calls":[{"id":"call_json","type":"function","function":{"name":"lookup","arguments":"{}"}}]}}]}""",
+    System.Text.Encoding.UTF8,
+    "application/json"))
+{
+    var fallback = await ChatStreamParser.ReadAsync(jsonContent, null, CancellationToken.None);
+    Check(fallback.Content == "JSON fallback" &&
+          fallback.ToolCalls is { ValueKind: System.Text.Json.JsonValueKind.Array } &&
+          fallback.ToolCalls.Value[0].GetProperty("id").GetString() == "call_json",
+        "chat parser remains compatible with providers that ignore streaming and return JSON");
+}
 using (var cancelledContent = new StringContent("data: [DONE]\n", System.Text.Encoding.UTF8, "text/event-stream"))
 {
     using var cancelled = new CancellationTokenSource();
