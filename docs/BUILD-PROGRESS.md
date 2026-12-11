@@ -306,3 +306,10 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - Browser workflows now stop immediately after a completed step if its audit checkpoint cannot be persisted; subsequent steps are not executed without a durable record.
 - Added a small policy seam and regression assertions for continue-on-success / stop-on-audit-failure.
 - This change is pending Windows build, smoke suite, and installer lifecycle verification.
+
+## 2026-12-11 — Skill library deletion integrity
+
+- Deleting a saved skill now removes its dependent practice-review rows in the same SQLite transaction, preventing orphaned practice history from remaining searchable after the parent skill is deleted.
+- Skill and practice tables are initialized together by the skill store so deletion works even when the practice store has never previously been opened.
+- Added a smoke assertion that deleting a skill also removes its practice records.
+- Windows CI and installer verification for this change are pending.
