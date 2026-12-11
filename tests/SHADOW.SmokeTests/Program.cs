@@ -1299,6 +1299,19 @@ Check(AvatarAppearancePolicy.ResolveAccent("gold amber light").ToString() == "#F
 Check(AvatarAppearancePolicy.ResolveAccent("unspecified style") == AvatarAppearancePolicy.DefaultAccent,
     "unknown avatar descriptions safely use the default accent");
 
+Check(!BrowserClickSafetyPolicy.TryGetBlockReason("button", "button", "", "Search", "", "Search", "", "", out _),
+    "browser click policy allows ordinary non-submitting search buttons");
+Check(BrowserClickSafetyPolicy.TryGetBlockReason("button", "submit", "", "Continue", "", "Continue", "", "", out _),
+    "browser click policy blocks generic form submission buttons");
+Check(BrowserClickSafetyPolicy.TryGetBlockReason("button", "button", "", "", "", "Delete account", "", "", out _),
+    "browser click policy blocks destructive account actions");
+Check(BrowserClickSafetyPolicy.TryGetBlockReason("a", "", "link", "", "", "Pay now", "https://shop.example/pay", "", out _),
+    "browser click policy blocks payment links");
+Check(BrowserClickSafetyPolicy.TryGetBlockReason("button", "button", "", "", "", "Publish post", "", "", out _),
+    "browser click policy blocks externally visible publishing actions");
+Check(BrowserClickSafetyPolicy.TryGetBlockReason("a", "", "link", "", "", "Continue", "", "https://shop.example/checkout", out _),
+    "browser click policy inspects form action destinations before clicking");
+
 Check(VoiceOperationPolicy.CanStartCapture(false, false, false, false),
     "voice capture can start when no voice operation is active");
 Check(!VoiceOperationPolicy.CanStartCapture(false, false, false, true),
