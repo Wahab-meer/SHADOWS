@@ -313,3 +313,24 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - Skill and practice tables are initialized together by the skill store so deletion works even when the practice store has never previously been opened.
 - Added a smoke assertion that deleting a skill also removes its practice records.
 - Windows CI and installer verification for this change are pending.
+
+## 2026-12-11 — Skill deletion integrity: Windows CI and installer verification
+
+### Verified source and CI
+- Branch head: `e6fbc98173a934aea64eaaeb60d60c61e5fde4de`.
+- Windows build run `48709200083` (#880): **success**. Release solution build and the memory/computer-control smoke-test step both passed.
+- Windows release package run `48709200016` (#686): **success** for both x64 and x86.
+- For each architecture, CI completed the Release build, smoke tests, self-contained publish, Inno Setup installer build, install/reinstall/launch/uninstall smoke test, and artifact upload.
+
+### Artifacts from this exact source commit
+- `SHADOW-Setup-x64` — artifact `16483689746`.
+- `SHADOW-Setup-x86` — artifact `16484929723`.
+- `SHADOW-win-x64-portable` — artifact `16485061601`.
+- `SHADOW-win-x86-portable` — artifact `16484428942`.
+- All four artifacts report head SHA `e6fbc98173a934aea64eaaeb60d60c61e5fde4de`; they were unexpired when checked and have the normal 14-day Actions-artifact retention.
+
+### Verification boundary and next work
+- This closes the pending hosted-CI verification for the skill deletion integrity change and the preceding branch changes.
+- The hosted runner's install/launch test is not a substitute for the user's own PC, interactive WPF/DPI, microphone, Urdu speech-engine, or provider-credential checks.
+- Do not use artifacts from earlier workflow runs as the current installer; only the four artifacts above match this verified branch head.
+- Continue with the next incomplete product slice: wake-word feasibility/idle-resource tests, voice interruption/device recovery, and remaining skill/agent workflow gaps. Keep wake word disabled until false-activation and resource behaviour are actually tested.
