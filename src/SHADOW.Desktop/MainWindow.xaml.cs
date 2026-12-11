@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _monitorTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly HashSet<string> _activeCoreAnimations = [];
     private CpuTimes? _previousCpu;
+    private AdaptivePerformanceProfile? _adaptiveProfile;
     private SoulProfile _activeSoulProfile = new SoulProfile(
         "default-shadow", "SHADOW", "", "", "", "Minimal dark holographic assistant", "default");
 
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
         AssistantRuntime.StateChanged += AssistantRuntime_StateChanged;
         Loaded += (_, _) =>
         {
+            ConfigureAdaptivePerformance();
             ApplyAssistantState(AssistantRuntime.Current);
             RefreshSystemMetrics();
             _monitorTimer.Start();
@@ -128,7 +130,8 @@ public partial class MainWindow : Window
 
     private void StartCoreAnimation(string resourceKey, double speed)
     {
-        if (FindResource(resourceKey) is not Storyboard storyboard ||
+        if (_adaptiveProfile?.EnableAmbientAnimations == false ||
+            FindResource(resourceKey) is not Storyboard storyboard ||
             !_activeCoreAnimations.Add(resourceKey))
             return;
         storyboard.Begin(this, true);
@@ -177,6 +180,36 @@ public partial class MainWindow : Window
         {
             AppLog.Error("dashboard.provider_status.failed", ex);
             ProviderStatus.Text = "AI provider: status unavailable";
+        }
+    }
+
+    private void ConfigureAdaptivePerformance()
+    {
+        try
+        {
+            var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+            var totalMemory = GlobalMemoryStatusEx(ref memory)
+                ? checked((long)memory.TotalPhysical)
+                : GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+
+            if (totalMemory <= 0)
+                totalMemory = 4L * 1024 * 1024 * 1024;
+
+            _adaptiveProfile = AdaptivePerformancePolicy.Create(totalMemory, Environment.ProcessorCount);
+            _monitorTimer.Interval = _adaptiveProfile.MetricsRefreshInterval;
+            if (!_adaptiveProfile.EnableAmbientAnimations)
+                StopCoreAnimations();
+
+            PerformanceModeText.Text = $"{_adaptiveProfile.DisplayName} · {totalMemory / 1024d / 1024d / 1024d:0.#} GB RAM · {Environment.ProcessorCount} logical CPUs";
+            AppLog.Info("performance.profile.selected", $"{_adaptiveProfile.Tier}; RAM={totalMemory}; CPUs={Environment.ProcessorCount}");
+        }
+        catch (Exception ex)
+        {
+            _adaptiveProfile = AdaptivePerformancePolicy.Create(4L * 1024 * 1024 * 1024, Math.Max(1, Environment.ProcessorCount));
+            _monitorTimer.Interval = _adaptiveProfile.MetricsRefreshInterval;
+            StopCoreAnimations();
+            PerformanceModeText.Text = "Efficiency mode · hardware detection limited";
+            AppLog.Warning("performance.profile.detection_failed", ex);
         }
     }
 
