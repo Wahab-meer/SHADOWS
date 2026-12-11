@@ -447,8 +447,9 @@ public partial class ChatWindow : Window
                     response.Content,
                     delta => Dispatcher.Invoke(() =>
                     {
+                        streamedText.Append(delta);
                         if (streamBubble is null)
-                            streamBubble = AddStreamingMessage();
+                            streamBubble = AddStreamingMessage(activeProfile.Name);
                         streamBubble.Text += delta;
                         MessagesScroll.ScrollToEnd();
                     }),
@@ -458,8 +459,6 @@ public partial class ChatWindow : Window
                 var calls = streamResult.ToolCalls;
                 if (calls is not { ValueKind: JsonValueKind.Array } || calls.Value.GetArrayLength() == 0)
                 {
-                    if (!string.IsNullOrWhiteSpace(contentText))
-                        streamedText.Append(contentText);
                     completed = true;
                     break;
                 }
@@ -679,7 +678,7 @@ public partial class ChatWindow : Window
         }
     }
 
-    private TextBlock AddStreamingMessage()
+    private TextBlock AddStreamingMessage(string speaker)
     {
         var bubble = new Border
         {
@@ -693,7 +692,7 @@ public partial class ChatWindow : Window
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock
         {
-            Text = "SHADOW",
+            Text = speaker,
             Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6DE2B2")),
             FontSize = 10,
             FontWeight = FontWeights.Bold,
