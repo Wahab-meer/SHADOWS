@@ -278,12 +278,14 @@ public partial class ChatWindow : Window
         object? toolArguments = null;
 
         if (normalized is "time" or "what time is it" or "tell me the time" ||
-            normalized.Contains("وقت کیا") || normalized.Contains("وقت بتاؤ"))
+            normalized.Contains("وقت کیا") || normalized.Contains("وقت بتاؤ") ||
+            normalized.Contains("waqt batao") || normalized.Contains("time batao") || normalized.Contains("waqt kya"))
         {
             localReply = $"اس وقت آپ کے کمپیوٹر کے مطابق {DateTime.Now:hh:mm tt} ہیں۔";
         }
         else if (normalized is "date" or "today's date" or "what is today's date" ||
-                 normalized.Contains("آج کی تاریخ") || normalized.Contains("تاریخ بتاؤ"))
+                 normalized.Contains("آج کی تاریخ") || normalized.Contains("تاریخ بتاؤ") ||
+                 normalized.Contains("aaj ki tareekh") || normalized.Contains("tareekh batao") || normalized.Contains("aaj ki date"))
         {
             localReply = $"آج کی تاریخ {DateTime.Now:dddd, dd MMMM yyyy} ہے۔";
         }
