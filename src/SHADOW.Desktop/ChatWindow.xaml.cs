@@ -270,6 +270,106 @@ public partial class ChatWindow : Window
             StatusText.Text = "This conversation was cleared. Other chats are unchanged.";
     }
 
+    private async Task<bool> TryHandleLocalCommandAsync(string prompt)
+    {
+        var normalized = prompt.Trim().ToLowerInvariant();
+        string? localReply = null;
+        string? toolName = null;
+        object? toolArguments = null;
+
+        if (normalized is "time" or "what time is it" or "tell me the time" ||
+            normalized.Contains("وقت کیا") || normalized.Contains("وقت بتاؤ"))
+        {
+            localReply = $"اس وقت آپ کے کمپیوٹر کے مطابق {DateTime.Now:hh:mm tt} ہیں۔";
+        }
+        else if (normalized is "date" or "today's date" or "what is today's date" ||
+                 normalized.Contains("آج کی تاریخ") || normalized.Contains("تاریخ بتاؤ"))
+        {
+            localReply = $"آج کی تاریخ {DateTime.Now:dddd, dd MMMM yyyy} ہے۔";
+        }
+        else if (normalized.Contains("offline help") || normalized.Contains("what can you do offline") ||
+                 normalized.Contains("بغیر انٹرنیٹ") || normalized.Contains("آف لائن کیا کر سکتے"))
+        {
+            localReply = "Offline Mode میں میں وقت اور تاریخ بتا سکتا ہوں، Calculator، Notepad اور File Explorer کھول سکتا ہوں، اور HTTPS ویب سائٹ default browser میں کھول سکتا ہوں۔ ChatGPT جیسی عمومی گفتگو اور AI سے پیچیدہ کام کرنے کے لیے کسی AI provider کی API Key یا دستیاب local model درکار ہے۔";
+        }
+        else if (normalized.Contains("calculator") || normalized.Contains("calc.exe") ||
+                 normalized.Contains("کیلکولیٹر کھولو") || normalized.Contains("کیلکولیٹر کھول"))
+        {
+            toolName = "launch_app";
+            toolArguments = new { app = "calc.exe" };
+        }
+        else if (normalized.Contains("notepad") || normalized.Contains("نوٹ پیڈ کھولو") ||
+                 normalized.Contains("نوٹ پیڈ کھول"))
+        {
+            toolName = "launch_app";
+            toolArguments = new { app = "notepad.exe" };
+        }
+        else if (normalized.Contains("file explorer") || normalized.Contains("explorer.exe") ||
+                 normalized.Contains("فائل ایکسپلورر کھولو") || normalized.Contains("فائلیں کھولو"))
+        {
+            toolName = "launch_app";
+            toolArguments = new { app = "explorer.exe" };
+        }
+        else
+        {
+            var prefixes = new[] { "open website ", "open site ", "website kholo ", "site kholo ", "ویب سائٹ کھولو " };
+            var prefix = prefixes.FirstOrDefault(normalized.StartsWith);
+            if (prefix is not null)
+            {
+                var address = prompt.Trim()[prefix.Length..].Trim();
+                if (!address.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    address = "https://" + address;
+                if (Uri.TryCreate(address, UriKind.Absolute, out var website) &&
+                    website.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(website.UserInfo))
+                {
+                    toolName = "open_browser";
+                    toolArguments = new { url = website.AbsoluteUri };
+                }
+                else
+                {
+                    localReply = "براہِ کرم درست ویب سائٹ کا نام یا HTTPS لنک دیں۔";
+                }
+            }
+        }
+
+        if (localReply is null && toolName is null)
+            return false;
+
+        PromptInput.Clear();
+        AddMessage("YOU", prompt, true);
+        _history.Add(new ChatMessage("user", prompt));
+        TrimHistory();
+        await SaveHistorySafelyAsync();
+
+        if (toolName is not null && toolArguments is not null)
+        {
+            try
+            {
+                var engine = new AgentToolEngine((action, target) =>
+                    MessageBox.Show(this, $"Allow SHADOW to perform this action?\\n\\nAction: {action}\\nTarget: {target}",
+                        "SHADOW permission required", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes);
+                var result = engine.Execute(toolName, JsonSerializer.Serialize(toolArguments));
+                localReply = result.IsSuccess
+                    ? result.Message
+                    : "یہ کام مکمل نہیں ہو سکا: " + result.Message;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("chat.local_command.failed", ex);
+                localReply = "مقامی کمانڈ مکمل نہیں ہو سکی: " + Limit(ex.Message, 240);
+            }
+        }
+
+        localReply ??= "یہ مقامی کمانڈ دستیاب نہیں ہے۔";
+        AddMessage("SHADOW", localReply, false);
+        _history.Add(new ChatMessage("assistant", localReply));
+        TrimHistory();
+        await SaveHistorySafelyAsync();
+        StatusText.Text = "Offline Mode • Local command handled on this PC.";
+        AppLog.Info("chat.local_command.completed", $"tool={toolName ?? "local-info"}");
+        return true;
+    }
+
     private async Task SendMessageAsync()
     {
         var prompt = PromptInput.Text.Trim();
@@ -292,8 +392,11 @@ public partial class ChatWindow : Window
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            StatusText.Text = "Setup required: open Settings and save your AI provider API key.";
-            AddMessage("SHADOW", "No API key is saved. Open Settings to securely add your provider key.", false);
+            if (await TryHandleLocalCommandAsync(prompt))
+                return;
+
+            StatusText.Text = "Offline mode • No AI provider key is configured.";
+            AddMessage("SHADOW", "میں ابھی Offline Mode میں ہوں۔ میں آپ کے کمپیوٹر پر Calculator، Notepad، File Explorer اور HTTPS ویب سائٹ کھول سکتا ہوں، اور وقت/تاریخ بتا سکتا ہوں۔ عام AI گفتگو، تحقیق اور پیچیدہ کاموں کے لیے Settings میں اپنی API Key شامل کریں۔", false);
             return;
         }
 
