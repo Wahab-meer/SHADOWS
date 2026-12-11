@@ -1,3 +1,22 @@
+## 2026-12-12 — Browser session crash recovery hardening
+
+### Implemented
+- Browser automation now reuses a page only when the page is open, the browser process is connected, and its context still exists.
+- A Playwright protocol/runtime failure invalidates and closes the stale temporary browser session instead of leaving SHADOW to reuse a disconnected browser object.
+- The next retry can create a clean browser session; the user receives a clear retry message.
+- Added deterministic smoke assertions for live-session reuse and recovery after page closure, browser disconnection, or missing context.
+
+### Verification
+- Source and smoke-test changes committed to work/shadow-master-completion.
+- Fresh Windows build, smoke tests, and x64/x86 installer lifecycle workflows are required for this change. No result is claimed until those runs complete.
+- Hosted CI cannot simulate every real browser crash, installed-browser variant, or the user's local browser profile.
+
+### Next
+1. Inspect the fresh Windows build and smoke-test results for this exact source head.
+2. Verify x64/x86 installer lifecycle and artifact provenance.
+3. Continue browser workflow recovery/checkpoint verification and voice interruption/device recovery.
+
+---
 ## 2026-12-11 — Microphone-optional voice window fallback
 
 ### Implemented
