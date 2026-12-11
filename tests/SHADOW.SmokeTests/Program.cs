@@ -1325,15 +1325,14 @@ Check(ReferenceEquals(MicrophoneFailurePolicy.PreserveFirst(null, firstMicFailur
       ReferenceEquals(MicrophoneFailurePolicy.PreserveFirst(firstMicFailure, laterMicFailure), firstMicFailure),
     "microphone failure policy preserves the first actionable device or recording error");
 var notificationCount = 0;
+Action<Exception> failingObserver = _ => throw new InvalidOperationException("observer failure");
+Action<Exception> healthyObserver = exception =>
+{
+    if (ReferenceEquals(exception, firstMicFailure))
+        notificationCount++;
+};
 MicrophoneFailurePolicy.NotifySafely(
-    _ => throw new InvalidOperationException("observer failure"),
-    firstMicFailure);
-MicrophoneFailurePolicy.NotifySafely(
-    exception =>
-    {
-        if (ReferenceEquals(exception, firstMicFailure))
-            notificationCount++;
-    },
+    failingObserver + healthyObserver,
     firstMicFailure);
 Check(notificationCount == 1,
     "microphone failure notifications isolate faulty observers and still notify later subscribers");
