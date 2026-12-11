@@ -11,6 +11,8 @@ internal sealed class MicrophoneAudioStream : Stream
     private volatile bool _completed;
     private bool _disposed;
 
+    public Exception? RecordingError { get; private set; }
+
     public MicrophoneAudioStream(int deviceNumber)
     {
         _capture = new WaveInEvent
@@ -52,7 +54,11 @@ internal sealed class MicrophoneAudioStream : Stream
         }
     }
 
-    private void Capture_RecordingStopped(object? sender, StoppedEventArgs e) => Complete();
+    private void Capture_RecordingStopped(object? sender, StoppedEventArgs e)
+    {
+        RecordingError = e.Exception;
+        Complete();
+    }
 
     public void Complete()
     {
