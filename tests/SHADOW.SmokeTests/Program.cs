@@ -1288,6 +1288,17 @@ await CheckThrowsAsync<InvalidOperationException>(
     () => new CloudSpeechSynthesisService().SynthesizeAsync("السلام", "https://speech.example/v1", "", "tts-1", "nova"),
     "natural speech synthesis refuses requests without a provider key");
 
+Check(AvatarAppearancePolicy.ResolveAccent("blue cyan holographic").ToString() == "#FF61D9FF",
+    "avatar appearance resolves cyan holographic styling");
+Check(AvatarAppearancePolicy.ResolveAccent("mystic violet orb").ToString() == "#FFB391FF",
+    "avatar appearance resolves violet styling");
+Check(AvatarAppearancePolicy.ResolveAccent("emerald green assistant").ToString() == "#FF67E6B2",
+    "avatar appearance resolves emerald styling");
+Check(AvatarAppearancePolicy.ResolveAccent("gold amber light").ToString() == "#FFFFC46B",
+    "avatar appearance resolves warm gold styling");
+Check(AvatarAppearancePolicy.ResolveAccent("unspecified style") == AvatarAppearancePolicy.DefaultAccent,
+    "unknown avatar descriptions safely use the default accent");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
