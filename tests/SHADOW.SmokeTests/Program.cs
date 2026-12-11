@@ -22,9 +22,9 @@ data: {"choices":[{"delta":{"content":"Assalam "}}]}
 
 data: {"choices":[{"delta":{"content":"alaikum"}}]}
 
-data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_","arguments":"{\\"city\\":"}}]}}]}
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_","arguments":"{\"city\":"}}]}}]}
 
-data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":"\\"Karachi\\"}"}}]}}]}
+data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":"\"Karachi\"}"}}]}}]}
 
 data: [DONE]
 
