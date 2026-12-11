@@ -95,6 +95,21 @@ finally
         Directory.Delete(soulTestRoot, recursive: true);
 }
 
+Check(MainWindowLayoutPolicy.ShouldShowNavigation(1440) &&
+      MainWindowLayoutPolicy.ShouldShowContextPanel(1440),
+    "wide dashboard keeps navigation and context panels visible");
+Check(MainWindowLayoutPolicy.ShouldShowNavigation(1100) &&
+      !MainWindowLayoutPolicy.ShouldShowContextPanel(1100),
+    "medium dashboard hides the context panel but keeps navigation");
+Check(!MainWindowLayoutPolicy.ShouldShowNavigation(900) &&
+      !MainWindowLayoutPolicy.ShouldShowContextPanel(900),
+    "minimum-width dashboard collapses both side panels");
+Check(!MainWindowLayoutPolicy.ShouldShowNavigation(1019.9) &&
+      MainWindowLayoutPolicy.ShouldShowNavigation(1020) &&
+      !MainWindowLayoutPolicy.ShouldShowContextPanel(1219.9) &&
+      MainWindowLayoutPolicy.ShouldShowContextPanel(1220),
+    "dashboard responsive breakpoints behave consistently at their boundaries");
+
 var observedRuntimeStates = new List<AssistantRuntimeState>();
 void CaptureRuntimeState(AssistantRuntimeState state) => observedRuntimeStates.Add(state);
 AssistantRuntime.StateChanged += CaptureRuntimeState;
