@@ -1,3 +1,23 @@
+## 2026-12-11 — Cloud recording finalization and cleanup hardening
+
+### Implemented
+- Cloud recorder shutdown now finalizes the WAV writer and disposes the capture device from a guaranteed cleanup path, including when stop, flush, writer disposal, or the stop wait fails.
+- The first actionable microphone/finalization error is preserved and returned as a clear failure; a partial recording is not returned for upload.
+- Cancellation now tears down the capture and writer before propagating cancellation, while the existing Voice window cleanup removes the temporary WAV file.
+- This closes a resource-leak path where an exception during stop/finalization could leave the audio capture device undisposed.
+
+### Verification
+- Source change committed to `work/shadow-master-completion`.
+- The previous source head `c6ebc396e35ef2e1fe315000c2dea1de7136dc71` passed Windows build/smoke and x64/x86 installer lifecycle CI (run `48733768813`). This new recorder change still requires a fresh Windows build, smoke run, and x64/x86 package lifecycle run.
+- Microphone hardware disconnect and cancellation behaviour still require testing with a real Windows audio device.
+
+### Next
+1. Verify the new cleanup path compiles and both architecture package workflows pass.
+2. Continue reviewing voice device lifecycle and target-PC startup/audio diagnostics.
+3. Keep final artifacts tied to the exact latest tested source commit.
+
+---
+
 ## 2026-12-11 — Hold-to-talk and streaming CI verification
 
 ### Implemented
