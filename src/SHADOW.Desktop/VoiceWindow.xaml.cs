@@ -17,6 +17,7 @@ public partial class VoiceWindow : Window
     private CloudSpeechRecorder? _cloudRecorder;
     private bool _isListening;
     private bool _isCloudTranscribing;
+    private bool _pushToTalkActive;
     private CancellationTokenSource? _speechPlaybackCancellation;
 
     private sealed record MicrophoneDevice(int DeviceNumber, string Name);
@@ -56,6 +57,7 @@ public partial class VoiceWindow : Window
             var selected = devices.FirstOrDefault(device => device.DeviceNumber == previous);
             MicrophoneChoice.SelectedItem = selected ?? devices.FirstOrDefault();
             StartButton.IsEnabled = devices.Count > 0;
+            PushToTalkButton.IsEnabled = devices.Count > 0;
 
             StatusText.Text = devices.Count == 0
                 ? "No microphone input device was found. Connect a microphone and press Refresh."
@@ -66,6 +68,7 @@ public partial class VoiceWindow : Window
             AppLog.Error("voice.microphones.enumeration_failed", ex);
             MicrophoneChoice.ItemsSource = null;
             StartButton.IsEnabled = false;
+            PushToTalkButton.IsEnabled = false;
             StatusText.Text = "Could not list microphone devices: " + ex.Message;
         }
     }
@@ -138,7 +141,10 @@ public partial class VoiceWindow : Window
             MicrophoneChoice.IsEnabled = false;
             StartButton.IsEnabled = false;
             StopButton.IsEnabled = true;
-            StatusText.Text = $"Listening in {speechCulture} through {device.Name}… Press Stop when finished.";
+            StatusText.Text = _pushToTalkActive
+                ? $"Listening in {speechCulture} through {device.Name}… Release Hold to talk to stop."
+                : $"Listening in {speechCulture} through {device.Name}… Press Stop when finished.";
+            if (!_pushToTalkActive) PushToTalkButton.IsEnabled = false;
             AppLog.Info("voice.listening.started", $"device={device.DeviceNumber}");
         }
         catch (Exception ex)
@@ -148,9 +154,44 @@ public partial class VoiceWindow : Window
             CleanupRecognitionInput();
             AssistantRuntime.SetState(AssistantRuntimeState.Idle);
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+            PushToTalkButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
         }
     }
 
+    private void PushToTalk_Pressed(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_isListening || _cloudRecorder is not null || _isCloudTranscribing)
+            return;
+
+        _pushToTalkActive = true;
+        if (sender is UIElement element)
+            element.CaptureMouse();
+        Start_Click(sender, e);
+        e.Handled = true;
+    }
+
+    private void PushToTalk_Released(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_pushToTalkActive)
+            return;
+
+        _pushToTalkActive = false;
+        if (_isListening)
+            Stop_Click(sender, e);
+        if (sender is UIElement element && element.IsMouseCaptured)
+            element.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void PushToTalk_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_pushToTalkActive)
+            return;
+
+        _pushToTalkActive = false;
+        if (_isListening)
+            Stop_Click(sender, e);
+    }
 
     private void StartCloud_Click(object sender, RoutedEventArgs e)
     {
@@ -317,6 +358,8 @@ public partial class VoiceWindow : Window
             CleanupRecognitionInput();
             MicrophoneChoice.IsEnabled = true;
             StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+            PushToTalkButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+            _pushToTalkActive = false;
             StopButton.IsEnabled = false;
 
             if (e.Error is not null)
@@ -430,6 +473,8 @@ public partial class VoiceWindow : Window
     {
         try
         {
+            _pushToTalkActive = false;
+            if (PushToTalkButton.IsMouseCaptured) PushToTalkButton.ReleaseMouseCapture();
             _microphoneStream?.Complete();
             _recognizer?.RecognizeAsyncCancel();
             CleanupRecognitionInput();
