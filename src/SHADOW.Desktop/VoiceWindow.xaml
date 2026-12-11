@@ -58,6 +58,7 @@
                 <Button Content="Clear transcript" Click="Clear_Click" Padding="14,9" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="Speak transcript" Click="Speak_Click" Padding="14,9" Background="#202B3D" Foreground="#DDEBFA" BorderBrush="#52627A" Margin="0,0,8,0"/>
+                    <Button x:Name="StopSpeakingButton" Content="Stop speaking" Click="StopSpeaking_Click" Padding="14,9" Background="#512A35" Foreground="White" BorderBrush="#A85B6D" Margin="0,0,8,0" IsEnabled="False"/>
                     <Button Content="Send to AI Chat" Click="SendToChat_Click" Padding="16,9" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" FontWeight="SemiBold"/>
                 </StackPanel>
             </DockPanel>
