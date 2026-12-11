@@ -334,3 +334,23 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - The hosted runner's install/launch test is not a substitute for the user's own PC, interactive WPF/DPI, microphone, Urdu speech-engine, or provider-credential checks.
 - Do not use artifacts from earlier workflow runs as the current installer; only the four artifacts above match this verified branch head.
 - Continue with the next incomplete product slice: wake-word feasibility/idle-resource tests, voice interruption/device recovery, and remaining skill/agent workflow gaps. Keep wake word disabled until false-activation and resource behaviour are actually tested.
+
+## 2026-12-11 — Explicit stop control for natural voice playback
+
+### Implemented
+- Added a dedicated **Stop speaking** control beside the transcript speech action.
+- The control becomes enabled while cloud speech is being synthesized or played and is disabled again when the active playback session finishes.
+- Pressing it cancels the active synthesis/playback token; playback unwinds through the existing disposal scope so the audio output is released.
+- The stop request is logged without recording transcript text or credentials.
+- Existing replacement-playback ownership logic remains in place so an older cancelled playback cannot reset the newer session's runtime state.
+
+### Verification
+- XAML and code-behind edits are committed on `work/shadow-master-completion`.
+- Windows build run #884 and release-package run #690 were triggered for source commit `814e4f8689ee61bb6ad1cd7d03547b7d2e277453`; their results are pending at the time of this entry.
+- No claim is made yet that the new control has passed Windows compilation, smoke tests, or x64/x86 installer lifecycle checks.
+- Physical speaker interruption and microphone/device recovery still require target-PC testing.
+
+### Next
+1. Inspect run #884 and #690; fix any compile, smoke, or packaging failure before distributing anything.
+2. Add voice lifecycle tests for unexpected capture-device termination and stop/recovery transitions.
+3. Keep wake-word disabled until idle resource use and false activation are measured.
