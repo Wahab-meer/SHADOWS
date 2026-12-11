@@ -14,6 +14,10 @@ internal static class ChatStreamParser
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
+        var mediaType = content.Headers.ContentType?.MediaType;
+        if (mediaType is not null && !mediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase))
+            return await ReadJsonResponseAsync(content, onTextDelta, cancellationToken);
+
         var text = new StringBuilder();
         var toolCalls = new SortedDictionary<int, ToolCallBuilder>();
 
@@ -100,6 +104,33 @@ internal static class ChatStreamParser
         }
 
         return new ChatStreamResult(text.ToString(), completedCalls);
+    }
+
+    private static async Task<ChatStreamResult> ReadJsonResponseAsync(
+        HttpContent content,
+        Action<string>? onTextDelta,
+        CancellationToken cancellationToken)
+    {
+        var body = await content.ReadAsStringAsync(cancellationToken);
+        using var document = JsonDocument.Parse(body);
+        if (!document.RootElement.TryGetProperty("choices", out var choices) ||
+            choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0 ||
+            !choices[0].TryGetProperty("message", out var message))
+            throw new InvalidOperationException("The provider returned no chat-completion choice.");
+
+        var text = message.TryGetProperty("content", out var contentElement) &&
+                   contentElement.ValueKind == JsonValueKind.String
+            ? contentElement.GetString() ?? string.Empty
+            : string.Empty;
+        if (text.Length > 0)
+            onTextDelta?.Invoke(text);
+
+        JsonElement? calls = message.TryGetProperty("tool_calls", out var toolCalls) &&
+                             toolCalls.ValueKind == JsonValueKind.Array &&
+                             toolCalls.GetArrayLength() > 0
+            ? toolCalls.Clone()
+            : null;
+        return new ChatStreamResult(text, calls);
     }
 
     private static void AppendString(JsonElement source, string property, Action<string> append)
