@@ -1299,6 +1299,11 @@ Check(AvatarAppearancePolicy.ResolveAccent("gold amber light").ToString() == "#F
 Check(AvatarAppearancePolicy.ResolveAccent("unspecified style") == AvatarAppearancePolicy.DefaultAccent,
     "unknown avatar descriptions safely use the default accent");
 
+Check(BrowserWorkflowCheckpointPolicy.ShouldContinue(true),
+    "browser workflow continues only after a checkpoint is successfully audited");
+Check(!BrowserWorkflowCheckpointPolicy.ShouldContinue(false),
+    "browser workflow stops before the next step when checkpoint audit persistence fails");
+
 Check(!BrowserClickSafetyPolicy.TryGetBlockReason("button", "button", "", "Search", "", "Search", "", "", out _),
     "browser click policy allows ordinary non-submitting search buttons");
 Check(BrowserClickSafetyPolicy.TryGetBlockReason("button", "submit", "", "Continue", "", "Continue", "", "", out _),
