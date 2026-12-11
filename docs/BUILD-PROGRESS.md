@@ -1,3 +1,24 @@
+## 2026-12-11 — Ordinary-PC compatibility audit and CI re-verification queued
+
+### Source audit
+- Re-read the branch's master prompt, compatibility policy, Windows support policy, WPF startup path, adaptive performance policy, dashboard, installer configuration, and smoke-test project.
+- Confirmed that microphone, speaker, GPU, and local-model availability are not required by the desktop shell startup path; voice remains an optional capability with its own device/engine handling.
+- Confirmed the adaptive policy selects Efficiency, Balanced, and Full experience profiles from RAM/CPU measurements, with a conservative Efficiency fallback if hardware detection fails.
+- Confirmed smoke assertions cover low-resource (4 GB / 2 CPU), balanced (8 GB / 4 CPU), high-performance (16 GB / 8 CPU), low-memory, and invalid-measurement cases.
+- Confirmed the Inno Setup installer uses per-user installation (`PrivilegesRequired=lowest`) and the release workflow builds self-contained x64 and x86 packages with scripted install/reinstall/launch/uninstall checks.
+
+### Verification status
+- This is a source/configuration audit only; it is not a Windows build result or proof of physical-device compatibility.
+- A documentation-only commit is being used to trigger fresh Windows build/smoke and x64/x86 package lifecycle workflows against the current branch state. Results must be inspected before marking this compatibility slice verified.
+- Hosted CI cannot verify the user's actual microphone, display/DPI, 4 GB PC performance, or local launch behaviour.
+
+### Next
+1. Inspect the exact CI run results and logs for this commit; fix any failure before sharing an installer.
+2. Confirm both architecture artifacts match the verified commit SHA.
+3. Keep the final local-PC launch, GUI/DPI, and audio-device checks as explicit user-side acceptance gates.
+
+---
+
 ## 2026-12-11 — Cloud recording finalization and cleanup hardening
 
 ### Implemented
