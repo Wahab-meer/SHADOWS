@@ -32,6 +32,11 @@ public partial class MemoryWindow : Window
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (_editingMemoryId is not null)
+        {
+            await UpdateSelectedAsync();
+            return;
+        }
         try
         {
             var content = ContentInput.Text.Trim();
@@ -54,22 +59,30 @@ public partial class MemoryWindow : Window
         }
     }
 
+    private void NewMemory_Click(object sender, RoutedEventArgs e)
+    {
+        ResetEditor();
+        StatusText.Text = "Ready for a new memory. Nothing is saved until you select Add memory.";
+    }
+
     private void MemoryList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (MemoryList.SelectedItem is not MemoryEntry entry)
         {
             _editingMemoryId = null;
-            UpdateButton.IsEnabled = false;
+            MemorySaveButton.Content = "Add memory";
             return;
         }
         _editingMemoryId = entry.Id;
         CategoryInput.Text = entry.Category;
         ContentInput.Text = entry.Content;
-        UpdateButton.IsEnabled = true;
+        MemorySaveButton.Content = "Update memory";
         StatusText.Text = "Editing selected memory. Save changes or clear the editor to add a new memory.";
     }
 
-    private async void Update_Click(object sender, RoutedEventArgs e)
+    private async void Update_Click(object sender, RoutedEventArgs e) => await UpdateSelectedAsync();
+
+    private async Task UpdateSelectedAsync()
     {
         if (_editingMemoryId is not long id) return;
         try
@@ -100,7 +113,7 @@ public partial class MemoryWindow : Window
         MemoryList.SelectedItem = null;
         CategoryInput.Text = "General";
         ContentInput.Clear();
-        UpdateButton.IsEnabled = false;
+        MemorySaveButton.Content = "Add memory";
     }
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
