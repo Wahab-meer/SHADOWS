@@ -82,15 +82,13 @@ internal sealed class BrowserAutomationService
                 if (count != 1)
                     throw new ArgumentException($"Selector must match exactly one element; it matched {count}.");
 
-                var tagName = await locator.EvaluateAsync<string>("el => el.tagName.toLowerCase()");
-                var type = await locator.GetAttributeAsync("type") ?? string.Empty;
-                var role = await locator.GetAttributeAsync("role") ?? string.Empty;
-                var label = await locator.GetAttributeAsync("aria-label") ?? string.Empty;
-                var title = await locator.GetAttributeAsync("title") ?? string.Empty;
-                var text = await locator.InnerTextAsync(new LocatorInnerTextOptions { Timeout = 5000 });
-                var href = await locator.GetAttributeAsync("href") ?? string.Empty;
-                var formAction = await locator.GetAttributeAsync("formaction") ?? string.Empty;
-                if (BrowserClickSafetyPolicy.TryGetBlockReason(tagName, type, role, label, title, text, href, formAction, out var reason))
+                var targetJson = await locator.EvaluateAsync<string>("el => { const target = el.closest('button,a,[role=button],[role=link],input[type=submit],input[type=image]') || el; const form = target.form || null; return JSON.stringify({ tagName: target.tagName.toLowerCase(), type: target.getAttribute('type') || '', role: target.getAttribute('role') || '', ariaLabel: target.getAttribute('aria-label') || '', title: target.getAttribute('title') || '', text: target.innerText || target.value || '', href: target.getAttribute('href') || '', formAction: target.getAttribute('formaction') || (form ? form.getAttribute('action') : '') || '' }); }");
+                using var targetDocument = System.Text.Json.JsonDocument.Parse(targetJson);
+                var target = targetDocument.RootElement;
+                string Field(string name) => target.TryGetProperty(name, out var value) ? value.GetString() ?? string.Empty : string.Empty;
+                if (BrowserClickSafetyPolicy.TryGetBlockReason(
+                    Field("tagName"), Field("type"), Field("role"), Field("ariaLabel"),
+                    Field("title"), Field("text"), Field("href"), Field("formAction"), out var reason))
                     throw new InvalidOperationException(reason);
 
                 await locator.ClickAsync(new LocatorClickOptions { Timeout = 10000 });
