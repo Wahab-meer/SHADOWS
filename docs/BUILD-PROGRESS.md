@@ -354,3 +354,30 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 1. Inspect run #884 and #690; fix any compile, smoke, or packaging failure before distributing anything.
 2. Add voice lifecycle tests for unexpected capture-device termination and stop/recovery transitions.
 3. Keep wake-word disabled until idle resource use and false activation are measured.
+
+
+## 2026-12-11 — Microphone callback failure containment
+
+### Implemented
+- Cloud microphone recording now catches WAV write/flush failures inside the NAudio callback, preserves the first failure, notifies the UI safely, and stops capture rather than allowing an exception to escape the device callback thread.
+- Recording-failure notifications invoke subscribers independently; one faulty observer cannot prevent later observers from being notified. Observer failures are recorded through the sanitized diagnostic logger.
+- Local microphone streaming now preserves the first capture/buffer failure, completes the input stream so speech recognition can unwind, and safely signals readers during device-disposal races.
+- Added deterministic smoke coverage for first-error preservation and observer isolation. Hardware disconnect behaviour still requires a real microphone test.
+
+### Commits
+- 73ee3e6 — contain cloud microphone callback failures.
+- 57cd4c3 — preserve local microphone callback failures.
+- 472525a — add microphone failure policy.
+- 9804032 — log isolated observer failures.
+- b67eaa4 — test observer isolation.
+- 1b11eb6 — tolerate microphone callback disposal races.
+
+### Verification
+- Source and smoke-test changes are committed on work/shadow-master-completion.
+- Fresh Windows build, smoke tests, and x64/x86 installer lifecycle tests are required for this source head; no result is claimed yet.
+- The previous verified installer artifacts belong to commit 9977e2ad482f74c284a6a2fda90a93fb5dc8cf03, not this newer microphone-hardening source head. Do not distribute those as the current build.
+
+### Next
+1. Verify the new microphone failure-policy tests and both recorder code paths in Windows CI.
+2. Inspect any compiler/test/packaging failures and fix them before sharing the new installer.
+3. Continue voice interruption/device recovery, then return to the remaining product acceptance gaps. Actual microphone hardware and the user's PC remain user-side verification gates.
