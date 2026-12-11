@@ -163,9 +163,13 @@ public partial class VoiceWindow : Window
         if (_isListening || _cloudRecorder is not null || _isCloudTranscribing)
             return;
 
+        if (sender is not UIElement element || !element.CaptureMouse())
+        {
+            StatusText.Text = "Could not capture the Hold to talk button. Try pressing it again.";
+            return;
+        }
+
         _pushToTalkActive = true;
-        if (sender is UIElement element)
-            element.CaptureMouse();
         Start_Click(sender, e);
         e.Handled = true;
     }
