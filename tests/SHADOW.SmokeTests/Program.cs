@@ -398,6 +398,19 @@ try
     Check(entries.Count == 1, "memory add is persisted and listed");
     Check(entries[0].Id == id && entries[0].Category == "Personal" &&
           entries[0].Content == "User-selected test memory", "memory values are trimmed and preserved");
+    var updated = await store.UpdateAsync(id, "  Work  ", "  Updated memory text  ");
+    var edited = (await store.ListAsync()).Single();
+    Check(updated && edited.Id == id && edited.Category == "Work" &&
+          edited.Content == "Updated memory text",
+        "memory update edits the selected entry without changing its identity");
+    Check(!await store.UpdateAsync(id + 999, "Work", "Missing entry"),
+        "memory update reports when the selected entry no longer exists");
+    await CheckThrowsAsync<ArgumentException>(
+        () => store.UpdateAsync(id, "Work", " "),
+        "memory update rejects empty content");
+    await CheckThrowsAsync<ArgumentException>(
+        () => store.UpdateAsync(id, "Work", new string('x', 2001)),
+        "memory update rejects oversized content");
     Check((await store.ListAsync("SELECT * FROM MemoryEntries")).Count == 0,
         "SQL statement text is searched literally, not executed");
     Check((await store.ListAsync("' OR 1=1 --")).Count == 0,
