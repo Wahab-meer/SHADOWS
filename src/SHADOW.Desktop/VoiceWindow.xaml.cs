@@ -350,7 +350,7 @@ public partial class VoiceWindow : Window
         {
             AppLog.Error("voice.listening.stop_failed", ex);
             StatusText.Text = "Could not stop microphone cleanly: " + ex.Message;
-            CleanupRecognitionInput();
+            ResetLocalListeningState();
         }
     }
 
@@ -371,14 +371,7 @@ public partial class VoiceWindow : Window
         var microphoneError = _microphoneStream?.RecordingError;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            _isListening = false;
-            AssistantRuntime.SetState(AssistantRuntimeState.Idle);
-            CleanupRecognitionInput();
-            MicrophoneChoice.IsEnabled = true;
-            StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
-            PushToTalkButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
-            _pushToTalkActive = false;
-            StopButton.IsEnabled = false;
+            ResetLocalListeningState();
 
             if (microphoneError is not null)
             {
@@ -397,9 +390,22 @@ public partial class VoiceWindow : Window
         }));
     }
 
+    private void ResetLocalListeningState()
+    {
+        _isListening = false;
+        _pushToTalkActive = false;
+        AssistantRuntime.SetState(AssistantRuntimeState.Idle);
+        CleanupRecognitionInput();
+        MicrophoneChoice.IsEnabled = true;
+        StartButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+        PushToTalkButton.IsEnabled = MicrophoneChoice.Items.Count > 0;
+        StopButton.IsEnabled = false;
+    }
+
     private void CleanupRecognitionInput()
     {
-        try { _microphoneStream?.Complete(); } catch { }
+        try { _microphoneStream?.Complete(); }
+        catch (Exception ex) { AppLog.Warning("voice.microphone.complete_during_cleanup.failed", ex); }
         try { _microphoneStream?.Dispose(); } catch (Exception ex) { AppLog.Warning("voice.microphone.cleanup.failed", ex); }
         _microphoneStream = null;
         try { _recognizer?.Dispose(); } catch (Exception ex) { AppLog.Warning("voice.recognizer.cleanup.failed", ex); }
