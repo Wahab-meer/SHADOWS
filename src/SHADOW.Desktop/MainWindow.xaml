@@ -138,6 +138,10 @@
 
                             <!-- Animated SHADOW core -->
                             <Grid Grid.Column="1" Width="280" Height="280" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <StackPanel VerticalAlignment="Top" HorizontalAlignment="Center" Panel.ZIndex="2" Margin="0,2,0,0">
+                                    <TextBlock x:Name="ActiveSoulName" Text="SHADOW" Foreground="#C8EFFF" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="ActiveSoulAppearance" Text="HOLOGRAPHIC CORE" Foreground="#789DBA" FontSize="8" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                </StackPanel>
                                 <Ellipse x:Name="OuterGlow" Width="250" Height="250" Fill="#123B63" Opacity="0.45" Effect="{x:Null}"/>
                                 <Ellipse x:Name="OuterRing" Width="246" Height="246" Stroke="#28618B" StrokeThickness="1" Opacity=".8">
                                     <Ellipse.RenderTransform><ScaleTransform x:Name="OuterScale" CenterX="123" CenterY="123"/></Ellipse.RenderTransform>
