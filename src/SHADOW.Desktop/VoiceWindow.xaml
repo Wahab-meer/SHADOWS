@@ -35,6 +35,7 @@
                     <WrapPanel Margin="0,0,0,8">
                         <Button x:Name="StartButton" Content="Start local listening" Click="Start_Click" Padding="14,9" Background="#164A68" Foreground="White" BorderBrush="#42C8FF" FontWeight="SemiBold"/>
                         <Button x:Name="StopButton" Content="Stop local" Click="Stop_Click" Padding="14,9" Margin="8,0,0,0" Background="#512A35" Foreground="White" BorderBrush="#A85B6D" IsEnabled="False"/>
+                        <Button x:Name="PushToTalkButton" Content="Hold to talk" PreviewMouseLeftButtonDown="PushToTalk_Pressed" PreviewMouseLeftButtonUp="PushToTalk_Released" LostMouseCapture="PushToTalk_LostMouseCapture" Padding="14,9" Margin="8,0,0,0" Background="#1E4A3E" Foreground="#DFFFEF" BorderBrush="#54D6A2" ToolTip="Hold this button to listen locally; release it to stop."/>
                     </WrapPanel>
                     <WrapPanel Margin="0,0,0,8">
                         <Button x:Name="StartCloudButton" Content="Start online recording" Click="StartCloud_Click" Padding="14,9" Background="#164A68" Foreground="White" BorderBrush="#42C8FF"/>
