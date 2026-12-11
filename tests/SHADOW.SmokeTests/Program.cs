@@ -1299,6 +1299,23 @@ Check(AvatarAppearancePolicy.ResolveAccent("gold amber light").ToString() == "#F
 Check(AvatarAppearancePolicy.ResolveAccent("unspecified style") == AvatarAppearancePolicy.DefaultAccent,
     "unknown avatar descriptions safely use the default accent");
 
+Check(VoiceOperationPolicy.CanStartCapture(false, false, false, false),
+    "voice capture can start when no voice operation is active");
+Check(!VoiceOperationPolicy.CanStartCapture(false, false, false, true),
+    "voice capture is blocked while speech playback is active");
+Check(!VoiceOperationPolicy.CanStartCapture(true, false, false, false),
+    "voice capture policy prevents overlapping local listening");
+Check(!VoiceOperationPolicy.CanStartCapture(false, true, false, false),
+    "voice capture policy prevents overlapping cloud recording");
+Check(!VoiceOperationPolicy.CanStartCapture(false, false, true, false),
+    "voice capture policy prevents overlapping cloud transcription");
+Check(VoiceOperationPolicy.CanStartSpeech(false, false, false),
+    "speech playback can start when microphone operations are idle");
+Check(!VoiceOperationPolicy.CanStartSpeech(true, false, false) &&
+      !VoiceOperationPolicy.CanStartSpeech(false, true, false) &&
+      !VoiceOperationPolicy.CanStartSpeech(false, false, true),
+    "speech playback is blocked during local listening, cloud recording, and transcription");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
