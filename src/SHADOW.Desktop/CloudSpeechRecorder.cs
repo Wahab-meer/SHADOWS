@@ -96,35 +96,65 @@ internal sealed class CloudSpeechRecorder : IDisposable
 
     public async Task<string> StopAsync(CancellationToken cancellationToken = default)
     {
-        if (_started && !_stopped.Task.IsCompleted)
-        {
-            _capture.StopRecording();
-            await _stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
-        }
-        Exception? recordingError;
-        lock (_gate)
-        {
-            recordingError = _recordingError;
-            if (!_disposed)
-            {
-                if (recordingError is null)
-                {
-                    try { _writer.Flush(); }
-                    catch (Exception ex) { recordingError = MicrophoneFailurePolicy.PreserveFirst(_recordingError, ex); _recordingError = recordingError; }
-                }
+        Exception? recordingError = null;
+        var wasCancelled = false;
 
-                _writer.Dispose();
-                _disposed = true;
+        try
+        {
+            if (_started && !_stopped.Task.IsCompleted)
+            {
+                _capture.StopRecording();
+                await _stopped.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            wasCancelled = true;
+        }
+        catch (Exception ex)
+        {
+            recordingError = ex;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                recordingError = MicrophoneFailurePolicy.PreserveFirst(_recordingError, recordingError);
+                if (!_disposed)
+                {
+                    if (recordingError is null)
+                    {
+                        try { _writer.Flush(); }
+                        catch (Exception ex)
+                        {
+                            recordingError = MicrophoneFailurePolicy.PreserveFirst(recordingError, ex);
+                        }
+                    }
+
+                    try { _writer.Dispose(); }
+                    catch (Exception ex)
+                    {
+                        recordingError = MicrophoneFailurePolicy.PreserveFirst(recordingError, ex);
+                    }
+                    finally { _disposed = true; }
+                }
+            }
+
+            _capture.DataAvailable -= Capture_DataAvailable;
+            _capture.RecordingStopped -= Capture_RecordingStopped;
+            try { _capture.Dispose(); }
+            catch (Exception ex)
+            {
+                recordingError = MicrophoneFailurePolicy.PreserveFirst(recordingError, ex);
             }
         }
 
-        _capture.DataAvailable -= Capture_DataAvailable;
-        _capture.RecordingStopped -= Capture_RecordingStopped;
-        _capture.Dispose();
+        if (wasCancelled)
+            throw new OperationCanceledException("Microphone recording was cancelled and discarded.", cancellationToken);
 
         if (recordingError is not null)
             throw new InvalidOperationException(
-                "The microphone stopped unexpectedly. The recording was discarded and was not uploaded.",
+                "The microphone recording could not be finalized safely. The recording was discarded and was not uploaded.",
                 recordingError);
 
         return FilePath;
