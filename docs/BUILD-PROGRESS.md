@@ -1,3 +1,24 @@
+## 2026-12-12 — Cloud speech output status clarity and verified release
+
+### Implemented
+- Settings now reports local Windows speech output separately from configured cloud speech output.
+- The cloud status shows the configured synthesis model and voice, and explains that provider/voice compatibility is confirmed when the user actually speaks a transcript. This avoids presenting a missing local Windows voice as proof that cloud TTS is unavailable.
+
+### Verification — exact source commit
+- Commit: `19fe7694dfb268b87392cae71adc43a3407f5338`.
+- Windows Build #935: success.
+- Windows Release Packages #741: success.
+- Both x64 and x86 jobs passed solution build, smoke tests, self-contained publish, installer build, and scripted install/reinstall/launch/uninstall checks.
+- Four artifacts were uploaded and are associated with the exact commit above: `SHADOW-Setup-x64`, `SHADOW-Setup-x86`, `SHADOW-win-x64-portable`, and `SHADOW-win-x86-portable`.
+- These hosted checks do not prove real microphone/speaker operation, Urdu recognition quality, display scaling, or performance on the user's physical PC.
+
+### Next
+1. Continue reviewing the Voice window for device hot-plug, unavailable recognizer, cloud-provider failure, and cancellation recovery.
+2. Continue browser workflow checkpoint/recovery coverage and visible task progress.
+3. Keep the user's local-PC acceptance checks separate from hosted CI claims.
+
+---
+
 ## 2026-12-12 — Browser session crash recovery hardening
 
 ### Implemented
