@@ -1433,6 +1433,36 @@ try { AdaptivePerformancePolicy.Create(0, 4); }
 catch (ArgumentOutOfRangeException) { invalidHardwareRejected = true; }
 Check(invalidHardwareRejected, "adaptive hardware policy rejects invalid memory measurements");
 
+var discoveredDevices = MicrophoneDeviceDiscovery.Discover(
+    3,
+    index => index switch
+    {
+        0 => "USB Microphone",
+        1 => throw new IOException("device driver unavailable"),
+        2 => "Headset Microphone",
+        _ => throw new ArgumentOutOfRangeException(nameof(index))
+    });
+Check(discoveredDevices.Count == 2 &&
+      discoveredDevices[0].DeviceNumber == 0 &&
+      discoveredDevices[0].Name == "USB Microphone" &&
+      discoveredDevices[1].DeviceNumber == 2 &&
+      discoveredDevices[1].Name == "Headset Microphone",
+    "microphone discovery skips one failing driver and still exposes healthy devices");
+Check(MicrophoneDeviceDiscovery.CreateSignature(discoveredDevices) ==
+      "0:USB Microphone|2:Headset Microphone",
+    "microphone device signature is stable and excludes unavailable devices");
+Check(MicrophoneDeviceDiscovery.Discover(0, _ => throw new InvalidOperationException()).Count == 0,
+    "microphone discovery safely supports PCs with no input devices");
+var microphoneDiscoveryFailures = new List<int>();
+var partiallyAvailableDevices = MicrophoneDeviceDiscovery.Discover(
+    2,
+    index => index == 0 ? throw new IOException("device removed") : "Working microphone",
+    (index, _) => microphoneDiscoveryFailures.Add(index));
+Check(partiallyAvailableDevices.Count == 1 &&
+      partiallyAvailableDevices[0].DeviceNumber == 1 &&
+      microphoneDiscoveryFailures.SequenceEqual(new[] { 0 }),
+    "microphone discovery reports an unavailable device without blocking remaining devices");
+
 Console.WriteLine("SHADOW memory/file/computer-control smoke tests passed.");
 
 
