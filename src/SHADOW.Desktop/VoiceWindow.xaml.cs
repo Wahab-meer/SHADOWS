@@ -24,7 +24,7 @@ public partial class VoiceWindow : Window
     private readonly DispatcherTimer _microphoneMonitor = new() { Interval = TimeSpan.FromSeconds(3) };
     private string _microphoneDeviceSignature = string.Empty;
 
-        public Action<string>? TranscriptSubmitted { get; set; }
+    public Action<string>? TranscriptSubmitted { get; set; }
 
     public VoiceWindow()
     {
@@ -63,7 +63,7 @@ public partial class VoiceWindow : Window
             _microphoneDeviceSignature = MicrophoneDeviceDiscovery.CreateSignature(devices);
             MicrophoneChoice.ItemsSource = displayDevices;
             var selected = displayDevices.FirstOrDefault(device => device.DeviceNumber == previous);
-            MicrophoneChoice.SelectedItem = selected ?? devices.FirstOrDefault();
+            MicrophoneChoice.SelectedItem = selected ?? displayDevices.FirstOrDefault();
             StartButton.IsEnabled = displayDevices.Count > 0;
             PushToTalkButton.IsEnabled = displayDevices.Count > 0;
             StartCloudButton.IsEnabled = VoiceOperationPolicy.CanOfferCloudCapture(
