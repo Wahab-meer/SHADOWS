@@ -621,3 +621,11 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - A fresh Windows build, smoke-test run, and x86/x64 installer lifecycle run are required for this hardware compatibility change.
 - Hardware profiles reduce SHADOW's own dashboard overhead; they do not make demanding local AI models or unavailable speech engines run on every PC.
 - Actual audio-device and display/DPI combinations remain covered by defensive runtime handling and broader future hardware testing, not by the hosted CI installer smoke test.
+
+
+## 2026-12-12 — microphone enumeration resilience
+- Added `MicrophoneDeviceDiscovery` to isolate per-device driver failures so one unavailable or unplugged microphone does not hide healthy inputs.
+- Updated the Voice window refresh and background device monitor to share the safe discovery path and preserve the selected device where possible.
+- Added deterministic smoke coverage for partial device failure, no-device PCs, stable device signatures, and discovery error reporting.
+- Follow-up review fixed selection fallback to use an item from the actual ComboBox source.
+- Verification: source changes committed to `work/shadow-master-completion`; Windows CI for the new head is not yet available, so compilation/test status remains pending.
