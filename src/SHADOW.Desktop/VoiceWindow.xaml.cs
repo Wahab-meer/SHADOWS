@@ -96,7 +96,7 @@ public partial class VoiceWindow : Window
             var devices = MicrophoneDeviceDiscovery.Discover(
                 WaveInEvent.DeviceCount,
                 index => WaveInEvent.GetCapabilities(index).ProductName,
-                (index, exception) => AppLog.Warning("voice.microphones.device_unavailable", $"device={index}; {exception.GetType().Name}"));
+                (index, exception) => AppLog.Warning("voice.microphones.device_unavailable", exception));
             var signature = MicrophoneDeviceDiscovery.CreateSignature(devices);
             if (string.Equals(signature, _microphoneDeviceSignature, StringComparison.Ordinal))
                 return;
