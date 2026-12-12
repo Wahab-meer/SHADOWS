@@ -629,3 +629,9 @@ All four artifacts identify the tested head SHA above and were unexpired when ch
 - Added deterministic smoke coverage for partial device failure, no-device PCs, stable device signatures, and discovery error reporting.
 - Follow-up review fixed selection fallback to use an item from the actual ComboBox source.
 - Verification: source changes committed to `work/shadow-master-completion`; Windows CI for the new head is not yet available, so compilation/test status remains pending.
+
+
+## 2026-12-12 — CI compile-error correction
+- Reviewed Windows Build #944 logs and identified three compile errors in the microphone discovery integration: two calls passed a string to the exception-only warning logger, and cloud capture still referenced the removed microphone record type.
+- Corrected both diagnostic callbacks to pass the actual exception and updated cloud capture to use `MicrophoneInputDevice`.
+- The fix is committed; Windows Release build and x64/x86 packaging must rerun before any installer is considered usable.
