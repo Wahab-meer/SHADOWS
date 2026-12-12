@@ -1,3 +1,24 @@
+## 2026-12-12 — Automatic microphone device change detection
+
+### Implemented
+- The Voice window now monitors the microphone inventory every three seconds while idle.
+- Newly connected or removed microphone devices refresh the selection and availability controls without requiring the user to press Refresh.
+- Device polling pauses during local capture, online recording, and cloud transcription so it does not interfere with an active audio operation.
+- The monitor is stopped and detached when the Voice window closes.
+- Device signatures include the displayed device label so an unchanged device list does not trigger repeated refreshes.
+
+### Verification status
+- Source change committed to `work/shadow-master-completion`.
+- Windows build, smoke tests, and x64/x86 installer lifecycle checks are pending for this exact source change. No test pass is claimed yet.
+- Hosted CI cannot prove physical microphone hot-plug behaviour across all audio drivers; this requires a local PC acceptance check.
+
+### Next
+1. Run Windows build and smoke tests against the exact source head.
+2. Inspect any warnings or failures and fix before release packaging.
+3. Continue cloud recording failure recovery and browser task checkpoint coverage.
+
+---
+
 ## 2026-12-12 — Cloud speech output status clarity and verified release
 
 ### Implemented
