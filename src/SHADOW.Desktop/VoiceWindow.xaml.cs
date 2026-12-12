@@ -92,7 +92,7 @@ public partial class VoiceWindow : Window
         try
         {
             var signature = string.Join("|", Enumerable.Range(0, WaveInEvent.DeviceCount)
-                .Select(index => $"{index}:{WaveInEvent.GetCapabilities(index).ProductName}"));
+                .Select(index => $"{index}:{WaveInEvent.GetCapabilities(index).ProductName} (Device {index + 1})"));
             if (string.Equals(signature, _microphoneDeviceSignature, StringComparison.Ordinal))
                 return;
 
