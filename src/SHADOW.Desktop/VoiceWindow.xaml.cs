@@ -5,6 +5,7 @@ using System.Speech.AudioFormat;
 using System.Speech.Recognition;
 using System.Speech.Synthesis;
 using System.Windows;
+using System.Windows.Threading;
 using NAudio.Wave;
 
 namespace SHADOW.Desktop;
@@ -20,6 +21,8 @@ public partial class VoiceWindow : Window
     private bool _isSpeaking;
     private bool _pushToTalkActive;
     private CancellationTokenSource? _speechPlaybackCancellation;
+    private readonly DispatcherTimer _microphoneMonitor = new() { Interval = TimeSpan.FromSeconds(3) };
+    private string _microphoneDeviceSignature = string.Empty;
 
     private sealed record MicrophoneDevice(int DeviceNumber, string Name);
 
@@ -29,6 +32,8 @@ public partial class VoiceWindow : Window
     {
         InitializeComponent();
         RefreshMicrophones();
+        _microphoneMonitor.Tick += MicrophoneMonitor_Tick;
+        Loaded += (_, _) => _microphoneMonitor.Start();
         StopCloudButton.IsEnabled = false;
 
         try
@@ -53,6 +58,7 @@ public partial class VoiceWindow : Window
                 .Select(index => new MicrophoneDevice(index, $"{WaveInEvent.GetCapabilities(index).ProductName} (Device {index + 1})"))
                 .ToList();
 
+            _microphoneDeviceSignature = string.Join("|", devices.Select(device => $"{device.DeviceNumber}:{device.Name}"));
             MicrophoneChoice.ItemsSource = devices;
             var selected = devices.FirstOrDefault(device => device.DeviceNumber == previous);
             MicrophoneChoice.SelectedItem = selected ?? devices.FirstOrDefault();
@@ -68,11 +74,35 @@ public partial class VoiceWindow : Window
         catch (Exception ex)
         {
             AppLog.Error("voice.microphones.enumeration_failed", ex);
+            _microphoneDeviceSignature = "unavailable";
             MicrophoneChoice.ItemsSource = null;
             StartButton.IsEnabled = false;
             PushToTalkButton.IsEnabled = false;
             StartCloudButton.IsEnabled = false;
             StatusText.Text = "Could not list microphone devices: " + ex.Message + " You can still type or paste a command in the transcript area and send it to AI Chat.";
+        }
+    }
+
+    private void MicrophoneMonitor_Tick(object? sender, EventArgs e)
+    {
+        // Do not enumerate devices while an audio stream is active or being transcribed.
+        if (_isListening || _cloudRecorder is not null || _isCloudTranscribing || !IsLoaded)
+            return;
+
+        try
+        {
+            var signature = string.Join("|", Enumerable.Range(0, WaveInEvent.DeviceCount)
+                .Select(index => $"{index}:{WaveInEvent.GetCapabilities(index).ProductName}"));
+            if (string.Equals(signature, _microphoneDeviceSignature, StringComparison.Ordinal))
+                return;
+
+            RefreshMicrophones();
+            AppLog.Info("voice.microphones.device_change_detected", $"devices={MicrophoneChoice.Items.Count}");
+        }
+        catch (Exception ex)
+        {
+            // A transient driver enumeration failure must not close the Voice window.
+            AppLog.Warning("voice.microphones.monitor_failed", ex);
         }
     }
 
@@ -532,6 +562,8 @@ public partial class VoiceWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _microphoneMonitor.Stop();
+        _microphoneMonitor.Tick -= MicrophoneMonitor_Tick;
         var playbackCancellation = _speechPlaybackCancellation;
         _speechPlaybackCancellation = null;
         var cloudRecorder = _cloudRecorder;
