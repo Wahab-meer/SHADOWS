@@ -24,9 +24,7 @@ public partial class VoiceWindow : Window
     private readonly DispatcherTimer _microphoneMonitor = new() { Interval = TimeSpan.FromSeconds(3) };
     private string _microphoneDeviceSignature = string.Empty;
 
-    private sealed record MicrophoneDevice(int DeviceNumber, string Name);
-
-    public Action<string>? TranscriptSubmitted { get; set; }
+        public Action<string>? TranscriptSubmitted { get; set; }
 
     public VoiceWindow()
     {
@@ -54,22 +52,26 @@ public partial class VoiceWindow : Window
         try
         {
             var previous = MicrophoneChoice.SelectedValue as int?;
-            var devices = Enumerable.Range(0, WaveInEvent.DeviceCount)
-                .Select(index => new MicrophoneDevice(index, $"{WaveInEvent.GetCapabilities(index).ProductName} (Device {index + 1})"))
+            var devices = MicrophoneDeviceDiscovery.Discover(
+                WaveInEvent.DeviceCount,
+                index => WaveInEvent.GetCapabilities(index).ProductName,
+                (index, exception) => AppLog.Warning("voice.microphones.device_unavailable", $"device={index}; {exception.GetType().Name}"));
+            var displayDevices = devices
+                .Select(device => new MicrophoneInputDevice(device.DeviceNumber, $"{device.Name} (Device {device.DeviceNumber + 1})"))
                 .ToList();
 
-            _microphoneDeviceSignature = string.Join("|", devices.Select(device => $"{device.DeviceNumber}:{device.Name}"));
-            MicrophoneChoice.ItemsSource = devices;
-            var selected = devices.FirstOrDefault(device => device.DeviceNumber == previous);
+            _microphoneDeviceSignature = MicrophoneDeviceDiscovery.CreateSignature(devices);
+            MicrophoneChoice.ItemsSource = displayDevices;
+            var selected = displayDevices.FirstOrDefault(device => device.DeviceNumber == previous);
             MicrophoneChoice.SelectedItem = selected ?? devices.FirstOrDefault();
-            StartButton.IsEnabled = devices.Count > 0;
-            PushToTalkButton.IsEnabled = devices.Count > 0;
+            StartButton.IsEnabled = displayDevices.Count > 0;
+            PushToTalkButton.IsEnabled = displayDevices.Count > 0;
             StartCloudButton.IsEnabled = VoiceOperationPolicy.CanOfferCloudCapture(
-                devices.Count > 0, AppSettingsStore.Load().EnableCloudSpeechRecognition, _cloudRecorder is not null, _isCloudTranscribing);
+                displayDevices.Count > 0, AppSettingsStore.Load().EnableCloudSpeechRecognition, _cloudRecorder is not null, _isCloudTranscribing);
 
-            StatusText.Text = devices.Count == 0
+            StatusText.Text = displayDevices.Count == 0
                 ? "No microphone input device was found. Voice capture is unavailable, but you can type or paste a command in the transcript area and send it to AI Chat."
-                : $"Found {devices.Count} microphone device(s). Choose one, then press Start listening.";
+                : $"Found {displayDevices.Count} microphone device(s). Choose one, then press Start listening.";
         }
         catch (Exception ex)
         {
@@ -91,8 +93,11 @@ public partial class VoiceWindow : Window
 
         try
         {
-            var signature = string.Join("|", Enumerable.Range(0, WaveInEvent.DeviceCount)
-                .Select(index => $"{index}:{WaveInEvent.GetCapabilities(index).ProductName} (Device {index + 1})"));
+            var devices = MicrophoneDeviceDiscovery.Discover(
+                WaveInEvent.DeviceCount,
+                index => WaveInEvent.GetCapabilities(index).ProductName,
+                (index, exception) => AppLog.Warning("voice.microphones.device_unavailable", $"device={index}; {exception.GetType().Name}"));
+            var signature = MicrophoneDeviceDiscovery.CreateSignature(devices);
             if (string.Equals(signature, _microphoneDeviceSignature, StringComparison.Ordinal))
                 return;
 
@@ -134,7 +139,7 @@ public partial class VoiceWindow : Window
             StatusText.Text = "Stop the online recording first before starting local listening.";
             return;
         }
-        if (MicrophoneChoice.SelectedItem is not MicrophoneDevice device)
+        if (MicrophoneChoice.SelectedItem is not MicrophoneInputDevice device)
         {
             StatusText.Text = "Select an available microphone first.";
             return;
